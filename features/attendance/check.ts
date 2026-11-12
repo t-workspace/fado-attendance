@@ -4,7 +4,7 @@ import { findActiveDeviceException } from "@/features/devices/review"
 import type { db } from "@/lib/db"
 import { AppError } from "@/lib/errors"
 import { Prisma } from "@/lib/generated/prisma/client"
-import { localTime } from "@/lib/time"
+import { localDate, localTime } from "@/lib/time"
 import type { Tx } from "@/lib/transaction"
 import {
   buildAuthenticationOptions,
@@ -14,12 +14,15 @@ import {
   verifyAuthentication,
   type RpConfig,
 } from "@/lib/webauthn"
-import { workMinutes } from "./engine/work-minutes"
+import { calendarEntry } from "./calendar"
+import { computeDay, type DayEvent, type DayStatus } from "./engine/compute-day"
+import { isWorkday } from "./engine/workday"
 import { matchNetwork } from "./networks"
 
 /**
  * MOD-02 — chấm vào / ra (FR-008, FR-009, FR-010). SYSTEM_DESIGN §2.4 UC-003/UC-004, §4.8 "Chấm vào", "Chấm ra".
- * Trong hạn chưa có: hộp điểm, dư công, chuỗi (M4), lịch lễ (M3), selfie / nội quy / khóa thiết bị (Phase 2).
+ * Trạng thái ngày: `engine/compute-day.ts` (FR-011, M3-02) + lịch `calendar_days` (FR-012, M3-01).
+ * Trong hạn chưa có: hộp điểm, dư công, chuỗi (M4), selfie / nội quy / khóa thiết bị (Phase 2).
  */
 
 export type CheckKind = "IN" | "OUT"
@@ -46,8 +49,11 @@ export async function todayEvents(client: Client, userId: string, timeZone: stri
     ORDER BY occurred_at`
   const firstIn = rows.find((r) => r.kind === "IN") ?? null
   const lastOut = rows.filter((r) => r.kind === "OUT").at(-1) ?? null
-  return { firstIn, lastOut }
+  return { firstIn, lastOut, rows }
 }
+
+const toDayEvents = (rows: { kind: CheckKind; occurred_at: Date; source: string }[]): DayEvent[] =>
+  rows.map((r) => ({ kind: r.kind, occurredAt: r.occurred_at, source: r.source as DayEvent["source"] }))
 
 /** BR-005 — IP văn phòng (ALLOW, không BLOCK). */
 async function assertOfficeNetwork(client: Client, ip: string | null) {
@@ -120,10 +126,16 @@ export type CheckReceipt = {
   at: string
   time: string
   source: "PASSKEY" | "DEVICE_EXCEPTION"
-  /** Chỉ khi ra: giờ vào, phút làm thực (BR-007), cờ ra sau 20:00 */
+  /** BR-009 — false: ghi nhận nhưng không tính công, báo "Hôm nay không phải ngày làm việc" (AC-038) */
+  workday: boolean
+  /** Tên ngày lễ / nghỉ bù / làm bù trong lịch (nếu có) */
+  calendarName?: string
+  /** Chỉ khi ra: giờ vào, phút làm thực (BR-007), cờ ra sau 20:00, trạng thái ngày (BR-008) */
   inTime?: string
   workMinutes?: number
   after20h?: boolean
+  dayStatus?: DayStatus
+  credit?: number
   /** true = bấm lặp, trả lại kết quả cũ (idempotency) */
   replay?: boolean
 }
@@ -133,19 +145,27 @@ async function receiptOf(client: Client, eventId: string, userId: string, timeZo
     where: { id: eventId },
     select: { kind: true, occurredAt: true, source: true, workDate: true },
   })
+  const date = ev.workDate ? ev.workDate.toISOString().slice(0, 10) : localDate(ev.occurredAt, timeZone)
+  const calendar = await calendarEntry(client, date)
   const r: CheckReceipt = {
     eventId, kind: ev.kind, at: ev.occurredAt.toISOString(), time: localTime(ev.occurredAt, timeZone),
-    source: ev.source as CheckReceipt["source"], ...(replay ? { replay } : {}),
+    source: ev.source as CheckReceipt["source"], workday: isWorkday(date, calendar),
+    ...(calendar ? { calendarName: calendar.name } : {}), ...(replay ? { replay } : {}),
   }
   if (ev.kind === "OUT") {
-    const firstIn = await client.attendanceEvent.findFirst({
+    // Trạng thái ngày tính với lần ra này là lần ra cuối (FR-011, BR-006). Không lọc theo giờ: Postgres lưu micro-giây, Date chỉ mili-giây
+    const ins = await client.attendanceEvent.findMany({
       where: { userId, kind: "IN", voidedAt: null, workDate: ev.workDate },
-      orderBy: { occurredAt: "asc" },
-      select: { occurredAt: true },
+      select: { kind: true, occurredAt: true, source: true },
     })
-    if (firstIn) {
-      const w = workMinutes(firstIn.occurredAt, ev.occurredAt, timeZone)
-      Object.assign(r, { inTime: localTime(firstIn.occurredAt, timeZone), workMinutes: w.minutes, after20h: w.after20h })
+    const events = [...ins, { kind: ev.kind, occurredAt: ev.occurredAt, source: ev.source }]
+    const user = await client.user.findUnique({ where: { id: userId }, select: { noSuitableDevice: true } })
+    const day = computeDay({ date, today: date, timeZone, calendar, events, noSuitableDevice: !!user?.noSuitableDevice })
+    if (day.inAt) {
+      Object.assign(r, {
+        inTime: localTime(day.inAt, timeZone), workMinutes: day.workMinutes ?? 0, after20h: day.after20h,
+        dayStatus: day.status, credit: day.credit,
+      })
     }
   }
   return r
@@ -224,20 +244,24 @@ export function isOneInPerDayViolation(e: unknown) {
 
 /** API-017 getTodayStatus — dữ liệu cho SCR-002. */
 export async function getTodayStatus(client: typeof db, userId: string, timeZone: string) {
-  const [today, user, active, pending, exception] = await Promise.all([
+  const date = localDate(new Date(), timeZone) // ngày công theo giờ VN (BR-031)
+  const [today, user, active, pending, exception, calendar] = await Promise.all([
     todayEvents(client, userId, timeZone),
-    client.user.findUnique({ where: { id: userId }, select: { attendanceExempt: true } }),
+    client.user.findUnique({ where: { id: userId }, select: { attendanceExempt: true, noSuitableDevice: true } }),
     client.device.count({ where: { userId, status: "ACTIVE" } }),
     client.device.count({ where: { userId, status: "PENDING" } }),
     findActiveDeviceException(client, userId),
+    calendarEntry(client, date),
   ])
-  const work = today.firstIn && today.lastOut ? workMinutes(today.firstIn.occurred_at, today.lastOut.occurred_at, timeZone) : null
+  // FR-011 — trạng thái ngày hôm nay (Đang làm, Đúng giờ, Đi muộn…), tính khi đọc (ADR-007)
+  const day = computeDay({ date, today: date, timeZone, calendar, events: toDayEvents(today.rows), noSuitableDevice: !!user?.noSuitableDevice })
   return {
+    day,
     attendanceExempt: !!user?.attendanceExempt,
     inTime: today.firstIn ? localTime(today.firstIn.occurred_at, timeZone) : null,
     outTime: today.lastOut ? localTime(today.lastOut.occurred_at, timeZone) : null,
-    workMinutes: work?.minutes ?? null,
-    after20h: work?.after20h ?? false,
+    workMinutes: day.workMinutes,
+    after20h: day.after20h,
     device: active ? ("ACTIVE" as const) : exception ? ("EXCEPTION" as const) : pending ? ("PENDING" as const) : ("NONE" as const),
     exceptionValidTo: exception?.validTo ?? null,
   }

@@ -1,0 +1,52 @@
+/**
+ * BR-009 — ngày làm việc (hàm thuần): Thứ 2 – Thứ 6, trừ ngày lễ / nghỉ bù trong lịch; cộng ngày làm bù.
+ * Ngày là chuỗi "YYYY-MM-DD" theo giờ Việt Nam (BR-031) — không dùng `new Date()` để suy ra ngày.
+ */
+
+export type CalendarKind = "HOLIDAY" | "COMPENSATORY_OFF" | "MAKEUP_WORKDAY"
+export type CalendarEntry = { kind: CalendarKind; name: string }
+
+const YMD = /^(\d{4})-(\d{2})-(\d{2})$/
+
+/** "YYYY-MM-DD" hợp lệ (có thật trên lịch)? */
+export function isYmd(s: string): boolean {
+  const m = YMD.exec(s)
+  if (!m) return false
+  const d = new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3])))
+  return d.toISOString().slice(0, 10) === s
+}
+
+/** Thứ trong tuần theo ISO: 1 = Thứ 2 … 7 = Chủ nhật. */
+export function isoWeekday(ymd: string): number {
+  const m = YMD.exec(ymd)
+  if (!m) throw new Error(`Ngày không hợp lệ: ${ymd}`)
+  const dow = new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3]))).getUTCDay()
+  return dow === 0 ? 7 : dow
+}
+
+export function isWeekend(ymd: string): boolean {
+  return isoWeekday(ymd) >= 6
+}
+
+/** Có tính công ngày này không (BR-009). */
+export function isWorkday(ymd: string, calendar?: CalendarEntry | null): boolean {
+  if (calendar?.kind === "MAKEUP_WORKDAY") return true
+  if (calendar?.kind === "HOLIDAY" || calendar?.kind === "COMPENSATORY_OFF") return false
+  return !isWeekend(ymd)
+}
+
+/** Kiểm loại ngày khớp thứ (cùng quy tắc với CHECK của migration `calendar_days`). `null` = hợp lệ. */
+export function calendarKindError(ymd: string, kind: CalendarKind): string | null {
+  if (kind === "MAKEUP_WORKDAY" && !isWeekend(ymd)) return "Ngày làm bù phải là Thứ 7 hoặc Chủ nhật"
+  if (kind === "COMPENSATORY_OFF" && isWeekend(ymd)) return "Ngày nghỉ bù phải là ngày từ Thứ 2 đến Thứ 6"
+  return null
+}
+
+const WEEKDAY_VI = ["", "Thứ 2", "Thứ 3", "Thứ 4", "Thứ 5", "Thứ 6", "Thứ 7", "Chủ nhật"]
+
+/** "Thứ 4, 24/11/2026" (STYLE_DESIGN §7). */
+export function formatYmd(ymd: string, withWeekday = true): string {
+  const [y, m, d] = ymd.split("-")
+  const date = `${d}/${m}/${y}`
+  return withWeekday ? `${WEEKDAY_VI[isoWeekday(ymd)]}, ${date}` : date
+}

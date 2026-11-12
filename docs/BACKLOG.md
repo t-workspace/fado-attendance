@@ -29,13 +29,14 @@ template: "FDVC-T05 v1.3 — Thuan, 2026-11-11"
 
 ## 1. Resume Here
 
-- **Last updated:** 2026-11-12, session 4.
-- **Current status:** Epic M1 Done (PO chấp nhận). M0-07 Done (SCR-020 nhật ký). Epic M2 xong code: IP văn phòng (SCR-019), chấm vào / ra bằng Passkey hoặc ngoại lệ thiết bị, biên nhận SCR-003 — còn các phần thuộc M4 (hộp, chuỗi, dư công, lời chúc) và các kiểm tra cần bản deploy.
-- **Verified:** `pnpm lint`, `pnpm typecheck`, `pnpm test` (71 test, gồm 46 test database dev — ký Passkey bằng authenticator giả lập ES256), `pnpm build` đều pass. Trình duyệt: 4G (IP ngoài danh sách) → "Bạn chưa kết nối Wi-Fi Fado"; Admin thêm `::1/128` → "Đang ở mạng văn phòng"; thiết bị chờ duyệt → "Thiết bị đang chờ HR duyệt"; HR duyệt → chấm vào (biên nhận + giờ vào trên thẻ Hôm nay, nút đổi thành Chấm ra) → chấm ra ("Ra hh:mm · làm …"); SCR-020 lọc theo người thấy "Chờ duyệt → Đang dùng".
+- **Last updated:** 2026-11-12, session 5.
+- **Current status:** Epic M1, M2 Done (PO chấp nhận). M0-07 Done. Epic M3 xong code (chờ PO đóng): lịch làm việc + seed lễ 2026–2027 (SCR-019), `computeDay` tính công / trạng thái ngày, SCR-002 hiện trạng thái ngày và báo ngày không làm việc. Phần chuỗi / hộp của AC-036, AC-038 thuộc M4.
+- **Verified (session 5):** `pnpm lint`, `pnpm typecheck`, `pnpm test` (98 test), `pnpm build` pass. Trình duyệt: SCR-019 hiện lịch 2026 từ seed; chọn "Làm bù" cho ngày Thứ 5 → báo "Ngày làm bù phải là Thứ 7 hoặc Chủ nhật", nút Lưu khoá; khai hôm nay là nghỉ bù → SCR-002 hiện badge "Lễ" + "Hôm nay không phải ngày làm việc"; xoá → SCR-020 lọc "Lịch làm việc" thấy 2 dòng. Ngày thường: "Thiếu công · 0 phút" (vào = ra 15:57).
+- **Verified (session 4):** `pnpm lint`, `pnpm typecheck`, `pnpm test` (71 test, gồm 46 test database dev — ký Passkey bằng authenticator giả lập ES256), `pnpm build` đều pass. Trình duyệt: 4G (IP ngoài danh sách) → "Bạn chưa kết nối Wi-Fi Fado"; Admin thêm `::1/128` → "Đang ở mạng văn phòng"; thiết bị chờ duyệt → "Thiết bị đang chờ HR duyệt"; HR duyệt → chấm vào (biên nhận + giờ vào trên thẻ Hôm nay, nút đổi thành Chấm ra) → chấm ra ("Ra hh:mm · làm …"); SCR-020 lọc theo người thấy "Chờ duyệt → Đang dùng".
 - **Not yet verified:** Passkey thật trên iPhone + Android và ≤ 3 s (cần M0-05 deploy HTTPS + O-08); IP thật qua proxy Coolify từ Wi-Fi văn phòng (AC-025, O-01); đăng nhập Fado SSO thật (O-05); bấm Lưu vai trò ở SCR-018 (AC-003).
-- **Lưu ý dev:** (1) sau khi `prisma migrate dev` / `db:generate` phải khởi động lại `pnpm dev` (Prisma Client cũ trong `globalThis` không biết bảng mới). (2) `prisma migrate dev` **treo chờ nhập tên migration** nếu schema lệch database — dùng `--create-only`, kiểm lệch bằng `prisma migrate diff --from-config-datasource --to-schema prisma/schema.prisma --script`. Cột generated `work_date` đã khai `@default(dbgenerated(...))` để Prisma không thấy lệch.
-- **Test data (database dev):** `office_networks` có `::1/128` (máy local). `Admin Thử` có thiết bị Đang dùng (Passkey giả lập, khoá trong localStorage của trình duyệt Claude) và đã chấm vào/ra ngày 12/11; `Nhân viên Thử` có thiết bị Đang dùng + ngoại lệ tới 26/11; `HR Thử`, `Nhân viên Không có máy` mỗi người 1 thiết bị Chờ duyệt.
-- **Next task:** M0-05 deploy (chờ O-05 client SSO Production + DNS); trong lúc chờ: M3-01 lịch lễ + M3-02 `computeDay` (dùng `engine/work-minutes.ts`), hoặc M0-06 PWA.
+- **Lưu ý dev:** (1) từ session 5 `lib/db.ts` tự thay Prisma Client cũ trong `globalThis` sau `db:generate` (không cần khởi động lại `pnpm dev`). Nếu `prisma migrate` báo "Timed out trying to acquire a postgres advisory lock": còn một `prisma migrate dev` cũ treo chờ nhập tên — tắt nó (hoặc tạm dùng `PRISMA_SCHEMA_DISABLE_ADVISORY_LOCK=1` khi chắc không có migrate nào khác đang chạy). (2) `prisma migrate dev` **treo chờ nhập tên migration** nếu schema lệch database — dùng `--create-only`, kiểm lệch bằng `prisma migrate diff --from-config-datasource --to-schema prisma/schema.prisma --script`. Cột generated `work_date` đã khai `@default(dbgenerated(...))` để Prisma không thấy lệch.
+- **Test data (database dev):** `calendar_days` có seed lễ 2026–2027 (từ migration). `office_networks` có `::1/128` (máy local). `Admin Thử` có thiết bị Đang dùng (Passkey giả lập, khoá trong localStorage của trình duyệt Claude) và đã chấm vào/ra ngày 12/11; `Nhân viên Thử` có thiết bị Đang dùng + ngoại lệ tới 26/11; `HR Thử`, `Nhân viên Không có máy` mỗi người 1 thiết bị Chờ duyệt.
+- **Next task:** Epic M4 (M4-01 quy tắc điểm + sổ cái → M4-03 hộp, M4-04 dư công, M4-05 chuỗi dùng `computeDay`), M4-02 lời chúc; M0-05 deploy khi có O-05; M0-06 PWA.
 
 ## 2. Blocked by Owner (Chờ chủ dự án)
 
@@ -86,21 +87,27 @@ Definition of Done chung: `SYSTEM_DESIGN.md` §6.9.
 
 ### Epic M2 — UC-003 / UC-004 Chấm vào / ra (Phase 1, T5 12/11)
 
+> **Done 12/11/2026 — Product Owner chấp nhận đóng Epic.** Chuyển tiếp, chưa kiểm: IP văn phòng thật (O-01) và `TRUSTED_PROXY_HOPS` trên bản deploy từ Wi-Fi văn phòng (AC-025, T-02) → kiểm ở M0-05; đo ≤ 3 s trên điện thoại thật (AC-016, NFR-001) → kiểm khi deploy (M0-05 + O-08); hộp điểm + chuỗi trên biên nhận (AC-016) → M4-03, M4-05; lời chúc từ kho → M4-02; điểm dư công chênh lệch (AC-022) → M4-04; giới hạn 10 lần/phút (§3.5 [Giả định]) → làm cùng M0-05.
+
 | ID | Task | Feature | Priority | Size | Depends on | Status |
 |---|---|---|---|---|---|---|
-| M2-01 | Migration `office_networks`; `lib/client-ip` theo `TRUSTED_PROXY_HOPS` (ADR-010); Admin quản lý dải IP (AC-023 → AC-026; BR-005; API-018, API-019; SCR-019) | FR-010 | P0 | S | M0-05, O-01 | doing |
+| M2-01 | Migration `office_networks`; `lib/client-ip` theo `TRUSTED_PROXY_HOPS` (ADR-010); Admin quản lý dải IP (AC-023 → AC-026; BR-005; API-018, API-019; SCR-019) | FR-010 | P0 | S | M0-05, O-01 | done |
 |  | ↳ Xong: migration `attendance` (bảng `office_networks` kiểu `cidr`), `features/attendance/networks.ts` (so khớp `<<=`, ALLOW và không BLOCK), `normalizeIp` (IPv4 nhúng IPv6, cổng), API-018/019 + nhật ký, SCR-019 mục Mạng văn phòng (hiện IP máy mình + "Dùng IP này"), API-020 trả `matched`. AC-023, AC-024, AC-026 đạt. **Còn:** IP văn phòng thật (O-01) và kiểm `TRUSTED_PROXY_HOPS` trên bản deploy từ Wi-Fi văn phòng (AC-025, T-02, cần M0-05). Database dev đang có `::1/128` (máy local) |  |  |  |  |  |
-| M2-02 | Migration `attendance_events`; chấm vào ký challenge, chặn chấm 2 lần, idempotency (AC-016 → AC-019; BR-003, BR-004, BR-006; API-015 → API-017; SCR-002, SCR-003) | FR-008 | P0 | M | M1-02, M2-01 | doing |
+| M2-02 | Migration `attendance_events`; chấm vào ký challenge, chặn chấm 2 lần, idempotency (AC-016 → AC-019; BR-003, BR-004, BR-006; API-015 → API-017; SCR-002, SCR-003) | FR-008 | P0 | M | M1-02, M2-01 | done |
 |  | ↳ Xong: bảng `attendance_events` (`work_date` generated theo giờ VN, unique một IN/ngày, CHECK nguồn), `features/attendance/check.ts` API-015 → API-017 (Passkey hoặc ngoại lệ thiết bị; máy đã thu hồi vẫn ký được để báo đúng lý do), nút Chấm + biên nhận SCR-003 (sheet). AC-017, AC-018, AC-019 đạt; vế chấm của AC-011, AC-012, AC-014, AC-015 đạt. **Còn (AC-016):** hộp điểm + chuỗi (M4-03, M4-05), lời chúc từ kho (M4-02 — đang dùng câu mặc định), đo ≤ 3 s trên điện thoại thật (~3 s ở dev với database Supabase Mumbai); giới hạn 10 lần/phút (§3.5 [Giả định]) chưa làm |  |  |  |  |  |
-| M2-03 | Chấm ra, ra nhiều lần lấy lần cuối (AC-020 → AC-022; BR-006, BR-007; API-015, API-016; SCR-002, SCR-003) | FR-009 | P0 | S | M2-02 | doing |
+| M2-03 | Chấm ra, ra nhiều lần lấy lần cuối (AC-020 → AC-022; BR-006, BR-007; API-015, API-016; SCR-002, SCR-003) | FR-009 | P0 | S | M2-02 | done |
 |  | ↳ Xong: chấm ra cần đã chấm vào, ra nhiều lần lấy lần cuối, `engine/work-minutes.ts` (BR-007, dùng lại ở M3-02 `computeDay`), biên nhận "Ra hh:mm · làm x giờ y phút", cờ ra sau 20:00. AC-020, AC-021 đạt. **Còn (AC-022):** điểm dư công bằng giao dịch chênh lệch (M4-04) |  |  |  |  |  |
 
 ### Epic M3 — UC-005 Tính công + UC-008 Lịch (Phase 1, T6 13/11)
 
+> **Xong code 12/11/2026 — chờ Product Owner chấp nhận đóng Epic.** Chuyển tiếp: "chuỗi giữ" ngày lễ (AC-036) → M4-05; "không hộp điểm" ngày không làm việc (AC-038) → M4-03.
+
 | ID | Task | Feature | Priority | Size | Depends on | Status |
 |---|---|---|---|---|---|---|
-| M3-01 | Migration `calendar_days` + seed lễ 2026–2027; Admin quản lý lịch (AC-036 → AC-038; BR-009; API-021, API-022; SCR-019) | FR-012 | P0 | S | M0-03 | todo |
-| M3-02 | `engine/computeDay` (hàm thuần + unit test theo mọi ví dụ BR-007, BR-008), `lib/time` giờ VN; hiện trạng thái ngày trên SCR-002 (AC-027 → AC-035; BR-007, BR-008, BR-031) | FR-011 | P0 | M | M2-03, M3-01 | todo |
+| M3-01 | Migration `calendar_days` + seed lễ 2026–2027; Admin quản lý lịch (AC-036 → AC-038; BR-009; API-021, API-022; SCR-019) | FR-012 | P0 | S | M0-03 | done |
+|  | ↳ Xong: migration `calendar_days` (CHECK làm bù T7/CN, nghỉ bù T2–T6) + seed 27 ngày lễ / nghỉ bù 2026–2027 trong migration, `features/attendance/calendar.ts` API-021/022 + nhật ký (`calendar_day.*`, lọc "Lịch làm việc" ở SCR-020), `engine/workday.ts` (BR-009), SCR-019 mục Lịch làm việc (chọn năm, báo ngay khi loại ngày không khớp thứ, xoá có xác nhận). Chấm ngày không làm việc: biên nhận + SCR-002 báo "Hôm nay không phải ngày làm việc", 0 công. AC-037 đạt; AC-036, AC-038 đạt phần lịch / công. **Còn:** "chuỗi giữ" (AC-036) → M4-05 dùng `onTime` / `workday` của `computeDay`; "không hộp điểm" (AC-038) → M4-03 bỏ qua ngày `workday = false`. **[Giả định] cần HR xác nhận (Q-26):** công ty có nghỉ Ngày Văn hóa Việt Nam 24/11/2026 không (đang seed là ngày lễ); Quốc khánh 2026 chọn 01/09 |  |  |  |  |  |
+| M3-02 | `engine/computeDay` (hàm thuần + unit test theo mọi ví dụ BR-007, BR-008), `lib/time` giờ VN; hiện trạng thái ngày trên SCR-002 (AC-027 → AC-035; BR-007, BR-008, BR-031) | FR-011 | P0 | M | M2-03, M3-01 | done |
+|  | ↳ Xong: `engine/compute-day.ts` — phút làm thực, trạng thái (Đúng giờ, Đủ công, Đi muộn, Nửa ngày, Thiếu công, Thiếu chấm ra, Vắng, Lễ, Cần HR kiểm tra, Đang làm, Chưa chấm…), công 0/0,5/1, ký hiệu A.13 + hậu tố ·BC ·CH ·SC, cờ ra sau 20:00, `onTime` cho chuỗi; đã chừa tham số đơn phép / công tác cho M9. SCR-002 badge trạng thái + phút làm; biên nhận chấm ra có "Đúng giờ · 1 công". 22 unit test (`tests/compute-day.test.ts`) + 5 test database (`tests/calendar.db.test.ts`). AC-027 → AC-035 đạt. Lịch tháng (SCR-007) và bảng công (SCR-015) dùng lại `computeDay` ở M9-03, M9-04 |  |  |  |  |  |
 
 ### Epic M4 — UC-003 / UC-004 / UC-007 Bốn tiêu chí vui (Phase 1, T6 13/11 → dùng thử chiều 13/11)
 
@@ -202,6 +209,7 @@ Definition of Done chung: `SYSTEM_DESIGN.md` §6.9.
 | 1 | 2026-11-12 | init-project: dựng nền tảng (Next.js 16.4.6, shadcn, token, app shell, Fado SSO BFF + đăng nhập thử, RBAC, Prisma 7.10.1 + Supabase, users/user_roles, health, whoami-ip, Docker, CI, smoke test) | feat(init): nền tảng Fado Attendance |
 | 2 | 2026-11-12 | M1-01: bảng devices + webauthn_challenges, API-006/007, SCR-004, badge success/warning/info/reward, test (authenticator giả lập + database) | feat(devices): đăng ký thiết bị bằng Passkey (M1-01) |
 | 3 | 2026-11-12 | M1-02, M1-03 + phần database M0-07: audit_logs + trigger, device_exceptions, API-008 → API-013, SCR-011, số đếm menu HR, alert-dialog/textarea/label | feat(devices): HR duyệt thiết bị và ngoại lệ thiết bị (M1-02, M1-03) |
+| 5 | 2026-11-12 | Đóng Epic M2 (PO chấp nhận); Epic M3: calendar_days + seed lễ 2026–2027, API-021/022, SCR-019 Lịch làm việc, engine/workday + engine/compute-day, trạng thái ngày trên SCR-002 / biên nhận, lib/db tự thay client cũ ở dev | feat(attendance): lịch làm việc và tính công ngày (M3) |
 | 4 | 2026-11-12 | M0-07 SCR-020 + nhật ký đổi vai trò; đóng Epic M1; Epic M2: office_networks + attendance_events, API-015 → API-020, SCR-002 nút Chấm, SCR-003 biên nhận, SCR-019 mạng văn phòng, lib/time, engine/work-minutes | feat(attendance): chấm vào/ra bằng Passkey và IP văn phòng (M2), nhật ký thao tác (M0-07) |
 
 ## 8. Spec Changes
@@ -220,6 +228,7 @@ Definition of Done chung: `SYSTEM_DESIGN.md` §6.9.
 | Q-25 | Mã nhân viên lấy từ đâu? | HR nhập ở SCR-018; trống thì cột Mã NV để trống | Open |
 | Q-19 | Wi-Fi văn phòng và server truy cập được Telegram? | Có; nếu không, chỉ thông báo trong app | Open |
 | Q-23 | Bảng công tháng 11: ghép thủ công máy cũ + app? | Ghép thủ công, không làm chức năng nhập | Open |
+| Q-26 | Công ty có nghỉ Ngày Văn hóa Việt Nam 24/11/2026 (đã chốt cho CBCCVC) và lịch Tết 2027 như Bộ Nội vụ (04/02 → 10/02) không? | Có — đã seed; Admin xoá / sửa ở SCR-019 nếu khác | Open |
 | Q-03 | Ai đứng quầy Solace, quầy mở giờ nào? | Chưa chạy được Phase 4 | Open |
 | Q-04 | Số lần máy cũ lỗi/tháng, giờ HR sửa tay, tỉ lệ đi muộn hiện nay? | Không đo được BO | Open |
 | Q-06 | Số ngày phép năm, các loại phép? | `LeaveType` tạm ANNUAL, SICK, UNPAID, OTHER (A-55); số dư sau hạn | Open |

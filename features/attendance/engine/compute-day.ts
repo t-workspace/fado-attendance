@@ -1,0 +1,146 @@
+/**
+ * FR-011 — tính công một ngày (hàm thuần, không gọi database — ADR-007 tính khi đọc, không lưu kết quả).
+ * BR-007 phút làm thực · BR-008 phân loại ngày + công 0 / 0,5 / 1 (A-37) · BR-009 ngày làm việc · BR-031 giờ VN.
+ * Ký hiệu theo PROPOSAL Phụ lục A.13 (X, M, ½, P, P½, CT, L, V; hậu tố ·BC ·CH ·SC).
+ */
+
+import { isWorkday, type CalendarEntry } from "./workday"
+import { minuteOfDay, workMinutesBetween } from "./work-minutes"
+
+export const FULL_DAY_MINUTES = 480
+export const HALF_DAY_MINUTES = 240
+/** Vào ≤ 09:00 là đúng giờ (Q-01) — so theo phút, bỏ giây [Giả định]. */
+export const ON_TIME_LIMIT = 9 * 60
+
+export type EventSourceKind = "PASSKEY" | "DEVICE_EXCEPTION" | "PROXY" | "CORRECTION" | "INCIDENT"
+export type DayEvent = { kind: "IN" | "OUT"; occurredAt: Date; source: EventSourceKind }
+
+export type DayStatus =
+  | "ON_TIME" // Đúng giờ — X
+  | "FULL" // Đủ công (vào ≤ 09:00, ≥ 480 phút nhưng qua bù công / chấm hộ / sự cố) — X
+  | "LATE" // Đi muộn (vào sau 09:00, ≥ 480 phút) — M
+  | "HALF" // Nửa ngày (240–479 phút) — ½
+  | "SHORT" // Thiếu công (< 240 phút) — V, 0 công
+  | "MISSING_OUT" // Thiếu chấm ra (có vào, hết ngày không có ra)
+  | "ABSENT" // Vắng — V
+  | "LEAVE" // Nghỉ phép cả ngày — P
+  | "LEAVE_HALF" // Nghỉ phép nửa ngày — P½
+  | "TRIP" // Công tác — CT
+  | "HOLIDAY" // Lễ / nghỉ bù — L
+  | "NEEDS_REVIEW" // Cần HR kiểm tra (giờ ra trước giờ vào — UC-005 E1)
+  | "IN_PROGRESS" // Đang làm (hôm nay, đã vào, chưa ra)
+  | "NOT_CHECKED_IN" // Chưa chấm (hôm nay, chưa vào)
+  | "DAY_OFF" // Thứ 7 / Chủ nhật không phải ngày làm bù
+  | "UPCOMING" // Ngày chưa tới
+
+export type DaySuffix = "BC" | "CH" | "SC"
+
+export type DayInput = {
+  /** Ngày công "YYYY-MM-DD" (giờ VN) */
+  date: string
+  /** Hôm nay "YYYY-MM-DD" (giờ VN) — để biết ngày đã kết thúc chưa (Thiếu chấm ra / Vắng) */
+  today: string
+  timeZone: string
+  calendar?: CalendarEntry | null
+  /** Sự kiện còn hiệu lực (chưa voided) của ngày đó */
+  events: DayEvent[]
+  /** Cờ "Không có máy phù hợp": chấm hộ tính như chấm thường (BR-023) */
+  noSuitableDevice?: boolean
+  /** Đơn nghỉ phép đã duyệt (FR-033, M9-01) */
+  leave?: "FULL" | "HALF" | null
+  /** Đơn công tác đã duyệt (FR-034, M9-02) */
+  trip?: boolean
+}
+
+export type DayResult = {
+  date: string
+  workday: boolean
+  status: DayStatus
+  /** Số công của ngày (L = 1 theo luật; P = 0) */
+  credit: 0 | 0.5 | 1
+  /** Ký hiệu chính A.13; "" = không ký hiệu (ngày nghỉ cuối tuần, chưa tới, đang làm) */
+  symbol: string
+  suffixes: DaySuffix[]
+  /** Giờ thật (ghi đúng giờ chấm, kể cả trước 07:30 / sau 20:00) */
+  inAt: Date | null
+  outAt: Date | null
+  /** Phút làm thực trong khung 07:30–20:00 trừ 12:00–13:00 (BR-007); null khi chưa đủ vào + ra */
+  workMinutes: number | null
+  /** Phút còn thiếu để đủ 480 (khi có vào + ra) */
+  missingMinutes: number
+  late: boolean
+  after20h: boolean
+  /** Ngày tính là "Đúng giờ" cho chuỗi (FR-016) */
+  onTime: boolean
+  calendarName: string | null
+}
+
+const SUFFIX: Partial<Record<EventSourceKind, DaySuffix>> = { CORRECTION: "BC", PROXY: "CH", INCIDENT: "SC" }
+
+/** Chấm "hợp lệ" để được Đúng giờ: tự chấm, hoặc chấm hộ người không có máy phù hợp (BR-008, BR-023). */
+function selfValid(e: DayEvent, noSuitableDevice: boolean) {
+  return e.source === "PASSKEY" || e.source === "DEVICE_EXCEPTION" || (e.source === "PROXY" && noSuitableDevice)
+}
+
+export function computeDay(input: DayInput): DayResult {
+  const { date, today, timeZone, calendar = null } = input
+  const ins = input.events.filter((e) => e.kind === "IN").sort((a, b) => +a.occurredAt - +b.occurredAt)
+  const outs = input.events.filter((e) => e.kind === "OUT").sort((a, b) => +a.occurredAt - +b.occurredAt)
+  const firstIn = ins[0] ?? null
+  const lastOut = outs.at(-1) ?? null // BR-006: ra nhiều lần lấy lần cuối
+
+  const workday = isWorkday(date, calendar)
+  const used = [firstIn, lastOut].filter((e): e is DayEvent => !!e)
+  const suffixes = [...new Set(used.map((e) => SUFFIX[e.source]).filter((s): s is DaySuffix => !!s))]
+
+  let workMinutes: number | null = null
+  let after20h = false
+  let late = false
+  const contradictory = !!(firstIn && lastOut && lastOut.occurredAt < firstIn.occurredAt)
+  if (firstIn && lastOut && !contradictory) {
+    const w = workMinutesBetween(minuteOfDay(firstIn.occurredAt, timeZone), minuteOfDay(lastOut.occurredAt, timeZone))
+    workMinutes = w.minutes
+    after20h = w.after20h
+  }
+  if (firstIn) late = minuteOfDay(firstIn.occurredAt, timeZone) > ON_TIME_LIMIT
+
+  const base = {
+    date, workday, suffixes, inAt: firstIn?.occurredAt ?? null, outAt: lastOut?.occurredAt ?? null,
+    workMinutes, missingMinutes: workMinutes === null ? 0 : Math.max(0, FULL_DAY_MINUTES - workMinutes),
+    late, after20h, onTime: false, calendarName: calendar?.name ?? null,
+  }
+  const r = (status: DayStatus, credit: DayResult["credit"], symbol: string): DayResult => ({ ...base, status, credit, symbol })
+
+  // BR-009 — ngày không làm việc: lần chấm vẫn ghi nhận nhưng không tính công (A-42)
+  if (!workday) {
+    // Lễ / nghỉ bù: L = 1 công theo luật (A.13); Thứ 7 / Chủ nhật: 0 công, không ký hiệu (AC-038)
+    return calendar?.kind === "HOLIDAY" || calendar?.kind === "COMPENSATORY_OFF" ? r("HOLIDAY", 1, "L") : r("DAY_OFF", 0, "")
+  }
+
+  if (input.trip) return r("TRIP", 1, "CT")
+  if (input.leave === "FULL") return r("LEAVE", 0, "P")
+  if (date > today) return r("UPCOMING", 0, "")
+  const ended = date < today
+
+  if (contradictory || (!firstIn && lastOut)) return r("NEEDS_REVIEW", 0, "V")
+  if (!firstIn) {
+    if (input.leave === "HALF") return ended ? r("LEAVE_HALF", 0, "P½") : r("NOT_CHECKED_IN", 0, "")
+    return ended ? r("ABSENT", 0, "V") : r("NOT_CHECKED_IN", 0, "")
+  }
+  if (!lastOut) return ended ? r("MISSING_OUT", 0, "V") : r("IN_PROGRESS", 0, "")
+
+  const minutes = workMinutes ?? 0
+  if (input.leave === "HALF") return r("LEAVE_HALF", minutes >= HALF_DAY_MINUTES ? 0.5 : 0, "P½")
+  if (minutes >= FULL_DAY_MINUTES) {
+    if (late) return r("LATE", 1, "M")
+    const ok = used.every((e) => selfValid(e, !!input.noSuitableDevice))
+    return ok ? { ...r("ON_TIME", 1, "X"), onTime: true } : r("FULL", 1, "X")
+  }
+  if (minutes >= HALF_DAY_MINUTES) return r("HALF", 0.5, "½")
+  return r("SHORT", 0, "V")
+}
+
+/** "X·BC" — ký hiệu chính + hậu tố (A.13). */
+export function daySymbol(d: Pick<DayResult, "symbol" | "suffixes">): string {
+  return d.symbol ? [d.symbol, ...d.suffixes].join("·") : ""
+}

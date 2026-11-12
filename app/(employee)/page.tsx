@@ -7,6 +7,7 @@ import { Card, CardContent } from "@/components/ui/card"
 import { getTodayStatus } from "@/features/attendance/check"
 import { CheckButton } from "@/features/attendance/components/check-button"
 import { formatDuration } from "@/features/attendance/engine/work-minutes"
+import { DAY_STATUS, MSG_NOT_WORKDAY } from "@/features/attendance/labels"
 import { requireUser } from "@/lib/auth"
 import { db } from "@/lib/db"
 import { env } from "@/lib/env"
@@ -20,7 +21,8 @@ function greetingFor(hour: number) {
 }
 
 /**
- * SCR-002 — Chấm công (trang chủ). Nút Chấm vào/ra (FR-008, FR-009, M2-02/03); chuỗi 🔥 nối dữ liệu thật ở M4-05 (FR-016).
+ * SCR-002 — Chấm công (trang chủ). Nút Chấm vào/ra (FR-008, FR-009, M2-02/03); trạng thái ngày (FR-011, M3-02) và
+ * ngày không làm việc (FR-012, BR-009); chuỗi 🔥 nối dữ liệu thật ở M4-05 (FR-016).
  */
 export default async function HomePage() {
   const user = await requireUser()
@@ -39,6 +41,7 @@ export default async function HomePage() {
   const get = (t: string) => parts.find((p) => p.type === t)?.value ?? ""
   const hour = Number(get("hour"))
   const firstName = user.fullName.split(" ").at(-1)
+  const status = DAY_STATUS[today.day.status]
 
   return (
     <>
@@ -75,14 +78,21 @@ export default async function HomePage() {
             <p className="text-xs text-muted-foreground">Giờ ra</p>
             <p className="text-xl font-bold tabular-nums">{today.outTime ?? "—"}</p>
           </div>
-          {/* Trạng thái ngày đầy đủ (Đúng giờ, Đi muộn…) ở M3-02 (FR-011) */}
-          {!today.inTime ? (
-            <Badge variant="secondary">Chưa chấm</Badge>
-          ) : !today.outTime ? (
-            <Badge variant="outline">Đang làm</Badge>
-          ) : (
-            <Badge variant="info">{formatDuration(today.workMinutes ?? 0)}</Badge>
+          {/* FR-011 — trạng thái ngày (BR-008), badge có chữ (STYLE_DESIGN §3.1) */}
+          <div className="flex flex-col items-end gap-1">
+            <Badge variant={status.variant}>{status.label}</Badge>
+            {today.workMinutes !== null && <span className="text-xs text-muted-foreground tabular-nums">{formatDuration(today.workMinutes)}</span>}
+          </div>
+          {!today.day.workday && (
+            <p className="col-span-3 text-sm text-muted-foreground">
+              {MSG_NOT_WORKDAY}
+              {today.day.calendarName ? ` (${today.day.calendarName})` : ""} — chấm công vẫn được ghi nhận nhưng không tính công.
+            </p>
           )}
+          {today.day.workday && today.day.calendarName && (
+            <p className="col-span-3 text-sm text-muted-foreground">Hôm nay là ngày làm bù ({today.day.calendarName}).</p>
+          )}
+          {today.after20h && <p className="col-span-3 text-sm text-muted-foreground">Ra sau 20:00 — công chỉ tính đến 20:00.</p>}
         </CardContent>
       </Card>
 

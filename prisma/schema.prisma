@@ -242,3 +242,27 @@ model AttendanceEvent {
   @@index([workDate])
   @@map("attendance_events")
 }
+
+/// Loại ngày trong lịch làm việc — FR-012, BR-009.
+enum CalendarDayKind {
+  /// Ngày lễ (theo luật, có thể rơi vào cuối tuần)
+  HOLIDAY
+  /// Nghỉ bù (ngày thường được nghỉ thay cho lễ rơi vào cuối tuần / hoán đổi)
+  COMPENSATORY_OFF
+  /// Làm bù (Thứ 7 / Chủ nhật được tính như ngày làm việc)
+  MAKEUP_WORKDAY
+
+  @@map("calendar_day_kind")
+}
+
+/// Lịch làm việc — FR-012. Ngày làm việc = (T2–T6 và không HOLIDAY/COMPENSATORY_OFF) hoặc MAKEUP_WORKDAY (BR-009).
+/// CHECK viết SQL trong migration: làm bù chỉ vào T7/CN, nghỉ bù chỉ vào T2–T6, tên không rỗng.
+model CalendarDay {
+  date      DateTime        @id @db.Date
+  kind      CalendarDayKind
+  name      String
+  createdAt DateTime        @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt DateTime        @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@map("calendar_days")
+}

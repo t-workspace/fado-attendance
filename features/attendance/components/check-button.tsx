@@ -9,6 +9,7 @@ import { Badge } from "@/components/ui/badge"
 import { Button, buttonVariants } from "@/components/ui/button"
 import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from "@/components/ui/sheet"
 import { formatDuration } from "../engine/work-minutes"
+import { DAY_STATUS, formatCredit, MSG_NOT_WORKDAY } from "../labels"
 import { startCheck, submitCheck } from "../actions"
 import type { CheckReceipt } from "../check"
 
@@ -121,6 +122,18 @@ export function CheckButton({ kind, firstName }: { kind: "IN" | "OUT"; firstName
                     Ra {receipt.time} · làm {formatDuration(receipt.workMinutes)}
                   </p>
                 )}
+                {receipt.kind === "OUT" && receipt.dayStatus && receipt.workday && (
+                  <Badge variant={DAY_STATUS[receipt.dayStatus].variant}>
+                    {DAY_STATUS[receipt.dayStatus].label} · {formatCredit(receipt.credit ?? 0)}
+                  </Badge>
+                )}
+                {!receipt.workday && (
+                  <Badge variant="secondary">
+                    {MSG_NOT_WORKDAY}
+                    {receipt.calendarName ? ` (${receipt.calendarName})` : ""}
+                  </Badge>
+                )}
+                {!receipt.workday && <p className="text-sm text-muted-foreground">Lần chấm đã được ghi nhận nhưng không tính công.</p>}
                 {receipt.after20h && <Badge variant="warning">Ra sau 20:00 — chỉ tính đến 20:00</Badge>}
                 {receipt.source === "DEVICE_EXCEPTION" && <Badge variant="secondary">Ngoại lệ thiết bị</Badge>}
                 <SheetDescription className="text-base text-foreground">{greeting(receipt, firstName)}</SheetDescription>

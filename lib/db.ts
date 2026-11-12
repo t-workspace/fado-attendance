@@ -9,6 +9,10 @@ function createClient() {
   return new PrismaClient({ adapter })
 }
 
-export const db = globalForPrisma.prisma ?? createClient()
+// Dev: sau `prisma generate` (bảng mới), module client được nạp lại → lớp PrismaClient mới; client cũ trong globalThis
+// không biết bảng mới nên bỏ đi, tạo client mới (khỏi phải khởi động lại `pnpm dev`).
+const cached = globalForPrisma.prisma
+if (cached && !(cached instanceof PrismaClient)) void (cached as { $disconnect?: () => Promise<void> }).$disconnect?.().catch(() => {})
+export const db = cached instanceof PrismaClient ? cached : createClient()
 
 if (process.env.NODE_ENV !== "production") globalForPrisma.prisma = db

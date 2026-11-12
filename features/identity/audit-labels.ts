@@ -1,4 +1,6 @@
 import { DEVICE_STATUS, type DeviceStatusValue } from "@/features/devices/labels"
+import type { CalendarKind } from "@/features/attendance/engine/workday"
+import { CALENDAR_KIND } from "@/features/attendance/labels"
 import { ROLE_LABELS, type AppRole } from "@/lib/rbac"
 
 const ACTION_LABELS: Record<string, string> = {
@@ -10,6 +12,8 @@ const ACTION_LABELS: Record<string, string> = {
   "user.roles": "Đổi vai trò",
   "office_network.upsert": "Lưu dải IP",
   "office_network.delete": "Xoá dải IP",
+  "calendar_day.upsert": "Lưu ngày trong lịch",
+  "calendar_day.delete": "Xoá ngày khỏi lịch",
 }
 
 /** Nhãn thao tác hiển thị ở SCR-020; lần thử bị BR-001 chặn có hậu tố ".denied". */
@@ -36,5 +40,7 @@ export function auditChange(before: unknown, after: unknown, formatDate: (d: Dat
   if (typeof a?.validTo === "string") return `Hiệu lực đến ${formatDate(new Date(a.validTo))}`
   const net = (x: Json) => (x?.cidr ? `${x.cidr} (${x.kind === "BLOCK" ? "Chặn" : "Văn phòng"})` : "—")
   if (b?.cidr !== undefined || a?.cidr !== undefined) return `${net(b)} → ${net(a)}`
+  const cal = (x: Json) => (x?.kind ? `${CALENDAR_KIND[x.kind as CalendarKind]?.label ?? x.kind}: ${x.name}` : "—")
+  if (b?.date !== undefined || a?.date !== undefined) return `${String(a?.date ?? b?.date)} · ${cal(b)} → ${cal(a)}`
   return null
 }

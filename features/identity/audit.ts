@@ -12,6 +12,7 @@ export const AUDIT_GROUPS = {
   device_exception: "Ngoại lệ thiết bị",
   user: "Người dùng & vai trò",
   office_network: "Cấu hình mạng văn phòng",
+  calendar_day: "Lịch làm việc",
 } as const
 export type AuditGroup = keyof typeof AUDIT_GROUPS
 

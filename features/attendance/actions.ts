@@ -11,6 +11,7 @@ import { env } from "@/lib/env"
 import { toActionError, type ActionResult } from "@/lib/errors"
 import { localTime } from "@/lib/time"
 import { withTransaction } from "@/lib/transaction"
+import { deleteCalendarDay as deleteDay, upsertCalendarDay as upsertDay, type CalendarDayRow } from "./calendar"
 import { isOneInPerDayViolation, startCheck as start, submitCheck as submit, todayEvents, type CheckContext, type CheckReceipt, type StartCheckResult } from "./check"
 import { deleteOfficeNetwork as deleteNetwork, normalizeCidr, upsertOfficeNetwork as upsertNetwork, type OfficeNetworkRow } from "./networks"
 
@@ -105,6 +106,42 @@ export async function deleteOfficeNetwork(input: { id: string }): Promise<Action
     const id = z.string().uuid().parse(input?.id)
     const r = await withTransaction((tx) => deleteNetwork(tx, actor, id))
     revalidatePath("/admin/settings")
+    return { ok: true, data: r }
+  } catch (e) {
+    if (e instanceof z.ZodError) return { ok: false, error: { code: "VALIDATION_ERROR", message: "Dữ liệu không hợp lệ" } }
+    return toActionError(e)
+  }
+}
+
+const calendarSchema = z.object({
+  date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  kind: z.enum(["HOLIDAY", "COMPENSATORY_OFF", "MAKEUP_WORKDAY"]),
+  name: z.string().max(100),
+})
+
+/** API-021 upsertCalendarDay — FR-012, PER-015 (Admin). Ngày bị ảnh hưởng tính lại ngay (tính khi đọc — ADR-007). */
+export async function upsertCalendarDay(input: z.input<typeof calendarSchema>): Promise<ActionResult<CalendarDayRow>> {
+  const actor = await requireRole("ADMIN")
+  try {
+    const v = calendarSchema.parse(input)
+    const row = await withTransaction((tx) => upsertDay(tx, actor, v))
+    revalidatePath("/admin/settings")
+    revalidatePath("/")
+    return { ok: true, data: row }
+  } catch (e) {
+    if (e instanceof z.ZodError) return { ok: false, error: { code: "VALIDATION_ERROR", message: "Dữ liệu không hợp lệ" } }
+    return toActionError(e)
+  }
+}
+
+/** API-022 deleteCalendarDay — FR-012, PER-015 (Admin). */
+export async function deleteCalendarDay(input: { date: string }): Promise<ActionResult<{ ok: true }>> {
+  const actor = await requireRole("ADMIN")
+  try {
+    const date = calendarSchema.shape.date.parse(input?.date)
+    const r = await withTransaction((tx) => deleteDay(tx, actor, date))
+    revalidatePath("/admin/settings")
+    revalidatePath("/")
     return { ok: true, data: r }
   } catch (e) {
     if (e instanceof z.ZodError) return { ok: false, error: { code: "VALIDATION_ERROR", message: "Dữ liệu không hợp lệ" } }
