@@ -56,7 +56,7 @@ describe("FR-005 đăng ký thiết bị bằng Passkey — phần kiểm chữ 
   })
 
   it("clientDataJSON hỏng → PASSKEY_VERIFY_FAILED", () => {
-    expect(() => challengeOf({ response: { clientDataJSON: "bm90LWpzb24", attestationObject: "", transports: [] } })).toThrow(AppError)
+    expect(() => challengeOf({ response: { clientDataJSON: "bm90LWpzb24" } })).toThrow(AppError)
   })
 
   it("API-007 input: nhận đúng hình dạng phản hồi, chặn dữ liệu lạ", () => {

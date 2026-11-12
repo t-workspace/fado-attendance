@@ -1,10 +1,16 @@
-import { Fingerprint, Flame, Wifi } from "lucide-react"
+import Link from "next/link"
+import { Flame, Wifi } from "lucide-react"
 import { Avatar, AvatarFallback } from "@/components/ui/avatar"
 import { Badge } from "@/components/ui/badge"
-import { Button } from "@/components/ui/button"
+import { buttonVariants } from "@/components/ui/button"
 import { Card, CardContent } from "@/components/ui/card"
+import { getTodayStatus } from "@/features/attendance/check"
+import { CheckButton } from "@/features/attendance/components/check-button"
+import { formatDuration } from "@/features/attendance/engine/work-minutes"
 import { requireUser } from "@/lib/auth"
+import { db } from "@/lib/db"
 import { env } from "@/lib/env"
+import { formatDateTime } from "@/lib/format"
 
 function greetingFor(hour: number) {
   if (hour < 11) return "Chào buổi sáng"
@@ -14,11 +20,11 @@ function greetingFor(hour: number) {
 }
 
 /**
- * SCR-002 — Chấm công (trang chủ). Khung giao diện theo prototype đã duyệt;
- * nút Chấm và chuỗi 🔥 nối dữ liệu thật ở M2-02 (FR-008), M2-03 (FR-009), M4-05 (FR-016).
+ * SCR-002 — Chấm công (trang chủ). Nút Chấm vào/ra (FR-008, FR-009, M2-02/03); chuỗi 🔥 nối dữ liệu thật ở M4-05 (FR-016).
  */
 export default async function HomePage() {
   const user = await requireUser()
+  const today = await getTodayStatus(db, user.id, env.APP_TIMEZONE)
   const now = new Date()
   const parts = new Intl.DateTimeFormat("vi-VN", {
     timeZone: env.APP_TIMEZONE,
@@ -63,22 +69,44 @@ export default async function HomePage() {
         <CardContent className="grid grid-cols-[1fr_1fr_auto] items-center gap-3">
           <div>
             <p className="text-xs text-muted-foreground">Giờ vào</p>
-            <p className="text-xl font-bold tabular-nums">—</p>
+            <p className="text-xl font-bold tabular-nums">{today.inTime ?? "—"}</p>
           </div>
           <div>
             <p className="text-xs text-muted-foreground">Giờ ra</p>
-            <p className="text-xl font-bold tabular-nums">—</p>
+            <p className="text-xl font-bold tabular-nums">{today.outTime ?? "—"}</p>
           </div>
-          <Badge variant="secondary">Chưa chấm</Badge>
+          {/* Trạng thái ngày đầy đủ (Đúng giờ, Đi muộn…) ở M3-02 (FR-011) */}
+          {!today.inTime ? (
+            <Badge variant="secondary">Chưa chấm</Badge>
+          ) : !today.outTime ? (
+            <Badge variant="outline">Đang làm</Badge>
+          ) : (
+            <Badge variant="info">{formatDuration(today.workMinutes ?? 0)}</Badge>
+          )}
         </CardContent>
       </Card>
 
-      <Button size="lg" className="h-16 w-full gap-3 rounded-2xl text-lg font-bold" disabled>
-        <Fingerprint className="size-7" aria-hidden /> Chấm vào
-      </Button>
-      <p className="-mt-2 text-center text-xs text-muted-foreground">
-        Sắp có: đăng ký thiết bị (M1-01), chấm vào/ra bằng vân tay/FaceID (M2-02, M2-03).
-      </p>
+      {today.attendanceExempt ? (
+        <p className="text-center text-sm text-muted-foreground">Tài khoản của bạn không cần chấm công.</p>
+      ) : (
+        <>
+          <CheckButton kind={today.inTime ? "OUT" : "IN"} firstName={firstName ?? ""} />
+          {today.device === "NONE" && (
+            <p className="-mt-2 text-center text-sm text-muted-foreground">
+              Bạn chưa có thiết bị chấm công.{" "}
+              <Link href="/me/device" className={buttonVariants({ variant: "link", className: "h-auto p-0" })}>
+                Đăng ký thiết bị
+              </Link>
+            </p>
+          )}
+          {today.device === "PENDING" && <p className="-mt-2 text-center text-sm text-muted-foreground">Thiết bị của bạn đang chờ HR duyệt.</p>}
+          {today.device === "EXCEPTION" && today.exceptionValidTo && (
+            <p className="-mt-2 text-center text-sm text-muted-foreground">
+              Bạn đang chấm bằng ngoại lệ thiết bị đến {formatDateTime(today.exceptionValidTo, env.APP_TIMEZONE)}.
+            </p>
+          )}
+        </>
+      )}
 
       <Card>
         <CardContent className="flex flex-col gap-2">

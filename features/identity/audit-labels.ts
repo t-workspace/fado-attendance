@@ -1,0 +1,40 @@
+import { DEVICE_STATUS, type DeviceStatusValue } from "@/features/devices/labels"
+import { ROLE_LABELS, type AppRole } from "@/lib/rbac"
+
+const ACTION_LABELS: Record<string, string> = {
+  "device.approve": "Duyệt thiết bị",
+  "device.reject": "Từ chối thiết bị",
+  "device.revoke": "Thu hồi thiết bị",
+  "device_exception.grant": "Bật ngoại lệ thiết bị",
+  "device_exception.revoke": "Thu hồi ngoại lệ thiết bị",
+  "user.roles": "Đổi vai trò",
+  "office_network.upsert": "Lưu dải IP",
+  "office_network.delete": "Xoá dải IP",
+}
+
+/** Nhãn thao tác hiển thị ở SCR-020; lần thử bị BR-001 chặn có hậu tố ".denied". */
+export function auditActionLabel(action: string): { label: string; denied: boolean } {
+  const denied = action.endsWith(".denied")
+  const base = denied ? action.slice(0, -".denied".length) : action
+  return { label: ACTION_LABELS[base] ?? base, denied }
+}
+
+type Json = Record<string, unknown> | null | undefined
+
+const statusLabel = (s: unknown) => (typeof s === "string" && s in DEVICE_STATUS ? DEVICE_STATUS[s as DeviceStatusValue].label : String(s))
+const rolesLabel = (r: unknown) =>
+  Array.isArray(r) && r.length ? r.map((x) => ROLE_LABELS[x as AppRole] ?? String(x)).join(", ") : "Chỉ Nhân viên"
+
+/** "cũ → mới" cho một dòng nhật ký (AC-007: "Chờ duyệt → Đang dùng"). */
+export function auditChange(before: unknown, after: unknown, formatDate: (d: Date) => string): string | null {
+  const b = before as Json
+  const a = after as Json
+  if (b?.status !== undefined || a?.status !== undefined) {
+    return `${b?.status !== undefined ? statusLabel(b.status) : "—"} → ${a?.status !== undefined ? statusLabel(a.status) : "—"}`
+  }
+  if (b?.roles !== undefined || a?.roles !== undefined) return `${rolesLabel(b?.roles)} → ${rolesLabel(a?.roles)}`
+  if (typeof a?.validTo === "string") return `Hiệu lực đến ${formatDate(new Date(a.validTo))}`
+  const net = (x: Json) => (x?.cidr ? `${x.cidr} (${x.kind === "BLOCK" ? "Chặn" : "Văn phòng"})` : "—")
+  if (b?.cidr !== undefined || a?.cidr !== undefined) return `${net(b)} → ${net(a)}`
+  return null
+}

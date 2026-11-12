@@ -29,13 +29,13 @@ template: "FDVC-T05 v1.3 — Thuan, 2026-11-11"
 
 ## 1. Resume Here
 
-- **Last updated:** 2026-11-12, session 3.
-- **Current status:** UC-002 xong phần quản lý: M1-01 đăng ký Passkey, M1-02 HR duyệt / từ chối / thu hồi, M1-03 ngoại lệ thiết bị (SCR-011 `/hr/devices`). Phần database của M0-07 (`audit_logs` + trigger, `writeAudit()`) đã có; còn màn hình SCR-020. Các vế "chấm được / bị từ chối" của AC-011, AC-012, AC-014, AC-015 kiểm khi làm M2-02.
-- **Verified:** `pnpm lint`, `pnpm typecheck`, `pnpm test` (36 test, gồm 20 test database dev), `pnpm build` đều pass. Trình duyệt: HR tự duyệt → "Không được tự duyệt cho chính mình" + nhật ký `device.approve.denied`; HR duyệt người khác → "Đang dùng" + nhật ký; hộp thoại Từ chối bắt buộc lý do; bật ngoại lệ 14 ngày → hiệu lực tới 00:00 ngày thứ 14 (giờ VN); số đếm chờ duyệt trên menu HR.
-- **Not yet verified:** Passkey thật trên iPhone + Android (cần M0-05 deploy HTTPS + O-08); đăng nhập Fado SSO thật (O-05); bấm Lưu vai trò ở SCR-018 (AC-003).
-- **Lưu ý dev:** sau khi `prisma migrate dev` / `db:generate` phải khởi động lại `pnpm dev` (Prisma Client cũ giữ trong `globalThis` không biết bảng mới → lỗi "Cannot read properties of undefined").
-- **Test data (database dev):** `Nhân viên Thử` có thiết bị Đang dùng + ngoại lệ thiết bị tới 26/11; `HR Thử` và `Nhân viên Không có máy` mỗi người 1 thiết bị Chờ duyệt — dùng thử M2-02 (chấm bằng Passkey / ngoại lệ).
-- **Next task:** M0-05 deploy lên Coolify để thử Passkey trên điện thoại (M0-04: repo đã ở GitHub, cần chốt GitHub hay GitLab); song song M0-06 PWA hoặc M0-07 màn hình nhật ký; M2-01 cần O-01 (IP văn phòng).
+- **Last updated:** 2026-11-12, session 4.
+- **Current status:** Epic M1 Done (PO chấp nhận). M0-07 Done (SCR-020 nhật ký). Epic M2 xong code: IP văn phòng (SCR-019), chấm vào / ra bằng Passkey hoặc ngoại lệ thiết bị, biên nhận SCR-003 — còn các phần thuộc M4 (hộp, chuỗi, dư công, lời chúc) và các kiểm tra cần bản deploy.
+- **Verified:** `pnpm lint`, `pnpm typecheck`, `pnpm test` (71 test, gồm 46 test database dev — ký Passkey bằng authenticator giả lập ES256), `pnpm build` đều pass. Trình duyệt: 4G (IP ngoài danh sách) → "Bạn chưa kết nối Wi-Fi Fado"; Admin thêm `::1/128` → "Đang ở mạng văn phòng"; thiết bị chờ duyệt → "Thiết bị đang chờ HR duyệt"; HR duyệt → chấm vào (biên nhận + giờ vào trên thẻ Hôm nay, nút đổi thành Chấm ra) → chấm ra ("Ra hh:mm · làm …"); SCR-020 lọc theo người thấy "Chờ duyệt → Đang dùng".
+- **Not yet verified:** Passkey thật trên iPhone + Android và ≤ 3 s (cần M0-05 deploy HTTPS + O-08); IP thật qua proxy Coolify từ Wi-Fi văn phòng (AC-025, O-01); đăng nhập Fado SSO thật (O-05); bấm Lưu vai trò ở SCR-018 (AC-003).
+- **Lưu ý dev:** (1) sau khi `prisma migrate dev` / `db:generate` phải khởi động lại `pnpm dev` (Prisma Client cũ trong `globalThis` không biết bảng mới). (2) `prisma migrate dev` **treo chờ nhập tên migration** nếu schema lệch database — dùng `--create-only`, kiểm lệch bằng `prisma migrate diff --from-config-datasource --to-schema prisma/schema.prisma --script`. Cột generated `work_date` đã khai `@default(dbgenerated(...))` để Prisma không thấy lệch.
+- **Test data (database dev):** `office_networks` có `::1/128` (máy local). `Admin Thử` có thiết bị Đang dùng (Passkey giả lập, khoá trong localStorage của trình duyệt Claude) và đã chấm vào/ra ngày 12/11; `Nhân viên Thử` có thiết bị Đang dùng + ngoại lệ tới 26/11; `HR Thử`, `Nhân viên Không có máy` mỗi người 1 thiết bị Chờ duyệt.
+- **Next task:** M0-05 deploy (chờ O-05 client SSO Production + DNS); trong lúc chờ: M3-01 lịch lễ + M3-02 `computeDay` (dùng `engine/work-minutes.ts`), hoặc M0-06 PWA.
 
 ## 2. Blocked by Owner (Chờ chủ dự án)
 
@@ -68,27 +68,32 @@ Definition of Done chung: `SYSTEM_DESIGN.md` §6.9.
 | M0-05 | Deploy khung lên Coolify `attendance.fadoai.com` + `GET /api/health` + `GET /api/whoami-ip` (API-020, API-054), kiểm từ Wi-Fi văn phòng (T-02) | FR-010 | P0 | S | M0-04 | todo |
 |  | ↳ Đã có `GET /api/health`, `GET /api/whoami-ip`, Dockerfile tự migrate; còn deploy lên Coolify (cần cho thử Passkey trên điện thoại qua HTTPS) |  |  |  |  |  |
 | M0-06 | PWA: manifest, icon, mở thẳng SCR-002, banner mất mạng (AC-005, AC-006) | FR-003 | P0 | S | M0-01 | todo |
-| M0-07 | Migration `audit_logs` + trigger chỉ thêm (ADR-014) + nhật ký thao tác + màn hình Admin xem nhật ký (AC-007, AC-008; API-005; SCR-020) | FR-004 | P0 | S | M0-02 | doing |
-|  | ↳ Làm cùng M1-02: migration `audit_logs_device_exceptions` (bảng + trigger chỉ thêm), `lib/audit.ts` `writeAudit()`; thiết bị, ngoại lệ đã ghi nhật ký. **Còn:** API-005 + màn hình SCR-020; ghi nhật ký cho đổi vai trò (API-003) |  |  |  |  |  |
+| M0-07 | Migration `audit_logs` + trigger chỉ thêm (ADR-014) + nhật ký thao tác + màn hình Admin xem nhật ký (AC-007, AC-008; API-005; SCR-020) | FR-004 | P0 | S | M0-02 | done |
+|  | ↳ Migration `audit_logs_device_exceptions` + `audit_append_only_message` (bảng + trigger chỉ thêm), `lib/audit.ts` `writeAudit()`, API-005 `listAuditLogs` (lọc người làm / bị tác động, loại, ngày giờ VN), SCR-020 `/admin/audit` chỉ xem; đổi vai trò (API-003) ghi nhật ký + lần tự đổi bị chặn. AC-007, AC-008 đạt (test + trình duyệt) |  |  |  |  |  |
 
 ### Epic M1 — UC-002 Đăng ký & duyệt thiết bị (Phase 1, sáng T5 12/11 — làm đầu tiên)
 
+> **Done 12/11/2026 — Product Owner chấp nhận đóng Epic.** Chuyển tiếp, chưa kiểm: Passkey thật trên iPhone + Android (AC-009, cần M0-05 + O-08) → kiểm khi deploy; vế "chấm được / bị từ chối" của AC-011, AC-012, AC-014, AC-015 → kiểm ở M2-02. O-02 (người duyệt thay) vẫn mở.
+
 | ID | Task | Feature | Priority | Size | Depends on | Status |
 |---|---|---|---|---|---|---|
-| M1-01 | Migration `devices`, `webauthn_challenges`; đăng ký Passkey trên điện thoại (AC-009, AC-010; BR-004; API-006, API-007; SCR-004). **Thử trên iPhone + Android trước 12:00** | FR-005 | P0 | M | M0-03, O-08 | doing |
+| M1-01 | Migration `devices`, `webauthn_challenges`; đăng ký Passkey trên điện thoại (AC-009, AC-010; BR-004; API-006, API-007; SCR-004). **Thử trên iPhone + Android trước 12:00** | FR-005 | P0 | M | M0-03, O-08 | done |
 |  | ↳ Xong code: migration `devices_webauthn` (unique một phần + CHECK), `lib/webauthn`, API-006/007 (`features/devices`), SCR-004 `/me/device`. 22 test pass (6 test chạy trên database dev). Thử trên trình duyệt với authenticator giả lập: đăng ký → "Chờ duyệt"; hủy → "Bạn đã hủy đăng ký" (AC-010 đạt); đăng ký lại → máy cũ "Từ chối". **Chưa verify:** Passkey thật trên iPhone + Android (cần M0-05 HTTPS + O-08); "HR thấy trong danh sách chờ" của AC-009 cần SCR-011 (M1-02) |  |  |  |  |  |
-| M1-02 | HR duyệt / từ chối / thu hồi, một thiết bị đang dùng, chặn tự duyệt (AC-011 → AC-013; BR-001, BR-002; API-008 → API-011; SCR-011) | FR-006 | P0 | S | M1-01, O-02 | doing |
+| M1-02 | HR duyệt / từ chối / thu hồi, một thiết bị đang dùng, chặn tự duyệt (AC-011 → AC-013; BR-001, BR-002; API-008 → API-011; SCR-011) | FR-006 | P0 | S | M1-01, O-02 | done |
 |  | ↳ Xong: API-008 → API-011 (`features/devices/review.ts`, `review-actions.ts`), SCR-011 tab Chờ duyệt / Đang dùng, số đếm trên menu, nhật ký. AC-013 đạt. **Còn:** "C chấm vào được" (AC-011), "chấm bằng máy A bị từ chối" (AC-012) — kiểm ở M2-02. O-02 chưa có người duyệt thay: thiết bị của Admin kiêm HR chưa ai duyệt được |  |  |  |  |  |
-| M1-03 | Migration `device_exceptions`; ngoại lệ thiết bị ≤ 14 ngày (AC-014, AC-015; BR-018; API-012, API-013; SCR-011) | FR-007 | P0 | S | M1-02 | doing |
+| M1-03 | Migration `device_exceptions`; ngoại lệ thiết bị ≤ 14 ngày (AC-014, AC-015; BR-018; API-012, API-013; SCR-011) | FR-007 | P0 | S | M1-02 | done |
 |  | ↳ Xong: migration (CHECK ≤ 14 ngày, EXCLUDE), API-012/013, tab Ngoại lệ ở SCR-011, `findActiveDeviceException()` cho M2-02; bật lại = gia hạn. **Còn:** "lần chấm gắn nhãn" (AC-014), "chấm bị từ chối khi hết hạn" (AC-015) — kiểm ở M2-02 |  |  |  |  |  |
 
 ### Epic M2 — UC-003 / UC-004 Chấm vào / ra (Phase 1, T5 12/11)
 
 | ID | Task | Feature | Priority | Size | Depends on | Status |
 |---|---|---|---|---|---|---|
-| M2-01 | Migration `office_networks`; `lib/client-ip` theo `TRUSTED_PROXY_HOPS` (ADR-010); Admin quản lý dải IP (AC-023 → AC-026; BR-005; API-018, API-019; SCR-019) | FR-010 | P0 | S | M0-05, O-01 | todo |
-| M2-02 | Migration `attendance_events`; chấm vào ký challenge, chặn chấm 2 lần, idempotency (AC-016 → AC-019; BR-003, BR-004, BR-006; API-015 → API-017; SCR-002, SCR-003) | FR-008 | P0 | M | M1-02, M2-01 | todo |
-| M2-03 | Chấm ra, ra nhiều lần lấy lần cuối (AC-020 → AC-022; BR-006, BR-007; API-015, API-016; SCR-002, SCR-003) | FR-009 | P0 | S | M2-02 | todo |
+| M2-01 | Migration `office_networks`; `lib/client-ip` theo `TRUSTED_PROXY_HOPS` (ADR-010); Admin quản lý dải IP (AC-023 → AC-026; BR-005; API-018, API-019; SCR-019) | FR-010 | P0 | S | M0-05, O-01 | doing |
+|  | ↳ Xong: migration `attendance` (bảng `office_networks` kiểu `cidr`), `features/attendance/networks.ts` (so khớp `<<=`, ALLOW và không BLOCK), `normalizeIp` (IPv4 nhúng IPv6, cổng), API-018/019 + nhật ký, SCR-019 mục Mạng văn phòng (hiện IP máy mình + "Dùng IP này"), API-020 trả `matched`. AC-023, AC-024, AC-026 đạt. **Còn:** IP văn phòng thật (O-01) và kiểm `TRUSTED_PROXY_HOPS` trên bản deploy từ Wi-Fi văn phòng (AC-025, T-02, cần M0-05). Database dev đang có `::1/128` (máy local) |  |  |  |  |  |
+| M2-02 | Migration `attendance_events`; chấm vào ký challenge, chặn chấm 2 lần, idempotency (AC-016 → AC-019; BR-003, BR-004, BR-006; API-015 → API-017; SCR-002, SCR-003) | FR-008 | P0 | M | M1-02, M2-01 | doing |
+|  | ↳ Xong: bảng `attendance_events` (`work_date` generated theo giờ VN, unique một IN/ngày, CHECK nguồn), `features/attendance/check.ts` API-015 → API-017 (Passkey hoặc ngoại lệ thiết bị; máy đã thu hồi vẫn ký được để báo đúng lý do), nút Chấm + biên nhận SCR-003 (sheet). AC-017, AC-018, AC-019 đạt; vế chấm của AC-011, AC-012, AC-014, AC-015 đạt. **Còn (AC-016):** hộp điểm + chuỗi (M4-03, M4-05), lời chúc từ kho (M4-02 — đang dùng câu mặc định), đo ≤ 3 s trên điện thoại thật (~3 s ở dev với database Supabase Mumbai); giới hạn 10 lần/phút (§3.5 [Giả định]) chưa làm |  |  |  |  |  |
+| M2-03 | Chấm ra, ra nhiều lần lấy lần cuối (AC-020 → AC-022; BR-006, BR-007; API-015, API-016; SCR-002, SCR-003) | FR-009 | P0 | S | M2-02 | doing |
+|  | ↳ Xong: chấm ra cần đã chấm vào, ra nhiều lần lấy lần cuối, `engine/work-minutes.ts` (BR-007, dùng lại ở M3-02 `computeDay`), biên nhận "Ra hh:mm · làm x giờ y phút", cờ ra sau 20:00. AC-020, AC-021 đạt. **Còn (AC-022):** điểm dư công bằng giao dịch chênh lệch (M4-04) |  |  |  |  |  |
 
 ### Epic M3 — UC-005 Tính công + UC-008 Lịch (Phase 1, T6 13/11)
 
@@ -197,6 +202,7 @@ Definition of Done chung: `SYSTEM_DESIGN.md` §6.9.
 | 1 | 2026-11-12 | init-project: dựng nền tảng (Next.js 16.4.6, shadcn, token, app shell, Fado SSO BFF + đăng nhập thử, RBAC, Prisma 7.10.1 + Supabase, users/user_roles, health, whoami-ip, Docker, CI, smoke test) | feat(init): nền tảng Fado Attendance |
 | 2 | 2026-11-12 | M1-01: bảng devices + webauthn_challenges, API-006/007, SCR-004, badge success/warning/info/reward, test (authenticator giả lập + database) | feat(devices): đăng ký thiết bị bằng Passkey (M1-01) |
 | 3 | 2026-11-12 | M1-02, M1-03 + phần database M0-07: audit_logs + trigger, device_exceptions, API-008 → API-013, SCR-011, số đếm menu HR, alert-dialog/textarea/label | feat(devices): HR duyệt thiết bị và ngoại lệ thiết bị (M1-02, M1-03) |
+| 4 | 2026-11-12 | M0-07 SCR-020 + nhật ký đổi vai trò; đóng Epic M1; Epic M2: office_networks + attendance_events, API-015 → API-020, SCR-002 nút Chấm, SCR-003 biên nhận, SCR-019 mạng văn phòng, lib/time, engine/work-minutes | feat(attendance): chấm vào/ra bằng Passkey và IP văn phòng (M2), nhật ký thao tác (M0-07) |
 
 ## 8. Spec Changes
 

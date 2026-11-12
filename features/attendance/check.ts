@@ -1,0 +1,246 @@
+import "server-only"
+import type { AuthenticationResponseJSON, PublicKeyCredentialRequestOptionsJSON } from "@simplewebauthn/server"
+import { findActiveDeviceException } from "@/features/devices/review"
+import type { db } from "@/lib/db"
+import { AppError } from "@/lib/errors"
+import { Prisma } from "@/lib/generated/prisma/client"
+import { localTime } from "@/lib/time"
+import type { Tx } from "@/lib/transaction"
+import {
+  buildAuthenticationOptions,
+  CHALLENGE_TTL_MS,
+  challengeOf,
+  credentialIdBytes,
+  verifyAuthentication,
+  type RpConfig,
+} from "@/lib/webauthn"
+import { workMinutes } from "./engine/work-minutes"
+import { matchNetwork } from "./networks"
+
+/**
+ * MOD-02 — chấm vào / ra (FR-008, FR-009, FR-010). SYSTEM_DESIGN §2.4 UC-003/UC-004, §4.8 "Chấm vào", "Chấm ra".
+ * Trong hạn chưa có: hộp điểm, dư công, chuỗi (M4), lịch lễ (M3), selfie / nội quy / khóa thiết bị (Phase 2).
+ */
+
+export type CheckKind = "IN" | "OUT"
+export type CheckContext = { userId: string; ip: string | null; timeZone: string; rp: RpConfig }
+type Client = Tx | typeof db
+
+const E = {
+  network: () => new AppError("NOT_OFFICE_NETWORK", "Bạn chưa kết nối Wi-Fi Fado (đang dùng 4G hoặc VPN?)"),
+  notRegistered: () => new AppError("DEVICE_NOT_REGISTERED", "Thiết bị chưa đăng ký — vào Tôi → Thiết bị của tôi để đăng ký"),
+  pending: () => new AppError("DEVICE_PENDING", "Thiết bị đang chờ HR duyệt"),
+  revoked: () => new AppError("DEVICE_REVOKED", "Thiết bị đã bị thu hồi"),
+  exceptionExpired: () => new AppError("DEVICE_EXCEPTION_EXPIRED", "Ngoại lệ thiết bị đã hết hạn — đăng ký thiết bị hoặc liên hệ HR"),
+  exempt: () => new AppError("FORBIDDEN", "Tài khoản của bạn không cần chấm công"),
+  already: (at: Date, tz: string) => new AppError("ALREADY_CHECKED_IN", `Bạn đã chấm vào lúc ${localTime(at, tz)}`),
+  notIn: () => new AppError("NOT_CHECKED_IN", "Bạn chưa chấm vào hôm nay — tạo đơn bù công"),
+  expired: () => new AppError("CHALLENGE_EXPIRED", "Xác thực thất bại, vui lòng thử lại"),
+}
+
+/** Lần chấm vào còn hiệu lực hôm nay (ngày theo giờ VN — BR-031) và lần ra cuối (BR-006). */
+export async function todayEvents(client: Client, userId: string, timeZone: string) {
+  const rows = await client.$queryRaw<{ id: string; kind: CheckKind; occurred_at: Date; source: string }[]>`
+    SELECT id, kind::text AS kind, occurred_at, source::text AS source FROM attendance_events
+    WHERE user_id = ${userId}::uuid AND voided_at IS NULL AND work_date = (now() AT TIME ZONE ${timeZone})::date
+    ORDER BY occurred_at`
+  const firstIn = rows.find((r) => r.kind === "IN") ?? null
+  const lastOut = rows.filter((r) => r.kind === "OUT").at(-1) ?? null
+  return { firstIn, lastOut }
+}
+
+/** BR-005 — IP văn phòng (ALLOW, không BLOCK). */
+async function assertOfficeNetwork(client: Client, ip: string | null) {
+  if ((await matchNetwork(client, ip)) !== "ALLOW") throw E.network()
+}
+
+/** Chế độ chấm của người này: Passkey của thiết bị đang dùng, hoặc ngoại lệ thiết bị (BR-003, BR-018). */
+async function resolveMode(client: Client, userId: string) {
+  const devices = await client.device.findMany({
+    where: { userId, status: { in: ["ACTIVE", "PENDING", "REVOKED"] } },
+    select: { id: true, status: true, credentialId: true, transports: true, updatedAt: true },
+    orderBy: { updatedAt: "desc" },
+    take: 10,
+  })
+  if (devices.some((d) => d.status === "ACTIVE")) return { mode: "PASSKEY" as const, devices }
+  if (await findActiveDeviceException(client, userId)) return { mode: "EXCEPTION" as const, devices }
+  if (devices.some((d) => d.status === "PENDING")) throw E.pending()
+  if (devices[0]?.status === "REVOKED") throw E.revoked()
+  const hadException = await client.deviceException.count({ where: { userId } })
+  throw hadException ? E.exceptionExpired() : E.notRegistered()
+}
+
+async function assertAttendanceUser(client: Client, userId: string) {
+  const u = await client.user.findUnique({ where: { id: userId }, select: { attendanceExempt: true } })
+  if (!u) throw new AppError("NOT_FOUND", "Không tìm thấy người dùng")
+  if (u.attendanceExempt) throw E.exempt()
+}
+
+/** Kiểm vào / ra theo trạng thái hôm nay (BR-006; UC-004 E1). */
+function assertKindAllowed(kind: CheckKind, today: Awaited<ReturnType<typeof todayEvents>>, timeZone: string) {
+  if (kind === "IN" && today.firstIn) throw E.already(today.firstIn.occurred_at, timeZone)
+  if (kind === "OUT" && !today.firstIn) throw E.notIn()
+}
+
+export type StartCheckResult =
+  | { mode: "PASSKEY"; options: PublicKeyCredentialRequestOptionsJSON }
+  | { mode: "EXCEPTION"; challenge: string }
+
+/**
+ * API-015 startCheck — kiểm IP, thiết bị / ngoại lệ, trạng thái hôm nay → cấp challenge 60 s (BR-004).
+ * (Phase 2: thêm nội quy BR-021, selfie.)
+ */
+export async function startCheck(client: Client, ctx: CheckContext, kind: CheckKind): Promise<StartCheckResult> {
+  await assertAttendanceUser(client, ctx.userId)
+  await assertOfficeNetwork(client, ctx.ip)
+  const { mode, devices } = await resolveMode(client, ctx.userId)
+  assertKindAllowed(kind, await todayEvents(client, ctx.userId, ctx.timeZone), ctx.timeZone)
+
+  const purpose = kind === "IN" ? "CHECK_IN" : "CHECK_OUT"
+  const options = mode === "PASSKEY" ? await buildAuthenticationOptions(ctx.rp, devices) : null
+  const challenge = options?.challenge ?? Buffer.from(crypto.getRandomValues(new Uint8Array(32))).toString("base64url")
+  await client.$executeRaw`
+    INSERT INTO webauthn_challenges (id, user_id, purpose, challenge, expires_at)
+    VALUES (gen_random_uuid(), ${ctx.userId}::uuid, ${purpose}::challenge_purpose, ${challenge}, now() + ${CHALLENGE_TTL_MS} * interval '1 millisecond')`
+  return options ? { mode: "PASSKEY", options } : { mode: "EXCEPTION", challenge }
+}
+
+export type SubmitCheckInput = {
+  kind: CheckKind
+  /** Phản hồi ký của trình duyệt (chế độ PASSKEY) */
+  assertion?: AuthenticationResponseJSON
+  /** Challenge được cấp (chế độ EXCEPTION — không ký) */
+  challenge?: string
+  idempotencyKey: string
+}
+
+export type CheckReceipt = {
+  eventId: string
+  kind: CheckKind
+  at: string
+  time: string
+  source: "PASSKEY" | "DEVICE_EXCEPTION"
+  /** Chỉ khi ra: giờ vào, phút làm thực (BR-007), cờ ra sau 20:00 */
+  inTime?: string
+  workMinutes?: number
+  after20h?: boolean
+  /** true = bấm lặp, trả lại kết quả cũ (idempotency) */
+  replay?: boolean
+}
+
+async function receiptOf(client: Client, eventId: string, userId: string, timeZone: string, replay = false): Promise<CheckReceipt> {
+  const ev = await client.attendanceEvent.findUniqueOrThrow({
+    where: { id: eventId },
+    select: { kind: true, occurredAt: true, source: true, workDate: true },
+  })
+  const r: CheckReceipt = {
+    eventId, kind: ev.kind, at: ev.occurredAt.toISOString(), time: localTime(ev.occurredAt, timeZone),
+    source: ev.source as CheckReceipt["source"], ...(replay ? { replay } : {}),
+  }
+  if (ev.kind === "OUT") {
+    const firstIn = await client.attendanceEvent.findFirst({
+      where: { userId, kind: "IN", voidedAt: null, workDate: ev.workDate },
+      orderBy: { occurredAt: "asc" },
+      select: { occurredAt: true },
+    })
+    if (firstIn) {
+      const w = workMinutes(firstIn.occurredAt, ev.occurredAt, timeZone)
+      Object.assign(r, { inTime: localTime(firstIn.occurredAt, timeZone), workMinutes: w.minutes, after20h: w.after20h })
+    }
+  }
+  return r
+}
+
+/**
+ * API-016 submitCheck — chạy trong transaction (§4.8): khoá `users`, idempotency, tiêu challenge, kiểm chữ ký,
+ * kiểm lại IP, ghi sự kiện. Chấm vào trùng → ALREADY_CHECKED_IN (unique một phần giữ lần cuối).
+ */
+export async function submitCheck(tx: Tx, ctx: CheckContext, input: SubmitCheckInput): Promise<CheckReceipt> {
+  await tx.$queryRaw`SELECT id FROM users WHERE id = ${ctx.userId}::uuid FOR UPDATE`
+
+  // UC-003 E5 — bấm lặp / gửi lại sau mất mạng: trả kết quả cũ
+  const existing = await tx.attendanceEvent.findUnique({ where: { idempotencyKey: input.idempotencyKey }, select: { id: true, userId: true } })
+  if (existing) {
+    if (existing.userId !== ctx.userId) throw new AppError("CONFLICT", "Yêu cầu không hợp lệ, vui lòng thử lại")
+    return receiptOf(tx, existing.id, ctx.userId, ctx.timeZone, true)
+  }
+
+  await assertAttendanceUser(tx, ctx.userId)
+  const challenge = input.assertion ? challengeOf(input.assertion) : input.challenge
+  if (!challenge) throw E.expired()
+
+  // Thiết bị / ngoại lệ (BR-003, BR-018)
+  let source: "PASSKEY" | "DEVICE_EXCEPTION"
+  let deviceId: string | null = null
+  if (input.assertion) {
+    const device = await tx.device.findUnique({
+      where: { credentialId: credentialIdBytes(input.assertion.rawId) },
+      select: { id: true, userId: true, status: true, credentialId: true, credentialPublicKey: true, signCount: true, transports: true },
+    })
+    if (!device || device.userId !== ctx.userId || device.status === "REJECTED") throw E.notRegistered()
+    if (device.status === "PENDING") throw E.pending()
+    if (device.status === "REVOKED") throw E.revoked()
+    const { newCounter } = await verifyAuthentication(ctx.rp, input.assertion, challenge, {
+      credentialId: device.credentialId,
+      publicKey: device.credentialPublicKey,
+      counter: Number(device.signCount),
+      transports: device.transports,
+    })
+    const updated = await tx.device.updateMany({ where: { id: device.id, status: "ACTIVE" }, data: { signCount: BigInt(newCounter) } })
+    if (updated.count !== 1) throw E.revoked()
+    source = "PASSKEY"
+    deviceId = device.id
+  } else {
+    if (!(await findActiveDeviceException(tx, ctx.userId))) throw (await tx.deviceException.count({ where: { userId: ctx.userId } })) ? E.exceptionExpired() : E.notRegistered()
+    source = "DEVICE_EXCEPTION"
+  }
+
+  // BR-004 — challenge một lần, đúng người, đúng mục đích, còn hạn
+  const purpose = input.kind === "IN" ? "CHECK_IN" : "CHECK_OUT"
+  const consumed = await tx.$executeRaw`
+    UPDATE webauthn_challenges SET used_at = now()
+    WHERE challenge = ${challenge} AND user_id = ${ctx.userId}::uuid AND purpose = ${purpose}::challenge_purpose
+      AND used_at IS NULL AND expires_at > now()`
+  if (consumed !== 1) throw E.expired()
+
+  await assertOfficeNetwork(tx, ctx.ip) // kiểm lại IP (BR-005)
+  assertKindAllowed(input.kind, await todayEvents(tx, ctx.userId, ctx.timeZone), ctx.timeZone)
+
+  const [ev] = await tx.$queryRaw<{ id: string }[]>`
+    INSERT INTO attendance_events (id, user_id, kind, occurred_at, source, device_id, ip, created_by_id, idempotency_key)
+    VALUES (gen_random_uuid(), ${ctx.userId}::uuid, ${input.kind}::attendance_kind, now(), ${source}::event_source,
+            ${deviceId}::uuid, ${ctx.ip}::inet, ${ctx.userId}::uuid, ${input.idempotencyKey})
+    RETURNING id`
+  return receiptOf(tx, ev!.id, ctx.userId, ctx.timeZone)
+}
+
+/** Vi phạm unique một-IN-mỗi-ngày (tranh chấp hai request) → mã lỗi nghiệp vụ. */
+export function isOneInPerDayViolation(e: unknown) {
+  return (
+    (e instanceof Prisma.PrismaClientKnownRequestError && /one_in_per_day/.test(JSON.stringify(e.meta ?? {}))) ||
+    (e instanceof Error && /attendance_events_one_in_per_day/.test(e.message))
+  )
+}
+
+/** API-017 getTodayStatus — dữ liệu cho SCR-002. */
+export async function getTodayStatus(client: typeof db, userId: string, timeZone: string) {
+  const [today, user, active, pending, exception] = await Promise.all([
+    todayEvents(client, userId, timeZone),
+    client.user.findUnique({ where: { id: userId }, select: { attendanceExempt: true } }),
+    client.device.count({ where: { userId, status: "ACTIVE" } }),
+    client.device.count({ where: { userId, status: "PENDING" } }),
+    findActiveDeviceException(client, userId),
+  ])
+  const work = today.firstIn && today.lastOut ? workMinutes(today.firstIn.occurred_at, today.lastOut.occurred_at, timeZone) : null
+  return {
+    attendanceExempt: !!user?.attendanceExempt,
+    inTime: today.firstIn ? localTime(today.firstIn.occurred_at, timeZone) : null,
+    outTime: today.lastOut ? localTime(today.lastOut.occurred_at, timeZone) : null,
+    workMinutes: work?.minutes ?? null,
+    after20h: work?.after20h ?? false,
+    device: active ? ("ACTIVE" as const) : exception ? ("EXCEPTION" as const) : pending ? ("PENDING" as const) : ("NONE" as const),
+    exceptionValidTo: exception?.validTo ?? null,
+  }
+}
+
+export type TodayStatus = Awaited<ReturnType<typeof getTodayStatus>>

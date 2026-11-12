@@ -1,0 +1,113 @@
+"use server"
+
+import { revalidatePath } from "next/cache"
+import { headers } from "next/headers"
+import type { AuthenticationResponseJSON } from "@simplewebauthn/server"
+import { z } from "zod"
+import { requireRole, requireUser } from "@/lib/auth"
+import { clientIpFrom } from "@/lib/client-ip"
+import { db } from "@/lib/db"
+import { env } from "@/lib/env"
+import { toActionError, type ActionResult } from "@/lib/errors"
+import { localTime } from "@/lib/time"
+import { withTransaction } from "@/lib/transaction"
+import { isOneInPerDayViolation, startCheck as start, submitCheck as submit, todayEvents, type CheckContext, type CheckReceipt, type StartCheckResult } from "./check"
+import { deleteOfficeNetwork as deleteNetwork, normalizeCidr, upsertOfficeNetwork as upsertNetwork, type OfficeNetworkRow } from "./networks"
+
+const kindSchema = z.enum(["IN", "OUT"])
+const b64url = z.string().min(1).max(16_384).regex(/^[A-Za-z0-9_-]+$/)
+const assertionSchema = z.object({
+  id: b64url,
+  rawId: b64url,
+  type: z.literal("public-key"),
+  response: z.looseObject({ clientDataJSON: b64url, authenticatorData: b64url, signature: b64url, userHandle: b64url.optional() }),
+  authenticatorAttachment: z.enum(["platform", "cross-platform"]).optional(),
+  clientExtensionResults: z.record(z.string(), z.unknown()).default({}),
+})
+const submitSchema = z.object({
+  kind: kindSchema,
+  assertion: assertionSchema.optional(),
+  challenge: b64url.max(128).optional(),
+  idempotencyKey: z.string().uuid(),
+})
+
+/** Ngữ cảnh chấm: IP thật lấy từ proxy tin cậy (ADR-010, AC-025) — không tin header trình duyệt tự gửi. */
+async function contextFor(userId: string): Promise<CheckContext> {
+  const h = await headers()
+  return {
+    userId,
+    ip: clientIpFrom(h.get("x-forwarded-for"), env.TRUSTED_PROXY_HOPS),
+    timeZone: env.APP_TIMEZONE,
+    rp: { rpID: env.WEBAUTHN_RP_ID, origin: env.WEBAUTHN_ORIGIN },
+  }
+}
+
+/** API-015 startCheck — FR-008, FR-009, FR-010; PER-001 (của mình). */
+export async function startCheck(input: { kind: "IN" | "OUT" }): Promise<ActionResult<StartCheckResult>> {
+  const user = await requireUser() // redirect nằm ngoài try (Next.js)
+  try {
+    return { ok: true, data: await start(db, await contextFor(user.id), kindSchema.parse(input?.kind)) }
+  } catch (e) {
+    if (e instanceof z.ZodError) return { ok: false, error: { code: "VALIDATION_ERROR", message: "Dữ liệu không hợp lệ" } }
+    return toActionError(e)
+  }
+}
+
+/** API-016 submitCheck — ghi lần chấm (§4.8). Telegram (FR-031), hộp điểm (FR-014)… thêm ở các task sau. */
+export async function submitCheck(input: unknown): Promise<ActionResult<CheckReceipt>> {
+  const user = await requireUser()
+  try {
+    const parsed = submitSchema.parse(input)
+    const ctx = await contextFor(user.id)
+    const receipt = await withTransaction((tx) =>
+      submit(tx, ctx, { ...parsed, assertion: parsed.assertion as AuthenticationResponseJSON | undefined }),
+    )
+    revalidatePath("/")
+    return { ok: true, data: receipt }
+  } catch (e) {
+    if (e instanceof z.ZodError) return { ok: false, error: { code: "VALIDATION_ERROR", message: "Dữ liệu không hợp lệ" } }
+    if (isOneInPerDayViolation(e)) {
+      // Hai lần bấm gần như cùng lúc: lần kia đã ghi trước
+      const t = await todayEvents(db, user.id, env.APP_TIMEZONE)
+      const at = t.firstIn ? localTime(t.firstIn.occurred_at, env.APP_TIMEZONE) : ""
+      return { ok: false, error: { code: "ALREADY_CHECKED_IN", message: `Bạn đã chấm vào lúc ${at}` } }
+    }
+    return toActionError(e)
+  }
+}
+
+const networkSchema = z.object({
+  id: z.string().uuid().optional(),
+  cidr: z.string().max(64),
+  kind: z.enum(["ALLOW", "BLOCK"]),
+  label: z.string().max(100),
+})
+
+/** API-018 upsertOfficeNetwork — FR-010, PER-015 (Admin). */
+export async function upsertOfficeNetwork(input: z.input<typeof networkSchema>): Promise<ActionResult<OfficeNetworkRow>> {
+  const actor = await requireRole("ADMIN")
+  try {
+    const v = networkSchema.parse(input)
+    const cidr = await normalizeCidr(db, v.cidr) // ngoài transaction: lỗi ép kiểu không hủy transaction
+    const row = await withTransaction((tx) => upsertNetwork(tx, actor, { ...v, cidr }))
+    revalidatePath("/admin/settings")
+    return { ok: true, data: row }
+  } catch (e) {
+    if (e instanceof z.ZodError) return { ok: false, error: { code: "VALIDATION_ERROR", message: "Dữ liệu không hợp lệ" } }
+    return toActionError(e)
+  }
+}
+
+/** API-019 deleteOfficeNetwork — FR-010, PER-015 (Admin). */
+export async function deleteOfficeNetwork(input: { id: string }): Promise<ActionResult<{ ok: true }>> {
+  const actor = await requireRole("ADMIN")
+  try {
+    const id = z.string().uuid().parse(input?.id)
+    const r = await withTransaction((tx) => deleteNetwork(tx, actor, id))
+    revalidatePath("/admin/settings")
+    return { ok: true, data: r }
+  } catch (e) {
+    if (e instanceof z.ZodError) return { ok: false, error: { code: "VALIDATION_ERROR", message: "Dữ liệu không hợp lệ" } }
+    return toActionError(e)
+  }
+}

@@ -9,7 +9,21 @@ export function clientIpFrom(xForwardedFor: string | null, trustedHops: number, 
     .split(",")
     .map((s) => s.trim())
     .filter(Boolean)
-  return parts.length >= trustedHops ? parts[parts.length - trustedHops]! : fallback
+  return parts.length >= trustedHops ? normalizeIp(parts[parts.length - trustedHops]!) : fallback
+}
+
+/** Bỏ dạng IPv4 nhúng trong IPv6 ("::ffff:203.0.113.9" → "203.0.113.9") và cổng; trả null nếu không phải IP. */
+export function normalizeIp(raw: string): string | null {
+  let ip = raw.trim()
+  if (/^\[.+\](:\d+)?$/.test(ip)) ip = ip.slice(1, ip.indexOf("]")) // [IPv6]:port
+  else if (/^\d+\.\d+\.\d+\.\d+:\d+$/.test(ip)) ip = ip.split(":")[0]! // IPv4:port
+  if (/^::ffff:\d+\.\d+\.\d+\.\d+$/i.test(ip)) ip = ip.slice(7)
+  return isIpLiteral(ip) ? ip.toLowerCase() : null
+}
+
+function isIpLiteral(ip: string): boolean {
+  if (/^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.test(ip)) return ip.split(".").every((o) => Number(o) <= 255)
+  return /^[0-9a-f:]+$/i.test(ip) && ip.includes(":") && ip.split("::").length <= 2
 }
 
 /** Che octet / nhóm cuối khi hiển thị hoặc ghi log (SYSTEM_DESIGN §6.8). */

@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache"
 import { z } from "zod"
+import { writeAudit } from "@/lib/audit"
 import { requireRole } from "@/lib/auth"
 import { db } from "@/lib/db"
 import { AppError, toActionError, type ActionResult } from "@/lib/errors"
@@ -17,19 +18,28 @@ const schema = z.object({
 })
 
 /**
- * API-003 setUserRoles — FR-002, PER-014. Admin không tự đổi vai trò của mình (BR-001).
- * Nhật ký thao tác (FR-004) được thêm ở M0-07.
+ * API-003 setUserRoles — FR-002, PER-014. Admin không tự đổi vai trò của mình (BR-001); ghi nhật ký (FR-004).
  */
 export async function setUserRoles(input: { userId: string; roles: string[] }): Promise<ActionResult<{ roles: Role[] }>> {
+  const actor = await requireRole("ADMIN") // redirect phải nằm ngoài try (Next.js)
   try {
-    const actor = await requireRole("ADMIN")
     const { userId, roles } = schema.parse(input)
-    assertNotSelf(actor, userId)
+    try {
+      assertNotSelf(actor, userId)
+    } catch (e) {
+      await writeAudit(db, { actorId: actor.id, action: "user.roles.denied", targetType: "user", targetId: userId }).catch(console.error)
+      throw e
+    }
     await withTransaction(async (tx) => {
-      const target = await tx.user.findUnique({ where: { id: userId } })
+      const target = await tx.user.findUnique({ where: { id: userId }, include: { roles: true } })
       if (!target) throw new AppError("NOT_FOUND", "Không tìm thấy")
+      const before = target.roles.map((r) => r.role).sort()
       await tx.userRole.deleteMany({ where: { userId, role: { in: ASSIGNABLE.filter((r) => !roles.includes(r)) } } })
       await tx.userRole.createMany({ data: roles.map((role) => ({ userId, role })), skipDuplicates: true })
+      const after = [...roles].sort()
+      if (before.join() !== after.join()) {
+        await writeAudit(tx, { actorId: actor.id, action: "user.roles", targetType: "user", targetId: userId, before: { roles: before }, after: { roles: after } })
+      }
     })
     revalidatePath("/admin/users")
     return { ok: true, data: { roles } }
