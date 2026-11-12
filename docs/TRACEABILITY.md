@@ -23,15 +23,15 @@ Mỗi AC một dòng. Status: `Đề xuất` · `Đã thống nhất` · `Đã t
 | REQ-01, REQ-02, REQ-15, REQ-28 | BO-01 | UC-001 | FR-002 | BR-032 | NFR-002, NFR-004 | AC-004 | API-002, API-003, API-004, users, user_roles, audit_logs, PER-014, SCR-018 | M0-03 | — | — | Đã thiết kế |
 | REQ-03 | BO-01 | UC-001 | FR-003 | — | NFR-007 | AC-005 | SCR-002 | M0-06 | — | — | Đã thiết kế |
 | REQ-03 | BO-01 | UC-001 | FR-003 | — | NFR-007 | AC-006 | SCR-002 | M0-06 | — | — | Đã thiết kế |
-| REQ-17 | BO-03 | UC-009 | FR-004 | BR-017 | NFR-002 | AC-007 | API-005, audit_logs, PER-016, SCR-020 | M0-07 | — | — | Đã thiết kế |
+| REQ-17 | BO-03 | UC-009 | FR-004 | BR-017 | NFR-002 | AC-007 | API-005, audit_logs, PER-016, SCR-020 | M0-07 | migration `audit_logs_device_exceptions` (bảng + trigger), `lib/audit.ts` | `tests/devices-review.db.test.ts` (pass: không sửa/xoá được). **Còn:** SCR-020 | Đang làm |
 | REQ-17 | BO-03 | UC-009 | FR-004 | BR-017 | NFR-002 | AC-008 | API-005, audit_logs, PER-016, SCR-020 | M0-07 | — | — | Đã thiết kế |
 | REQ-04 | BO-03 | UC-002 | FR-005 | — | NFR-002, NFR-007 | AC-009 | API-006, API-007, devices, webauthn_challenges, PER-002, SCR-004 | M1-01 | `features/devices`, `lib/webauthn`, migration `devices_webauthn` | `tests/devices-registration.test.ts`, `tests/devices-registration.db.test.ts` (pass); thử trên trình duyệt với authenticator giả lập (pass); **chưa thử iPhone/Android thật**; "HR thấy trong danh sách chờ" cần SCR-011 (M1-02) | Đang làm |
 | REQ-04 | BO-03 | UC-002 | FR-005 | — | NFR-002, NFR-007 | AC-010 | API-006, API-007, devices, webauthn_challenges, PER-002, SCR-004 | M1-01 | `features/devices/labels.ts`, `features/devices/components/register-device.tsx` | `tests/devices-registration.test.ts` (pass); trình duyệt: hủy → "Bạn đã hủy đăng ký", không tạo thiết bị (pass) | Đạt |
-| REQ-04, REQ-02 | BO-03 | UC-002 | FR-006 | — | NFR-002, NFR-007 | AC-011 | API-008, API-009, API-010, API-011, devices, audit_logs, PER-003, SCR-011 | M1-02 | — | — | Đã thiết kế |
-| REQ-04, REQ-02 | BO-03 | UC-002 | FR-006 | BR-002 | NFR-002, NFR-007 | AC-012 | API-008, API-009, API-010, API-011, devices, audit_logs, PER-003, SCR-011 | M1-02 | — | — | Đã thiết kế |
-| REQ-04, REQ-02 | BO-03 | UC-002 | FR-006 | BR-001 | NFR-002, NFR-007 | AC-013 | API-008, API-009, API-010, API-011, devices, audit_logs, PER-003, SCR-011 | M1-02 | — | — | Đã thiết kế |
-| REQ-04 | BO-01 | UC-002 | FR-007 | BR-018 | NFR-002, NFR-007 | AC-014 | API-012, API-013, device_exceptions, PER-004, SCR-011 | M1-03 | — | — | Đã thiết kế |
-| REQ-04 | BO-01 | UC-002 | FR-007 | BR-018 | NFR-002, NFR-007 | AC-015 | API-012, API-013, device_exceptions, PER-004, SCR-011 | M1-03 | — | — | Đã thiết kế |
+| REQ-04, REQ-02 | BO-03 | UC-002 | FR-006 | — | NFR-002, NFR-007 | AC-011 | API-008, API-009, API-010, API-011, devices, audit_logs, PER-003, SCR-011 | M1-02 | `features/devices/review.ts`, `review-actions.ts`, SCR-011 `/hr/devices` | `tests/devices-review.db.test.ts` (pass); trình duyệt: duyệt → "Đang dùng" (pass). **Còn:** "C chấm vào được" kiểm ở M2-02 | Đang làm |
+| REQ-04, REQ-02 | BO-03 | UC-002 | FR-006 | BR-002 | NFR-002, NFR-007 | AC-012 | API-008, API-009, API-010, API-011, devices, audit_logs, PER-003, SCR-011 | M1-02 | `features/devices/review.ts`, `review-actions.ts`, SCR-011 `/hr/devices` | `tests/devices-review.db.test.ts` (pass: máy A "Đã thu hồi", database chặn 2 máy Đang dùng). **Còn:** "chấm bằng máy A bị từ chối" kiểm ở M2-02 | Đang làm |
+| REQ-04, REQ-02 | BO-03 | UC-002 | FR-006 | BR-001 | NFR-002, NFR-007 | AC-013 | API-008, API-009, API-010, API-011, devices, audit_logs, PER-003, SCR-011 | M1-02 | `features/devices/review.ts`, `review-actions.ts`, SCR-011 `/hr/devices`, `lib/audit.ts` | `tests/devices-review.db.test.ts` (pass); trình duyệt: báo "Không được tự duyệt cho chính mình", thiết bị giữ "Chờ duyệt", nhật ký có `device.approve.denied` (pass) | Đạt |
+| REQ-04 | BO-01 | UC-002 | FR-007 | BR-018 | NFR-002, NFR-007 | AC-014 | API-012, API-013, device_exceptions, PER-004, SCR-011 | M1-03 | `features/devices/review.ts`, `review-actions.ts`, SCR-011 `/hr/devices`, migration `audit_logs_device_exceptions` | `tests/devices-review.db.test.ts` (pass); trình duyệt: bật 14 ngày → hiệu lực tới 00:00 ngày thứ 14 (pass). **Còn:** "lần chấm được ghi, gắn nhãn" kiểm ở M2-02 | Đang làm |
+| REQ-04 | BO-01 | UC-002 | FR-007 | BR-018 | NFR-002, NFR-007 | AC-015 | API-012, API-013, device_exceptions, PER-004, SCR-011 | M1-03 | `findActiveDeviceException` (`features/devices/review.ts`) | `tests/devices-review.db.test.ts` (pass: hết hạn → không còn hiệu lực). **Còn:** "chấm bị từ chối" kiểm ở M2-02 | Đang làm |
 | REQ-35 | BO-03 | UC-002 | FR-021 | BR-019 | NFR-002, NFR-007 | AC-073 | API-007, API-016, devices, PER-002, SCR-004 | M6-02 | — | — | Đã thiết kế |
 | REQ-35 | BO-03 | UC-002 | FR-021 | BR-019 | NFR-002, NFR-007 | AC-074 | API-007, API-016, devices, PER-002, SCR-004 | M6-02 | — | — | Đã thiết kế |
 | REQ-35 | BO-03 | UC-002 | FR-021 | BR-019 | NFR-002, NFR-007 | AC-075 | API-007, API-016, devices, PER-002, SCR-004 | M6-02 | — | — | Đã thiết kế |
@@ -205,5 +205,5 @@ Mỗi AC một dòng. Status: `Đề xuất` · `Đã thống nhất` · `Đã t
 | FR / có AC | 50 / 50 |
 | BR / có AC | 32 / 32 |
 | AC trong hạn / có Design + Task | 120 / 120 |
-| AC / có test Pass | 1 / 129 (AC-010) |
+| AC / có test Pass | 2 / 129 (AC-010, AC-013) |
 | Ô trống cần xử lý | Không có |

@@ -12,6 +12,7 @@ import {
   SidebarGroupLabel,
   SidebarHeader,
   SidebarMenu,
+  SidebarMenuBadge,
   SidebarMenuButton,
   SidebarMenuItem,
 } from "@/components/ui/sidebar"
@@ -19,7 +20,7 @@ import { BACK_OFFICE_GROUPS } from "@/lib/navigation"
 import type { AppRole } from "@/lib/rbac"
 
 /** Menu khu quản lý — nhóm theo vai trò/module, chỉ hiện nhóm người dùng có quyền (quyền thật kiểm ở server). */
-export function AppSidebar({ roles }: { roles: AppRole[] }) {
+export function AppSidebar({ roles, counts = {} }: { roles: AppRole[]; counts?: Record<string, number> }) {
   const pathname = usePathname()
   const groups = BACK_OFFICE_GROUPS.filter((g) => g.roles.some((r) => roles.includes(r)))
   return (
@@ -48,6 +49,9 @@ export function AppSidebar({ roles }: { roles: AppRole[] }) {
                       <SidebarMenuButton isActive={pathname === s.href} render={<Link href={s.href} />}>
                         <span>{s.title}</span>
                       </SidebarMenuButton>
+                      {!!counts[s.href] && (
+                        <SidebarMenuBadge aria-label={`${counts[s.href]} việc chờ xử lý`}>{counts[s.href]}</SidebarMenuBadge>
+                      )}
                     </SidebarMenuItem>
                   ))}
               </SidebarMenu>

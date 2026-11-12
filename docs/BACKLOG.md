@@ -29,12 +29,13 @@ template: "FDVC-T05 v1.3 — Thuan, 2026-11-11"
 
 ## 1. Resume Here
 
-- **Last updated:** 2026-11-12, session 2.
-- **Current status:** Nền tảng xong (M0-03 còn verify SSO thật). M1-01 đăng ký Passkey xong code, chờ thử trên điện thoại thật. App chạy ở `http://localhost:3000`, đăng nhập thử theo vai trò ở `/login`; SCR-004 ở `/me/device`.
-- **Verified:** `pnpm lint`, `pnpm typecheck`, `pnpm test` (22 test, gồm 6 test database dev), `pnpm build` đều pass; SCR-004 trên trình duyệt (authenticator giả lập): đăng ký → "Chờ duyệt", hủy → "Bạn đã hủy đăng ký", đăng ký lại → máy cũ "Từ chối"; không tràn ngang ở khổ 375px, chế độ tối.
+- **Last updated:** 2026-11-12, session 3.
+- **Current status:** UC-002 xong phần quản lý: M1-01 đăng ký Passkey, M1-02 HR duyệt / từ chối / thu hồi, M1-03 ngoại lệ thiết bị (SCR-011 `/hr/devices`). Phần database của M0-07 (`audit_logs` + trigger, `writeAudit()`) đã có; còn màn hình SCR-020. Các vế "chấm được / bị từ chối" của AC-011, AC-012, AC-014, AC-015 kiểm khi làm M2-02.
+- **Verified:** `pnpm lint`, `pnpm typecheck`, `pnpm test` (36 test, gồm 20 test database dev), `pnpm build` đều pass. Trình duyệt: HR tự duyệt → "Không được tự duyệt cho chính mình" + nhật ký `device.approve.denied`; HR duyệt người khác → "Đang dùng" + nhật ký; hộp thoại Từ chối bắt buộc lý do; bật ngoại lệ 14 ngày → hiệu lực tới 00:00 ngày thứ 14 (giờ VN); số đếm chờ duyệt trên menu HR.
 - **Not yet verified:** Passkey thật trên iPhone + Android (cần M0-05 deploy HTTPS + O-08); đăng nhập Fado SSO thật (O-05); bấm Lưu vai trò ở SCR-018 (AC-003).
-- **Test data:** người dùng thử `employee2` trên database dev có 2 thiết bị giả lập (1 Chờ duyệt, 1 Từ chối) — dùng để làm SCR-011 ở M1-02.
-- **Next task:** M0-05 deploy lên Coolify để thử Passkey trên điện thoại (repo đã có trên GitHub — M0-04 cần chốt GitHub hay GitLab); song song M1-02 HR duyệt thiết bị (cần O-02).
+- **Lưu ý dev:** sau khi `prisma migrate dev` / `db:generate` phải khởi động lại `pnpm dev` (Prisma Client cũ giữ trong `globalThis` không biết bảng mới → lỗi "Cannot read properties of undefined").
+- **Test data (database dev):** `Nhân viên Thử` có thiết bị Đang dùng + ngoại lệ thiết bị tới 26/11; `HR Thử` và `Nhân viên Không có máy` mỗi người 1 thiết bị Chờ duyệt — dùng thử M2-02 (chấm bằng Passkey / ngoại lệ).
+- **Next task:** M0-05 deploy lên Coolify để thử Passkey trên điện thoại (M0-04: repo đã ở GitHub, cần chốt GitHub hay GitLab); song song M0-06 PWA hoặc M0-07 màn hình nhật ký; M2-01 cần O-01 (IP văn phòng).
 
 ## 2. Blocked by Owner (Chờ chủ dự án)
 
@@ -67,7 +68,8 @@ Definition of Done chung: `SYSTEM_DESIGN.md` §6.9.
 | M0-05 | Deploy khung lên Coolify `attendance.fadoai.com` + `GET /api/health` + `GET /api/whoami-ip` (API-020, API-054), kiểm từ Wi-Fi văn phòng (T-02) | FR-010 | P0 | S | M0-04 | todo |
 |  | ↳ Đã có `GET /api/health`, `GET /api/whoami-ip`, Dockerfile tự migrate; còn deploy lên Coolify (cần cho thử Passkey trên điện thoại qua HTTPS) |  |  |  |  |  |
 | M0-06 | PWA: manifest, icon, mở thẳng SCR-002, banner mất mạng (AC-005, AC-006) | FR-003 | P0 | S | M0-01 | todo |
-| M0-07 | Migration `audit_logs` + trigger chỉ thêm (ADR-014) + nhật ký thao tác + màn hình Admin xem nhật ký (AC-007, AC-008; API-005; SCR-020) | FR-004 | P0 | S | M0-02 | todo |
+| M0-07 | Migration `audit_logs` + trigger chỉ thêm (ADR-014) + nhật ký thao tác + màn hình Admin xem nhật ký (AC-007, AC-008; API-005; SCR-020) | FR-004 | P0 | S | M0-02 | doing |
+|  | ↳ Làm cùng M1-02: migration `audit_logs_device_exceptions` (bảng + trigger chỉ thêm), `lib/audit.ts` `writeAudit()`; thiết bị, ngoại lệ đã ghi nhật ký. **Còn:** API-005 + màn hình SCR-020; ghi nhật ký cho đổi vai trò (API-003) |  |  |  |  |  |
 
 ### Epic M1 — UC-002 Đăng ký & duyệt thiết bị (Phase 1, sáng T5 12/11 — làm đầu tiên)
 
@@ -75,8 +77,10 @@ Definition of Done chung: `SYSTEM_DESIGN.md` §6.9.
 |---|---|---|---|---|---|---|
 | M1-01 | Migration `devices`, `webauthn_challenges`; đăng ký Passkey trên điện thoại (AC-009, AC-010; BR-004; API-006, API-007; SCR-004). **Thử trên iPhone + Android trước 12:00** | FR-005 | P0 | M | M0-03, O-08 | doing |
 |  | ↳ Xong code: migration `devices_webauthn` (unique một phần + CHECK), `lib/webauthn`, API-006/007 (`features/devices`), SCR-004 `/me/device`. 22 test pass (6 test chạy trên database dev). Thử trên trình duyệt với authenticator giả lập: đăng ký → "Chờ duyệt"; hủy → "Bạn đã hủy đăng ký" (AC-010 đạt); đăng ký lại → máy cũ "Từ chối". **Chưa verify:** Passkey thật trên iPhone + Android (cần M0-05 HTTPS + O-08); "HR thấy trong danh sách chờ" của AC-009 cần SCR-011 (M1-02) |  |  |  |  |  |
-| M1-02 | HR duyệt / từ chối / thu hồi, một thiết bị đang dùng, chặn tự duyệt (AC-011 → AC-013; BR-001, BR-002; API-008 → API-011; SCR-011) | FR-006 | P0 | S | M1-01, O-02 | todo |
-| M1-03 | Migration `device_exceptions`; ngoại lệ thiết bị ≤ 14 ngày (AC-014, AC-015; BR-018; API-012, API-013; SCR-011) | FR-007 | P0 | S | M1-02 | todo |
+| M1-02 | HR duyệt / từ chối / thu hồi, một thiết bị đang dùng, chặn tự duyệt (AC-011 → AC-013; BR-001, BR-002; API-008 → API-011; SCR-011) | FR-006 | P0 | S | M1-01, O-02 | doing |
+|  | ↳ Xong: API-008 → API-011 (`features/devices/review.ts`, `review-actions.ts`), SCR-011 tab Chờ duyệt / Đang dùng, số đếm trên menu, nhật ký. AC-013 đạt. **Còn:** "C chấm vào được" (AC-011), "chấm bằng máy A bị từ chối" (AC-012) — kiểm ở M2-02. O-02 chưa có người duyệt thay: thiết bị của Admin kiêm HR chưa ai duyệt được |  |  |  |  |  |
+| M1-03 | Migration `device_exceptions`; ngoại lệ thiết bị ≤ 14 ngày (AC-014, AC-015; BR-018; API-012, API-013; SCR-011) | FR-007 | P0 | S | M1-02 | doing |
+|  | ↳ Xong: migration (CHECK ≤ 14 ngày, EXCLUDE), API-012/013, tab Ngoại lệ ở SCR-011, `findActiveDeviceException()` cho M2-02; bật lại = gia hạn. **Còn:** "lần chấm gắn nhãn" (AC-014), "chấm bị từ chối khi hết hạn" (AC-015) — kiểm ở M2-02 |  |  |  |  |  |
 
 ### Epic M2 — UC-003 / UC-004 Chấm vào / ra (Phase 1, T5 12/11)
 
@@ -192,6 +196,7 @@ Definition of Done chung: `SYSTEM_DESIGN.md` §6.9.
 | 0 | 2026-11-12 | Sinh tài liệu thiết kế từ BRD v1.0 (design-docs) | — |
 | 1 | 2026-11-12 | init-project: dựng nền tảng (Next.js 16.4.6, shadcn, token, app shell, Fado SSO BFF + đăng nhập thử, RBAC, Prisma 7.10.1 + Supabase, users/user_roles, health, whoami-ip, Docker, CI, smoke test) | feat(init): nền tảng Fado Attendance |
 | 2 | 2026-11-12 | M1-01: bảng devices + webauthn_challenges, API-006/007, SCR-004, badge success/warning/info/reward, test (authenticator giả lập + database) | feat(devices): đăng ký thiết bị bằng Passkey (M1-01) |
+| 3 | 2026-11-12 | M1-02, M1-03 + phần database M0-07: audit_logs + trigger, device_exceptions, API-008 → API-013, SCR-011, số đếm menu HR, alert-dialog/textarea/label | feat(devices): HR duyệt thiết bị và ngoại lệ thiết bị (M1-02, M1-03) |
 
 ## 8. Spec Changes
 

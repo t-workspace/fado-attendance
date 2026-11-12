@@ -41,6 +41,10 @@ model User {
   devices            Device[]            @relation("DeviceOwner")
   reviewedDevices    Device[]            @relation("DeviceReviewer")
   webauthnChallenges WebauthnChallenge[]
+  deviceExceptions   DeviceException[]   @relation("ExceptionUser")
+  grantedExceptions  DeviceException[]   @relation("ExceptionGrantor")
+  revokedExceptions  DeviceException[]   @relation("ExceptionRevoker")
+  auditLogs          AuditLog[]
   createdAt          DateTime            @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt          DateTime            @updatedAt @map("updated_at") @db.Timestamptz(6)
 
@@ -123,4 +127,45 @@ model WebauthnChallenge {
 
   @@index([userId, purpose])
   @@map("webauthn_challenges")
+}
+
+/// Ngoại lệ thiết bị — FR-007, BR-018: chấm bằng phiên SSO + IP văn phòng, tối đa 14 ngày (A-43).
+/// CHECK khoảng ≤ 14 ngày và EXCLUDE (một ngoại lệ hiệu lực mỗi lúc) viết SQL trong migration.
+model DeviceException {
+  id          String    @id @default(uuid()) @db.Uuid
+  userId      String    @map("user_id") @db.Uuid
+  user        User      @relation("ExceptionUser", fields: [userId], references: [id], onDelete: Restrict)
+  grantedById String    @map("granted_by_id") @db.Uuid
+  grantedBy   User      @relation("ExceptionGrantor", fields: [grantedById], references: [id], onDelete: Restrict)
+  validFrom   DateTime  @map("valid_from") @db.Timestamptz(6)
+  validTo     DateTime  @map("valid_to") @db.Timestamptz(6)
+  reason      String
+  revokedAt   DateTime? @map("revoked_at") @db.Timestamptz(6)
+  revokedById String?   @map("revoked_by_id") @db.Uuid
+  revokedBy   User?     @relation("ExceptionRevoker", fields: [revokedById], references: [id], onDelete: Restrict)
+  createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@index([userId, validTo])
+  @@map("device_exceptions")
+}
+
+/// Nhật ký thao tác — FR-004, chỉ thêm (trigger chặn UPDATE/DELETE — ADR-014).
+/// target_type/target_id đa hình: ngoại lệ BCNF được phép (SYSTEM_DESIGN §4.6).
+model AuditLog {
+  id         String   @id @default(uuid()) @db.Uuid
+  /// NULL = hệ thống
+  actorId    String?  @map("actor_id") @db.Uuid
+  actor      User?    @relation(fields: [actorId], references: [id], onDelete: Restrict)
+  /// VD "device.approve", "device.approve.denied"
+  action     String
+  targetType String?  @map("target_type")
+  targetId   String?  @map("target_id") @db.Uuid
+  before     Json?
+  after      Json?
+  reason     String?
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@index([actorId, createdAt])
+  @@index([targetType, targetId])
+  @@map("audit_logs")
 }
