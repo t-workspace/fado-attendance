@@ -1,0 +1,55 @@
+// SYSTEM_DESIGN.md §4.3 — chỉ bảng người dùng ở bước dựng nền (init-project).
+// Bảng nghiệp vụ được thêm cùng use case dùng nó (mỗi task một migration), xem docs/BACKLOG.md.
+
+generator client {
+  provider = "prisma-client"
+  output   = "../lib/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+/// Vai trò cộng dồn (SYSTEM_DESIGN §3.2). EMPLOYEE là ngầm định cho mọi người dùng nên không lưu.
+/// MANAGER (Quản lý trực tiếp) để sau hạn — FR-048.
+enum Role {
+  HR
+  ADMIN
+  SOLACE_STAFF
+
+  @@map("role")
+}
+
+/// Người dùng — FR-001, FR-002. Hồ sơ tạo ở lần đăng nhập Fado SSO đầu tiên (A-44).
+model User {
+  id               String     @id @default(uuid()) @db.Uuid
+  /// "sub" từ Fado SSO — khoá nghiệp vụ
+  ssoSubject       String     @unique @map("sso_subject")
+  /// Luôn lưu chữ thường (so trùng không phân biệt hoa thường)
+  email            String     @unique
+  fullName         String     @map("full_name")
+  /// Mã nhân viên cho Excel bảng công — Q-25
+  employeeCode     String?    @unique @map("employee_code")
+  /// Cờ "Không có máy phù hợp" — chấm hộ vẫn được điểm (BR-023)
+  noSuitableDevice Boolean    @default(false) @map("no_suitable_device")
+  /// Không chấm công (không hiện nút chấm, không vào bảng công)
+  attendanceExempt Boolean    @default(false) @map("attendance_exempt")
+  /// Ngày bắt đầu dùng app (giờ VN) — BR-015
+  firstSeenOn      DateTime   @default(now()) @map("first_seen_on") @db.Date
+  roles            UserRole[] @relation("UserRoles")
+  createdAt        DateTime   @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt        DateTime   @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@map("users")
+}
+
+/// Vai trò của người dùng — PK (user_id, role), BCNF.
+model UserRole {
+  userId    String   @map("user_id") @db.Uuid
+  user      User     @relation("UserRoles", fields: [userId], references: [id], onDelete: Restrict)
+  role      Role
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@id([userId, role])
+  @@map("user_roles")
+}

@@ -1,36 +1,37 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Fado Attendance
 
-## Getting Started
+Web app PWA chấm công nội bộ của Fado: chấm vào/ra bằng vân tay/FaceID (Passkey) trên Wi-Fi văn phòng, kèm lời chúc, điểm thưởng, chuỗi đúng giờ, hạng chuyên cần và đổi quà Solace. Tài liệu nghiệp vụ và thiết kế ở `docs/` (bắt đầu từ `docs/GUIDE.md`).
 
-First, run the development server:
+## Chạy trên máy
+
+Yêu cầu: Node.js LTS, pnpm (`corepack enable pnpm`). Không cần Docker.
 
 ```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+cp .env.example .env      # rồi điền giá trị (xem bên dưới)
+pnpm install
+pnpm db:migrate:dev       # tạo/cập nhật bảng trên database dev (Supabase)
+pnpm db:seed              # người dùng thử cho từng vai trò
+pnpm dev                  # http://localhost:3000
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Đăng nhập thử theo vai trò (Nhân viên, HR, Admin, Quầy Solace) ở `/login` khi `DEV_LOGIN=1` — chỉ có trên máy làm việc, không có trên bản thật.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+## Biến môi trường
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+| Biến | Ý nghĩa |
+|---|---|
+| `DATABASE_URL` | PostgreSQL. Local: Supabase Session pooler (`?uselibpqcompat=true&sslmode=require`); Production: Coolify |
+| `SESSION_SECRET` | Ký cookie phiên, ≥ 32 ký tự |
+| `OIDC_ISSUER`, `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET`, `OIDC_REDIRECT_URI`, `OIDC_POST_LOGOUT_REDIRECT_URI` | Fado SSO |
+| `ADMIN_EMAILS`, `HR_EMAILS`, `SOLACE_EMAILS` | Vai trò cấp khi đăng nhập lần đầu (email, cách nhau bằng dấu phẩy) |
+| `DEV_LOGIN` | `1` = bật đăng nhập thử (bị bỏ qua ở production) |
+| `TRUSTED_PROXY_HOPS` | Số proxy tin cậy trước app, để lấy IP thật |
+| `APP_TIMEZONE` | Mặc định `Asia/Ho_Chi_Minh` |
 
-## Learn More
+## Lệnh hay dùng
 
-To learn more about Next.js, take a look at the following resources:
+`pnpm lint` · `pnpm typecheck` · `pnpm test` · `pnpm build` · `pnpm db:studio`
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+## Phát hành
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
-
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+Kiểm tra bằng skill `pre-release-check`, đưa lên mạng bằng skill `deploy-coolify` (`https://attendance.fadoai.com`). Container tự chạy migration trước khi khởi động (`docker/entrypoint.sh`).

@@ -88,9 +88,9 @@ flowchart LR
 
 | Layer | Choice | Version | Rationale |
 |---|---|---|---|
-| Frontend | Next.js (App Router), React, shadcn/ui (Base UI, Tailwind CSS 4), font Inter, icon lucide; PWA manifest | [Điền khi init-project] | Chuẩn công ty; REQ-03 |
-| Backend | Next.js Server Actions, Route Handlers (Node.js runtime) | [Điền khi init-project] | Một codebase full-stack |
-| Database | PostgreSQL (dev: Supabase hosted; prod: Coolify), Prisma ORM | [Điền khi init-project] | Chuẩn công ty; BRD 4.2 |
+| Frontend | Next.js (App Router), React, shadcn/ui (Base UI, Tailwind CSS 4), font Inter, icon lucide; PWA manifest | next 16.4.6, react 19.3.0, tailwindcss 4.3.3, shadcn 4.23.0 (base-nova, @base-ui/react 1.9.0), lucide-react 1.72.0, next-themes 0.4.6 | Chuẩn công ty; REQ-03 |
+| Backend | Next.js Server Actions, Route Handlers (Node.js runtime) | next 16.4.6 (Node.js 24 LTS) | Một codebase full-stack |
+| Database | PostgreSQL (dev: Supabase hosted; prod: Coolify), Prisma ORM | prisma / @prisma/client / @prisma/adapter-pg 7.10.1 (latest 8.0.0-rc — không dùng) | Chuẩn công ty; BRD 4.2 |
 | Authentication | Fado SSO (OIDC, BFF) + Passkey (WebAuthn) gắn thiết bị, ký mỗi lần chấm | — | BRD 4.2; ADR-003 |
 | File storage | RustFS (S3-compatible) cho selfie | — | BRD 4.2; ADR-004 |
 | Frameworks & libraries | zod, @simplewebauthn/server + /browser, @aws-sdk/client-s3, exceljs, date-fns + @date-fns/tz, qrcode, thư viện quét QR (Phase 4), sonner — đầy đủ ở ADR-001 | — | — |
@@ -112,7 +112,15 @@ flowchart LR
 ### 1.5 Source Code Organization
 
 - **Repository structure:** một repo GitLab chứa code và `docs/`.
-- **Folder structure:** [Điền khi init-project]
+- **Folder structure:** (init-project, 2026-11-12)
+  - `app/(employee)/` — app nhân viên mobile-first, thanh điều hướng dưới: `/` (SCR-002), `/rewards`, `/rewards/solace`, `/requests`, `/me`, `/me/device`, `/me/calendar`, `/policy`
+  - `app/(back-office)/` — khu quản lý có sidebar: `/hr/*`, `/admin/*`, `/solace/counter`
+  - `app/login`, `app/forbidden`, `app/api/auth/{login,callback,logout,dev-login}`, `app/api/health`, `app/api/whoami-ip`; `error.tsx`, `global-error.tsx`, `not-found.tsx`, `loading.tsx`
+  - `components/ui/` (shadcn), `components/` (app-sidebar, bottom-nav, coming-soon, theme-provider, theme-switch)
+  - `features/<module>/` — 8 module MOD-00 → MOD-07 (README mô tả phạm vi); `features/identity/` đã có `setUserRoles`, `listUsers`
+  - `lib/` — `env`, `db`, `transaction` (`withTransaction`, `lockUser`), `errors`, `auth`, `rbac`, `session`, `oidc`, `client-ip`, `navigation`; `lib/generated/prisma` (sinh tự động, không lên git)
+  - `prisma/` — `schema.prisma` (users, user_roles), `migrations/`, `seed.ts`; `prisma.config.ts`
+  - `proxy.ts`, `Dockerfile`, `docker/entrypoint.sh`, `.gitlab-ci.yml`, `vitest.config.ts`, `tests/`
 - **Package layout per module:** `features/<module>/`: `actions.ts`, `queries.ts`, `schema.ts` (zod), `engine/` (hàm thuần, chỉ ở attendance và rewards), `components/`.
 
 Quy tắc đặt tên ở §6.3.
@@ -1088,16 +1096,18 @@ Thêm dependency phải có lý do và ghi ADR-001; chỉ bản stable; `pnpm au
 
 | Package | Version | Purpose | Rationale |
 |---|---|---|---|
-| next, react, react-dom | [Điền khi init-project] | Framework | Chuẩn công ty |
-| prisma, @prisma/client | [Điền khi init-project] | ORM | Chuẩn công ty |
-| zod | [Điền khi init-project] | Validation | Chuẩn công ty |
-| @simplewebauthn/server, @simplewebauthn/browser | [Điền khi init-project] | Passkey | Thư viện có sẵn, giảm rủi ro R-01 |
-| @aws-sdk/client-s3, @aws-sdk/s3-request-presigner | [Điền khi init-project] | Selfie | S3-compatible |
-| exceljs | [Điền khi init-project] | Xuất Excel 2 sheet | FR-037 |
-| date-fns, @date-fns/tz | [Điền khi init-project] | Giờ Việt Nam | BR-031 |
-| qrcode | [Điền khi init-project] | Mã QR phiếu đổi quà | FR-040 (Phase 4) |
+| next, react, react-dom | 16.4.6 · 19.3.0 · 19.3.0 | Framework | Chuẩn công ty |
+| prisma, @prisma/client | 7.10.1 (+ @prisma/adapter-pg 7.10.1) | ORM | Chuẩn công ty |
+| zod | 4.6.7 | Validation | Chuẩn công ty |
+| @simplewebauthn/server, @simplewebauthn/browser | Cài khi làm task dùng nó (bản stable mới nhất) | Passkey | Thư viện có sẵn, giảm rủi ro R-01 |
+| @aws-sdk/client-s3, @aws-sdk/s3-request-presigner | Cài khi làm task dùng nó (bản stable mới nhất) | Selfie | S3-compatible |
+| exceljs | Cài khi làm task dùng nó (bản stable mới nhất) | Xuất Excel 2 sheet | FR-037 |
+| date-fns, @date-fns/tz | Cài khi làm task dùng nó (bản stable mới nhất) | Giờ Việt Nam | BR-031 |
+| qrcode | Cài khi làm task dùng nó (bản stable mới nhất) | Mã QR phiếu đổi quà | FR-040 (Phase 4) |
 | Thư viện quét QR ở quầy | [Chưa xác nhận — chọn khi làm Phase 4] | Quét phiếu | FR-040 |
-| sonner, lucide-react, shadcn/ui | [Điền khi init-project] | UI | Chuẩn công ty |
+| jose · @t3-oss/env-nextjs · server-only · dotenv | 6.2.17 · 0.13.11 · 0.0.1 · latest | Phiên SSO (JWT), kiểm tra biến môi trường, chặn import server | Chuẩn init-project |
+| tsx · vitest · typescript | 4.23.15 · 5.1.0 · 5.9.3 | Seed, test, kiểu | Chuẩn init-project |
+| sonner, lucide-react, shadcn/ui | sonner 2.0.8 · lucide-react 1.72.0 · shadcn 4.23.0 | UI | Chuẩn công ty |
 
 - **Will not add:** thư viện bot Telegram (dùng `fetch`); thư viện nén ảnh (dùng canvas); moment.js; thư viện UI thứ hai.
 - **Consequences:** `init-project` điền phiên bản thật.
@@ -1163,6 +1173,7 @@ Không áp dụng — theo chuẩn §5 (Server Actions + Route Handlers cho webh
 | Version | Date | Description | Author |
 |---|---|---|---|
 | 1.0 | 2026-11-12 | Sinh từ BRD v1.0 bằng design-docs | design-docs |
+| 1.0 | 2026-11-12 | init-project: điền phiên bản thật §1.3, ADR-001, cấu trúc §1.5. Ghi chú: `cacheComponents` của Next 16 **không bật** (mọi trang đều động theo phiên đăng nhập); `DATABASE_URL` dev cần `uselibpqcompat=true&sslmode=require` (chứng chỉ Supabase pooler); vai trò cấp qua `ADMIN_EMAILS` / `HR_EMAILS` / `SOLACE_EMAILS`; đăng nhập thử theo vai trò `/api/auth/dev-login` chỉ khi `DEV_LOGIN=1` và không phải production | init-project |
 | 1.0 | 2026-11-12 | **Approved** — Technical Supporter Nguyễn Minh Thuận duyệt; ADR-005, ADR-007 → ADR-010, ADR-012 → ADR-014 chuyển Accepted; ADR-001 giữ Proposed tới khi init-project điền phiên bản | Nguyễn Minh Thuận |
 
 ### 9.2 Open Issues & Pending Decisions

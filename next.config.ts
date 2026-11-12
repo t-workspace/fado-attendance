@@ -1,9 +1,21 @@
-import type { NextConfig } from "next";
+import type { NextConfig } from "next"
+import "./lib/env"
+
+const securityHeaders = [
+  { key: "Strict-Transport-Security", value: "max-age=63072000; includeSubDomains; preload" },
+  { key: "X-Content-Type-Options", value: "nosniff" },
+  { key: "X-Frame-Options", value: "DENY" },
+  { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
+  // camera: selfie (FR-022, Phase 2); publickey-credentials-*: Passkey (FR-005, FR-008)
+  {
+    key: "Permissions-Policy",
+    value: "camera=(self), microphone=(), geolocation=(), publickey-credentials-get=(self), publickey-credentials-create=(self)",
+  },
+]
 
 const nextConfig: NextConfig = {
-  /* config options here */
-  cacheComponents: true,
-  partialPrefetching: true,
+  output: "standalone",
+  poweredByHeader: false,
   turbopack: {
     rules: {
       "*.css": {
@@ -12,6 +24,9 @@ const nextConfig: NextConfig = {
       },
     },
   },
-};
+  async headers() {
+    return [{ source: "/(.*)", headers: securityHeaders }]
+  },
+}
 
-export default nextConfig;
+export default nextConfig

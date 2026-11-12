@@ -30,10 +30,10 @@ template: "FDVC-T05 v1.3 — Thuan, 2026-11-11"
 ## 1. Resume Here
 
 - **Last updated:** 2026-11-12, session 0.
-- **Current status:** Đã có tài liệu thiết kế từ BRD v1.0, chưa dựng code.
-- **Verified:** Tài liệu đã đối chiếu đủ ID với BRD (41 FR trong hạn có thiết kế và task; 120 AC trong hạn có task).
-- **Not yet verified:** Toàn bộ — chưa có code.
-- **Next task:** M0-01.
+- **Current status:** Đã dựng nền tảng (M0-01, M0-02 xong; M0-03 còn verify SSO thật). App chạy ở `http://localhost:3000`, đăng nhập thử theo vai trò ở `/login`.
+- **Verified:** `pnpm lint`, `pnpm typecheck`, `pnpm test` (3 test), `pnpm build` (28 route) đều pass; đăng nhập thử Nhân viên → trang chủ SCR-002; Nhân viên vào `/hr/devices` → `/forbidden`; Admin vào SCR-018 thấy 5 người dùng; `/api/health` trả `ok` (database Supabase thông).
+- **Not yet verified:** Đăng nhập Fado SSO thật (thiếu secret test client — O-05); deploy Coolify, IP thật từ Wi-Fi văn phòng (M0-05); bấm Lưu vai trò ở SCR-018 (AC-003).
+- **Next task:** M1-01 (đăng ký Passkey — làm đầu tiên, thử trên điện thoại cần M0-05 deploy HTTPS); song song: M0-04 tạo repo GitLab, M0-05 deploy.
 
 ## 2. Blocked by Owner (Chờ chủ dự án)
 
@@ -43,7 +43,7 @@ template: "FDVC-T05 v1.3 — Thuan, 2026-11-11"
 | O-02 | Q-22: người duyệt thay cho Admin kiêm HR duy nhất | Thiết bị, đơn, điều chỉnh của chính người yêu cầu không duyệt được (BR-001) | M1-02 — 12/11 |
 | O-03 | ~~Duyệt SYSTEM_DESIGN và các ADR Proposed~~ — **Đã duyệt 2026-11-12** (ADR-001 chờ init-project điền phiên bản) | — | Xong |
 | O-04 | ~~Chọn màu chủ đạo và màu "vui"~~ — **Đã chốt 2026-11-12:** Xanh dương + Cam, chế độ tối theo máy (`STYLE_DESIGN.md` v1.0) | — | Xong |---
-| O-05 | Fado SSO client cho `attendance.fadoai.com`, DNS trỏ về Coolify | Không đăng nhập được | M0-03 |
+| O-05 | Fado SSO: `OIDC_CLIENT_SECRET` của test client (local) và client riêng cho `attendance.fadoai.com` (Production); DNS trỏ về Coolify | Chưa đăng nhập được bằng tài khoản Fado thật (đang dùng đăng nhập thử) | M0-03, M0-05 |
 | O-06 | HR ban hành nội quy chấm công + điều khoản dữ liệu (nội dung cho `policy_versions`) | Không bật được FR-024, selfie | M6-01 — 15/11 |
 | O-07 | Q-03: người đứng quầy Solace, giờ mở | Không chạy được đổi quà | M10 — 17/11 |
 | O-08 | Thiết bị thử: ≥ 1 iPhone (iOS ≥ 16.4) + ≥ 1 Android (≥ 9) tại văn phòng | Không kiểm được Passkey (AC-009, AC-016, AC-073) | M1-01 — 12/11 |
@@ -56,13 +56,17 @@ Definition of Done chung: `SYSTEM_DESIGN.md` §6.9.
 
 | ID | Task | Feature | Priority | Size | Depends on | Status |
 |---|---|---|---|---|---|---|
-| M0-01 | Dựng dự án bằng `init-project`, áp dụng `STYLE_DESIGN.md` v1.0 (app nhân viên mobile-first + khu quản lý có sidebar; tham khảo prototype trang Chấm công) | — | P0 | S | O-03 | todo |
-| M0-02 | Dev database, migration đầu (`users`, `user_roles`, `audit_logs` + trigger chỉ thêm — ADR-014), seed user thử cho từng role | — | P0 | S | M0-01 | todo |
-| M0-03 | Đăng nhập Fado SSO + hồ sơ lần đầu + phân quyền `requireRole`/`scopeWhere`/`assertNotSelf` + màn hình Người dùng & vai trò (AC-001 → AC-004; BR-001, BR-032; API-001 → API-004; SCR-001, SCR-018) | FR-001, FR-002 | P0 | M | M0-02, O-05 | todo |
+| M0-01 | Dựng dự án bằng `init-project`, áp dụng `STYLE_DESIGN.md` v1.0 (app nhân viên mobile-first + khu quản lý có sidebar; tham khảo prototype trang Chấm công) | — | P0 | S | O-03 | done |
+|  | ↳ Next.js 16.4.6 + shadcn (base-nova), Inter + lucide, token STYLE_DESIGN v1.0, app shell nhân viên (thanh dưới) + khu quản lý (sidebar), trang "sắp có" cho mọi SCR. Lint, typecheck, test, build pass |  |  |  |  |  |
+| M0-02 | Dev database, migration đầu (`users`, `user_roles`, `audit_logs` + trigger chỉ thêm — ADR-014), seed user thử cho từng role | — | P0 | S | M0-01 | done |
+|  | ↳ Supabase dev: bảng `users`, `user_roles` (migration `init_users`), seed 5 người dùng thử. `audit_logs` + trigger chuyển sang M0-07 |  |  |  |  |  |
+| M0-03 | Đăng nhập Fado SSO + hồ sơ lần đầu + phân quyền `requireRole`/`scopeWhere`/`assertNotSelf` + màn hình Người dùng & vai trò (AC-001 → AC-004; BR-001, BR-032; API-001 → API-004; SCR-001, SCR-018) | FR-001, FR-002 | P0 | M | M0-02, O-05 | doing |
+|  | ↳ Xong: luồng Fado SSO BFF (login/callback/logout), `requireRole`/`scopeWhere`/`assertNotSelf`, SCR-018 gán vai trò, đăng nhập thử theo vai trò. **Chưa verify AC-001/AC-002** — thiếu `OIDC_CLIENT_SECRET` của test client (O-09) |  |  |  |  |  |
 | M0-04 | Tạo repo GitLab, push commit đầu | — | P0 | S | M0-01 | todo |
 | M0-05 | Deploy khung lên Coolify `attendance.fadoai.com` + `GET /api/health` + `GET /api/whoami-ip` (API-020, API-054), kiểm từ Wi-Fi văn phòng (T-02) | FR-010 | P0 | S | M0-04 | todo |
+|  | ↳ Đã có `GET /api/health`, `GET /api/whoami-ip`, Dockerfile tự migrate; còn deploy lên Coolify (cần cho thử Passkey trên điện thoại qua HTTPS) |  |  |  |  |  |
 | M0-06 | PWA: manifest, icon, mở thẳng SCR-002, banner mất mạng (AC-005, AC-006) | FR-003 | P0 | S | M0-01 | todo |
-| M0-07 | Nhật ký thao tác + màn hình Admin xem nhật ký (AC-007, AC-008; API-005; SCR-020) | FR-004 | P0 | S | M0-02 | todo |
+| M0-07 | Migration `audit_logs` + trigger chỉ thêm (ADR-014) + nhật ký thao tác + màn hình Admin xem nhật ký (AC-007, AC-008; API-005; SCR-020) | FR-004 | P0 | S | M0-02 | todo |
 
 ### Epic M1 — UC-002 Đăng ký & duyệt thiết bị (Phase 1, sáng T5 12/11 — làm đầu tiên)
 
@@ -184,6 +188,7 @@ Definition of Done chung: `SYSTEM_DESIGN.md` §6.9.
 | Session | Date | Work done | Commit |
 |---|---|---|---|
 | 0 | 2026-11-12 | Sinh tài liệu thiết kế từ BRD v1.0 (design-docs) | — |
+| 1 | 2026-11-12 | init-project: dựng nền tảng (Next.js 16.4.6, shadcn, token, app shell, Fado SSO BFF + đăng nhập thử, RBAC, Prisma 7.10.1 + Supabase, users/user_roles, health, whoami-ip, Docker, CI, smoke test) | feat(init): nền tảng Fado Attendance |
 
 ## 8. Spec Changes
 
