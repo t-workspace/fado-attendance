@@ -179,7 +179,7 @@ Chung cho mọi thao tác ghi: (1) `requireUser()` / `requireRole()` theo §3.3;
 
 | FR · UC · P | Entry point | Processing logic (server) | Output | Expected behavior |
 |---|---|---|---|---|
-| FR-005 · UC-002 · P0 | SCR-004 → API-006, API-007 | API-006: tạo `webauthn_challenges` (REGISTER, 60 s, BR-004), trả options (`userVerification: required`, `residentKey: preferred`, `attestation: none`). API-007: transaction — tiêu challenge (cập nhật có điều kiện), verify, huỷ thiết bị `PENDING` cũ của người đó (UC-002 E4), tạo `devices` `PENDING`; lưu cờ backup (đồng bộ) của credential | Thiết bị "Chờ duyệt"; HR thấy ở SCR-011 | AC-009, AC-010 |
+| FR-005 · UC-002 · P0 | SCR-004 → API-006, API-007 | API-006: tạo `webauthn_challenges` (REGISTER, 60 s, BR-004), trả options (`userVerification: required`, `residentKey: preferred`, `authenticatorAttachment: platform` — Passkey nằm trên chính máy đăng ký, không đăng ký hộ qua QR, `attestation: none`; `excludeCredentials` = Passkey đang dùng / chờ duyệt). API-007: transaction — tiêu challenge (cập nhật có điều kiện), verify, huỷ thiết bị `PENDING` cũ của người đó (UC-002 E4), tạo `devices` `PENDING`; lưu cờ backup (đồng bộ) của credential | Thiết bị "Chờ duyệt"; HR thấy ở SCR-011 | AC-009, AC-010 |
 | FR-006 · UC-002 · P0 | SCR-011 → API-008 → API-011 | `requireRole(HR)`, `assertNotSelf(device.user_id)`; API-009 transaction: `PENDING → ACTIVE` có điều kiện, các thiết bị `ACTIVE` khác của người đó → `REVOKED` (BR-002); API-010 từ chối có lý do; API-011 thu hồi | Trạng thái thiết bị đổi; audit | AC-011, AC-012, AC-013 |
 | FR-007 · UC-002 · P0 | SCR-011 → API-012, API-013 | `requireRole(HR)`, `assertNotSelf`; `device_exceptions` `valid_to ≤ valid_from + 14 ngày` [Giả định A-43]; lúc chấm: có ngoại lệ hiệu lực → bỏ bước ký, `source = DEVICE_EXCEPTION` (BR-018) | Ngoại lệ có hạn, gắn nhãn | AC-014, AC-015 |
 | FR-021 · UC-002 · P0 (Phase 2) | SCR-004 → API-007; API-016 | Client tạo khóa ECDSA P-256 `extractable: false` bằng WebCrypto, lưu IndexedDB, gửi khoá công khai (JWK) kèm đăng ký; mỗi lần chấm ký **cùng challenge** bằng khóa này; server verify cả hai chữ ký (BR-019) | Máy khác có Passkey đồng bộ bị từ chối | AC-073, AC-074, AC-075 |
@@ -1099,7 +1099,7 @@ Thêm dependency phải có lý do và ghi ADR-001; chỉ bản stable; `pnpm au
 | next, react, react-dom | 16.4.6 · 19.3.0 · 19.3.0 | Framework | Chuẩn công ty |
 | prisma, @prisma/client | 7.10.1 (+ @prisma/adapter-pg 7.10.1) | ORM | Chuẩn công ty |
 | zod | 4.6.7 | Validation | Chuẩn công ty |
-| @simplewebauthn/server, @simplewebauthn/browser | Cài khi làm task dùng nó (bản stable mới nhất) | Passkey | Thư viện có sẵn, giảm rủi ro R-01 |
+| @simplewebauthn/server, @simplewebauthn/browser | server 14.0.3, browser 14.0.0 (cài ở M1-01) | Passkey | Thư viện có sẵn, giảm rủi ro R-01 |
 | @aws-sdk/client-s3, @aws-sdk/s3-request-presigner | Cài khi làm task dùng nó (bản stable mới nhất) | Selfie | S3-compatible |
 | exceljs | Cài khi làm task dùng nó (bản stable mới nhất) | Xuất Excel 2 sheet | FR-037 |
 | date-fns, @date-fns/tz | Cài khi làm task dùng nó (bản stable mới nhất) | Giờ Việt Nam | BR-031 |
@@ -1175,6 +1175,7 @@ Không áp dụng — theo chuẩn §5 (Server Actions + Route Handlers cho webh
 | 1.0 | 2026-11-12 | Sinh từ BRD v1.0 bằng design-docs | design-docs |
 | 1.0 | 2026-11-12 | init-project: điền phiên bản thật §1.3, ADR-001, cấu trúc §1.5. Ghi chú: `cacheComponents` của Next 16 **không bật** (mọi trang đều động theo phiên đăng nhập); `DATABASE_URL` dev cần `uselibpqcompat=true&sslmode=require` (chứng chỉ Supabase pooler); vai trò cấp qua `ADMIN_EMAILS` / `HR_EMAILS` / `SOLACE_EMAILS`; đăng nhập thử theo vai trò `/api/auth/dev-login` chỉ khi `DEV_LOGIN=1` và không phải production | init-project |
 | 1.0 | 2026-11-12 | **Approved** — Technical Supporter Nguyễn Minh Thuận duyệt; ADR-005, ADR-007 → ADR-010, ADR-012 → ADR-014 chuyển Accepted; ADR-001 giữ Proposed tới khi init-project điền phiên bản | Nguyễn Minh Thuận |
+| 1.0 | 2026-11-12 | M1-01: bảng `devices`, `webauthn_challenges` (migration `devices_webauthn`: unique một phần ACTIVE/PENDING, CHECK `sign_count >= 0`, rời PENDING phải có `reviewed_at`, `reviewed_by_id <> user_id` — BR-001); options đăng ký thêm `authenticatorAttachment: platform`; hạn challenge tính bằng giờ database (`now() + 60 s`); biến `WEBAUTHN_RP_ID`, `WEBAUTHN_ORIGIN` | M1-01 |
 
 ### 9.2 Open Issues & Pending Decisions
 

@@ -13,7 +13,7 @@ const emailList = z
 
 /**
  * Mọi biến môi trường khai báo ở đây (SYSTEM_DESIGN.md §1.4). Thiếu biến bắt buộc → build/khởi động báo lỗi.
- * Biến của các use case sau (WEBAUTHN_*, S3_*, TELEGRAM_*, CRON_SECRET) thêm vào khi làm task tương ứng.
+ * Biến của các use case sau (S3_*, TELEGRAM_*, CRON_SECRET) thêm vào khi làm task tương ứng.
  */
 export const env = createEnv({
   server: {
@@ -34,6 +34,10 @@ export const env = createEnv({
     /** Số proxy tin cậy phía trước app (Traefik của Coolify) — ADR-010. */
     TRUSTED_PROXY_HOPS: z.coerce.number().int().min(0).default(1),
     APP_TIMEZONE: z.string().default("Asia/Ho_Chi_Minh"),
+    /** Passkey (ADR-003): RP ID là tên miền, Production cố định `attendance.fadoai.com` — đổi là mất mọi Passkey. */
+    WEBAUTHN_RP_ID: z.string().min(1),
+    /** Origin trang đăng ký/chấm (có https://, không có dấu / cuối). */
+    WEBAUTHN_ORIGIN: z.string().url(),
   },
   client: {},
   experimental__runtimeEnv: {},

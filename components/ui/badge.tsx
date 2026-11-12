@@ -18,6 +18,11 @@ const badgeVariants = cva(
         ghost:
           "hover:bg-muted hover:text-muted-foreground dark:hover:bg-muted/50",
         link: "text-primary underline-offset-4 hover:underline",
+        // STYLE_DESIGN §3.1, §5 — nền nhạt theo token, chữ màu foreground để đủ tương phản (§8)
+        success: "border-success/40 bg-success/15 text-foreground",
+        warning: "border-warning/50 bg-warning/15 text-foreground",
+        info: "border-info/40 bg-info/10 text-foreground",
+        reward: "bg-reward text-reward-foreground",
       },
     },
     defaultVariants: {

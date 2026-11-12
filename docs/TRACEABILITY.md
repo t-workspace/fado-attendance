@@ -25,8 +25,8 @@ Mỗi AC một dòng. Status: `Đề xuất` · `Đã thống nhất` · `Đã t
 | REQ-03 | BO-01 | UC-001 | FR-003 | — | NFR-007 | AC-006 | SCR-002 | M0-06 | — | — | Đã thiết kế |
 | REQ-17 | BO-03 | UC-009 | FR-004 | BR-017 | NFR-002 | AC-007 | API-005, audit_logs, PER-016, SCR-020 | M0-07 | — | — | Đã thiết kế |
 | REQ-17 | BO-03 | UC-009 | FR-004 | BR-017 | NFR-002 | AC-008 | API-005, audit_logs, PER-016, SCR-020 | M0-07 | — | — | Đã thiết kế |
-| REQ-04 | BO-03 | UC-002 | FR-005 | — | NFR-002, NFR-007 | AC-009 | API-006, API-007, devices, webauthn_challenges, PER-002, SCR-004 | M1-01 | — | — | Đã thiết kế |
-| REQ-04 | BO-03 | UC-002 | FR-005 | — | NFR-002, NFR-007 | AC-010 | API-006, API-007, devices, webauthn_challenges, PER-002, SCR-004 | M1-01 | — | — | Đã thiết kế |
+| REQ-04 | BO-03 | UC-002 | FR-005 | — | NFR-002, NFR-007 | AC-009 | API-006, API-007, devices, webauthn_challenges, PER-002, SCR-004 | M1-01 | `features/devices`, `lib/webauthn`, migration `devices_webauthn` | `tests/devices-registration.test.ts`, `tests/devices-registration.db.test.ts` (pass); thử trên trình duyệt với authenticator giả lập (pass); **chưa thử iPhone/Android thật**; "HR thấy trong danh sách chờ" cần SCR-011 (M1-02) | Đang làm |
+| REQ-04 | BO-03 | UC-002 | FR-005 | — | NFR-002, NFR-007 | AC-010 | API-006, API-007, devices, webauthn_challenges, PER-002, SCR-004 | M1-01 | `features/devices/labels.ts`, `features/devices/components/register-device.tsx` | `tests/devices-registration.test.ts` (pass); trình duyệt: hủy → "Bạn đã hủy đăng ký", không tạo thiết bị (pass) | Đạt |
 | REQ-04, REQ-02 | BO-03 | UC-002 | FR-006 | — | NFR-002, NFR-007 | AC-011 | API-008, API-009, API-010, API-011, devices, audit_logs, PER-003, SCR-011 | M1-02 | — | — | Đã thiết kế |
 | REQ-04, REQ-02 | BO-03 | UC-002 | FR-006 | BR-002 | NFR-002, NFR-007 | AC-012 | API-008, API-009, API-010, API-011, devices, audit_logs, PER-003, SCR-011 | M1-02 | — | — | Đã thiết kế |
 | REQ-04, REQ-02 | BO-03 | UC-002 | FR-006 | BR-001 | NFR-002, NFR-007 | AC-013 | API-008, API-009, API-010, API-011, devices, audit_logs, PER-003, SCR-011 | M1-02 | — | — | Đã thiết kế |
@@ -205,5 +205,5 @@ Mỗi AC một dòng. Status: `Đề xuất` · `Đã thống nhất` · `Đã t
 | FR / có AC | 50 / 50 |
 | BR / có AC | 32 / 32 |
 | AC trong hạn / có Design + Task | 120 / 120 |
-| AC / có test Pass | 0 / 129 |
+| AC / có test Pass | 1 / 129 (AC-010) |
 | Ô trống cần xử lý | Không có |

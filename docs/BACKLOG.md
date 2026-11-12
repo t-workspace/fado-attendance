@@ -29,11 +29,12 @@ template: "FDVC-T05 v1.3 — Thuan, 2026-11-11"
 
 ## 1. Resume Here
 
-- **Last updated:** 2026-11-12, session 0.
-- **Current status:** Đã dựng nền tảng (M0-01, M0-02 xong; M0-03 còn verify SSO thật). App chạy ở `http://localhost:3000`, đăng nhập thử theo vai trò ở `/login`.
-- **Verified:** `pnpm lint`, `pnpm typecheck`, `pnpm test` (3 test), `pnpm build` (28 route) đều pass; đăng nhập thử Nhân viên → trang chủ SCR-002; Nhân viên vào `/hr/devices` → `/forbidden`; Admin vào SCR-018 thấy 5 người dùng; `/api/health` trả `ok` (database Supabase thông).
-- **Not yet verified:** Đăng nhập Fado SSO thật (thiếu secret test client — O-05); deploy Coolify, IP thật từ Wi-Fi văn phòng (M0-05); bấm Lưu vai trò ở SCR-018 (AC-003).
-- **Next task:** M1-01 (đăng ký Passkey — làm đầu tiên, thử trên điện thoại cần M0-05 deploy HTTPS); song song: M0-04 tạo repo GitLab, M0-05 deploy.
+- **Last updated:** 2026-11-12, session 2.
+- **Current status:** Nền tảng xong (M0-03 còn verify SSO thật). M1-01 đăng ký Passkey xong code, chờ thử trên điện thoại thật. App chạy ở `http://localhost:3000`, đăng nhập thử theo vai trò ở `/login`; SCR-004 ở `/me/device`.
+- **Verified:** `pnpm lint`, `pnpm typecheck`, `pnpm test` (22 test, gồm 6 test database dev), `pnpm build` đều pass; SCR-004 trên trình duyệt (authenticator giả lập): đăng ký → "Chờ duyệt", hủy → "Bạn đã hủy đăng ký", đăng ký lại → máy cũ "Từ chối"; không tràn ngang ở khổ 375px, chế độ tối.
+- **Not yet verified:** Passkey thật trên iPhone + Android (cần M0-05 deploy HTTPS + O-08); đăng nhập Fado SSO thật (O-05); bấm Lưu vai trò ở SCR-018 (AC-003).
+- **Test data:** người dùng thử `employee2` trên database dev có 2 thiết bị giả lập (1 Chờ duyệt, 1 Từ chối) — dùng để làm SCR-011 ở M1-02.
+- **Next task:** M0-05 deploy lên Coolify để thử Passkey trên điện thoại (repo đã có trên GitHub — M0-04 cần chốt GitHub hay GitLab); song song M1-02 HR duyệt thiết bị (cần O-02).
 
 ## 2. Blocked by Owner (Chờ chủ dự án)
 
@@ -42,7 +43,7 @@ template: "FDVC-T05 v1.3 — Thuan, 2026-11-11"
 | O-01 | Q-17: IP public tĩnh văn phòng (IPv4/IPv6) và IP đi ra của VPN công ty | Không cấu hình được `office_networks`, không cho dùng thử được (M2-01) | M3 — 13/11 |
 | O-02 | Q-22: người duyệt thay cho Admin kiêm HR duy nhất | Thiết bị, đơn, điều chỉnh của chính người yêu cầu không duyệt được (BR-001) | M1-02 — 12/11 |
 | O-03 | ~~Duyệt SYSTEM_DESIGN và các ADR Proposed~~ — **Đã duyệt 2026-11-12** (ADR-001 chờ init-project điền phiên bản) | — | Xong |
-| O-04 | ~~Chọn màu chủ đạo và màu "vui"~~ — **Đã chốt 2026-11-12:** Xanh dương + Cam, chế độ tối theo máy (`STYLE_DESIGN.md` v1.0) | — | Xong |---
+| O-04 | ~~Chọn màu chủ đạo và màu "vui"~~ — **Đã chốt 2026-11-12:** Xanh dương + Cam, chế độ tối theo máy (`STYLE_DESIGN.md` v1.0) | — | Xong |
 | O-05 | Fado SSO: `OIDC_CLIENT_SECRET` của test client (local) và client riêng cho `attendance.fadoai.com` (Production); DNS trỏ về Coolify | Chưa đăng nhập được bằng tài khoản Fado thật (đang dùng đăng nhập thử) | M0-03, M0-05 |
 | O-06 | HR ban hành nội quy chấm công + điều khoản dữ liệu (nội dung cho `policy_versions`) | Không bật được FR-024, selfie | M6-01 — 15/11 |
 | O-07 | Q-03: người đứng quầy Solace, giờ mở | Không chạy được đổi quà | M10 — 17/11 |
@@ -61,7 +62,7 @@ Definition of Done chung: `SYSTEM_DESIGN.md` §6.9.
 | M0-02 | Dev database, migration đầu (`users`, `user_roles`, `audit_logs` + trigger chỉ thêm — ADR-014), seed user thử cho từng role | — | P0 | S | M0-01 | done |
 |  | ↳ Supabase dev: bảng `users`, `user_roles` (migration `init_users`), seed 5 người dùng thử. `audit_logs` + trigger chuyển sang M0-07 |  |  |  |  |  |
 | M0-03 | Đăng nhập Fado SSO + hồ sơ lần đầu + phân quyền `requireRole`/`scopeWhere`/`assertNotSelf` + màn hình Người dùng & vai trò (AC-001 → AC-004; BR-001, BR-032; API-001 → API-004; SCR-001, SCR-018) | FR-001, FR-002 | P0 | M | M0-02, O-05 | doing |
-|  | ↳ Xong: luồng Fado SSO BFF (login/callback/logout), `requireRole`/`scopeWhere`/`assertNotSelf`, SCR-018 gán vai trò, đăng nhập thử theo vai trò. **Chưa verify AC-001/AC-002** — thiếu `OIDC_CLIENT_SECRET` của test client (O-09) |  |  |  |  |  |
+|  | ↳ Xong: luồng Fado SSO BFF (login/callback/logout), `requireRole`/`scopeWhere`/`assertNotSelf`, SCR-018 gán vai trò, đăng nhập thử theo vai trò. **Chưa verify AC-001/AC-002** — thiếu `OIDC_CLIENT_SECRET` của test client (O-05) |  |  |  |  |  |
 | M0-04 | Tạo repo GitLab, push commit đầu | — | P0 | S | M0-01 | todo |
 | M0-05 | Deploy khung lên Coolify `attendance.fadoai.com` + `GET /api/health` + `GET /api/whoami-ip` (API-020, API-054), kiểm từ Wi-Fi văn phòng (T-02) | FR-010 | P0 | S | M0-04 | todo |
 |  | ↳ Đã có `GET /api/health`, `GET /api/whoami-ip`, Dockerfile tự migrate; còn deploy lên Coolify (cần cho thử Passkey trên điện thoại qua HTTPS) |  |  |  |  |  |
@@ -72,7 +73,8 @@ Definition of Done chung: `SYSTEM_DESIGN.md` §6.9.
 
 | ID | Task | Feature | Priority | Size | Depends on | Status |
 |---|---|---|---|---|---|---|
-| M1-01 | Migration `devices`, `webauthn_challenges`; đăng ký Passkey trên điện thoại (AC-009, AC-010; BR-004; API-006, API-007; SCR-004). **Thử trên iPhone + Android trước 12:00** | FR-005 | P0 | M | M0-03, O-08 | todo |
+| M1-01 | Migration `devices`, `webauthn_challenges`; đăng ký Passkey trên điện thoại (AC-009, AC-010; BR-004; API-006, API-007; SCR-004). **Thử trên iPhone + Android trước 12:00** | FR-005 | P0 | M | M0-03, O-08 | doing |
+|  | ↳ Xong code: migration `devices_webauthn` (unique một phần + CHECK), `lib/webauthn`, API-006/007 (`features/devices`), SCR-004 `/me/device`. 22 test pass (6 test chạy trên database dev). Thử trên trình duyệt với authenticator giả lập: đăng ký → "Chờ duyệt"; hủy → "Bạn đã hủy đăng ký" (AC-010 đạt); đăng ký lại → máy cũ "Từ chối". **Chưa verify:** Passkey thật trên iPhone + Android (cần M0-05 HTTPS + O-08); "HR thấy trong danh sách chờ" của AC-009 cần SCR-011 (M1-02) |  |  |  |  |  |
 | M1-02 | HR duyệt / từ chối / thu hồi, một thiết bị đang dùng, chặn tự duyệt (AC-011 → AC-013; BR-001, BR-002; API-008 → API-011; SCR-011) | FR-006 | P0 | S | M1-01, O-02 | todo |
 | M1-03 | Migration `device_exceptions`; ngoại lệ thiết bị ≤ 14 ngày (AC-014, AC-015; BR-018; API-012, API-013; SCR-011) | FR-007 | P0 | S | M1-02 | todo |
 
@@ -189,6 +191,7 @@ Definition of Done chung: `SYSTEM_DESIGN.md` §6.9.
 |---|---|---|---|
 | 0 | 2026-11-12 | Sinh tài liệu thiết kế từ BRD v1.0 (design-docs) | — |
 | 1 | 2026-11-12 | init-project: dựng nền tảng (Next.js 16.4.6, shadcn, token, app shell, Fado SSO BFF + đăng nhập thử, RBAC, Prisma 7.10.1 + Supabase, users/user_roles, health, whoami-ip, Docker, CI, smoke test) | feat(init): nền tảng Fado Attendance |
+| 2 | 2026-11-12 | M1-01: bảng devices + webauthn_challenges, API-006/007, SCR-004, badge success/warning/info/reward, test (authenticator giả lập + database) | feat(devices): đăng ký thiết bị bằng Passkey (M1-01) |
 
 ## 8. Spec Changes
 

@@ -1,5 +1,6 @@
 // SYSTEM_DESIGN.md §4.3 — chỉ bảng người dùng ở bước dựng nền (init-project).
 // Bảng nghiệp vụ được thêm cùng use case dùng nó (mỗi task một migration), xem docs/BACKLOG.md.
+// M1-01: devices, webauthn_challenges.
 
 generator client {
   provider = "prisma-client"
@@ -22,23 +23,26 @@ enum Role {
 
 /// Người dùng — FR-001, FR-002. Hồ sơ tạo ở lần đăng nhập Fado SSO đầu tiên (A-44).
 model User {
-  id               String     @id @default(uuid()) @db.Uuid
+  id                 String              @id @default(uuid()) @db.Uuid
   /// "sub" từ Fado SSO — khoá nghiệp vụ
-  ssoSubject       String     @unique @map("sso_subject")
+  ssoSubject         String              @unique @map("sso_subject")
   /// Luôn lưu chữ thường (so trùng không phân biệt hoa thường)
-  email            String     @unique
-  fullName         String     @map("full_name")
+  email              String              @unique
+  fullName           String              @map("full_name")
   /// Mã nhân viên cho Excel bảng công — Q-25
-  employeeCode     String?    @unique @map("employee_code")
+  employeeCode       String?             @unique @map("employee_code")
   /// Cờ "Không có máy phù hợp" — chấm hộ vẫn được điểm (BR-023)
-  noSuitableDevice Boolean    @default(false) @map("no_suitable_device")
+  noSuitableDevice   Boolean             @default(false) @map("no_suitable_device")
   /// Không chấm công (không hiện nút chấm, không vào bảng công)
-  attendanceExempt Boolean    @default(false) @map("attendance_exempt")
+  attendanceExempt   Boolean             @default(false) @map("attendance_exempt")
   /// Ngày bắt đầu dùng app (giờ VN) — BR-015
-  firstSeenOn      DateTime   @default(now()) @map("first_seen_on") @db.Date
-  roles            UserRole[] @relation("UserRoles")
-  createdAt        DateTime   @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt        DateTime   @updatedAt @map("updated_at") @db.Timestamptz(6)
+  firstSeenOn        DateTime            @default(now()) @map("first_seen_on") @db.Date
+  roles              UserRole[]          @relation("UserRoles")
+  devices            Device[]            @relation("DeviceOwner")
+  reviewedDevices    Device[]            @relation("DeviceReviewer")
+  webauthnChallenges WebauthnChallenge[]
+  createdAt          DateTime            @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt          DateTime            @updatedAt @map("updated_at") @db.Timestamptz(6)
 
   @@map("users")
 }
@@ -52,4 +56,71 @@ model UserRole {
 
   @@id([userId, role])
   @@map("user_roles")
+}
+
+/// Trạng thái thiết bị — BRD 2.3.2, SYSTEM_DESIGN §2.5.
+enum DeviceStatus {
+  PENDING
+  ACTIVE
+  REJECTED
+  REVOKED
+
+  @@map("device_status")
+}
+
+/// Mục đích của challenge WebAuthn — BR-004.
+enum ChallengePurpose {
+  REGISTER
+  CHECK_IN
+  CHECK_OUT
+
+  @@map("challenge_purpose")
+}
+
+/// Thiết bị (Passkey) của nhân viên — FR-005, FR-006, FR-021. Khoá nghiệp vụ: credential_id.
+/// Unique một phần + CHECK viết SQL trong migration: một ACTIVE và một PENDING mỗi người (BR-002, UC-002 E4).
+model Device {
+  id                  String       @id @default(uuid()) @db.Uuid
+  userId              String       @map("user_id") @db.Uuid
+  user                User         @relation("DeviceOwner", fields: [userId], references: [id], onDelete: Restrict)
+  /// Tên gợi nhớ ("iPhone", "Android"…)
+  label               String
+  status              DeviceStatus @default(PENDING)
+  credentialId        Bytes        @unique @map("credential_id")
+  credentialPublicKey Bytes        @map("credential_public_key")
+  signCount           BigInt       @map("sign_count")
+  /// Danh sách chỉ đọc nguyên khối do WebAuthn trả (SYSTEM_DESIGN §4.6)
+  transports          String[]
+  /// Passkey đồng bộ được (multi-device) — ADR-011
+  backupEligible      Boolean      @map("backup_eligible")
+  backupState         Boolean      @map("backup_state")
+  /// Khoá thiết bị bổ sung (JWK) — FR-021, Phase 2 (M6-02)
+  devicePublicKey     Json?        @map("device_public_key")
+  /// Snapshot trình duyệt lúc đăng ký (để HR đối chiếu)
+  userAgent           String?      @map("user_agent")
+  reviewedById        String?      @map("reviewed_by_id") @db.Uuid
+  reviewedBy          User?        @relation("DeviceReviewer", fields: [reviewedById], references: [id], onDelete: Restrict)
+  reviewedAt          DateTime?    @map("reviewed_at") @db.Timestamptz(6)
+  reviewNote          String?      @map("review_note")
+  createdAt           DateTime     @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt           DateTime     @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@index([status])
+  @@index([userId])
+  @@map("devices")
+}
+
+/// Challenge WebAuthn dùng một lần, hết hạn 60 s — BR-004 (A-40).
+model WebauthnChallenge {
+  id        String           @id @default(uuid()) @db.Uuid
+  userId    String           @map("user_id") @db.Uuid
+  user      User             @relation(fields: [userId], references: [id], onDelete: Restrict)
+  purpose   ChallengePurpose
+  challenge String           @unique
+  expiresAt DateTime         @map("expires_at") @db.Timestamptz(6)
+  usedAt    DateTime?        @map("used_at") @db.Timestamptz(6)
+  createdAt DateTime         @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@index([userId, purpose])
+  @@map("webauthn_challenges")
 }
