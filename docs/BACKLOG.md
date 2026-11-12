@@ -1,0 +1,209 @@
+---
+project: "Fado Attendance (Ứng dụng chấm công vui vẻ)"
+doc: BACKLOG
+owner: "Nguyễn Minh Thuận (Product Owner)"
+created: "2026-11-12"
+updated: "2026-11-12"
+language: "vi"
+template: "FDVC-T05 v1.3 — Thuan, 2026-11-11"
+---
+
+# BACKLOG — Fado Attendance
+
+## 0. How to Use
+
+- **Session start:** đọc `GUIDE.md`, kiểm tra git status, đọc §1 và §2.
+- **During session:** cập nhật task status ngay khi bắt đầu và khi xong; điều chưa verify ghi ngay dưới task.
+- **Milestone end:** đạt Definition of Done (`SYSTEM_DESIGN.md` §6.9), commit, cập nhật §1 và §7.
+
+| Convention | Values |
+|---|---|
+| Status | `todo` chưa làm · `doing` đang làm (ghi chú dở ở đâu) · `done` xong và đã verify · `blocked` bị block (xem §2) |
+| Priority | `P0` must-have của phase · `P1` should-have · `P2` nice-to-have |
+| Size | `S` tối đa nửa ngày · `M` khoảng 1 ngày · `L` 2–3 ngày |
+
+**Mốc (Charter §6):** M1 Thống nhất 12/11 · M2 Thiết kế 12/11 · **M3 Dùng thử chiều T6 13/11** (dự phòng sáng T2 16/11) · **M4 Toàn công ty dùng sáng T2 16/11** · **M5 Phát hành chính thức 16:50 T4 18/11** · M6 Chốt tháng đầu 01/12 · M7 Đo kết quả 12/2026 → 02/2027.
+
+**Đường cắt nếu trễ (ADR-006):** đổi quà (M10) → Telegram (M8, M9-06) → selfie (M6-03, M6-04). Không cắt: M0 → M5, M6-01, M6-02, M7, M9-01 → M9-05, M11.
+**Mốc kiểm tra:** 12:00 T5 12/11 Passkey ký được trên iPhone + Android? · tối T6 13/11 đã cho dùng thử? · tối T7 14/11 xong M5?
+
+## 1. Resume Here
+
+- **Last updated:** 2026-11-12, session 0.
+- **Current status:** Đã có tài liệu thiết kế từ BRD v1.0, chưa dựng code.
+- **Verified:** Tài liệu đã đối chiếu đủ ID với BRD (41 FR trong hạn có thiết kế và task; 120 AC trong hạn có task).
+- **Not yet verified:** Toàn bộ — chưa có code.
+- **Next task:** M0-01.
+
+## 2. Blocked by Owner (Chờ chủ dự án)
+
+| ID | Item | Impact | Needed before |
+|---|---|---|---|
+| O-01 | Q-17: IP public tĩnh văn phòng (IPv4/IPv6) và IP đi ra của VPN công ty | Không cấu hình được `office_networks`, không cho dùng thử được (M2-01) | M3 — 13/11 |
+| O-02 | Q-22: người duyệt thay cho Admin kiêm HR duy nhất | Thiết bị, đơn, điều chỉnh của chính người yêu cầu không duyệt được (BR-001) | M1-02 — 12/11 |
+| O-03 | ~~Duyệt SYSTEM_DESIGN và các ADR Proposed~~ — **Đã duyệt 2026-11-12** (ADR-001 chờ init-project điền phiên bản) | — | Xong |
+| O-04 | ~~Chọn màu chủ đạo và màu "vui"~~ — **Đã chốt 2026-11-12:** Xanh dương + Cam, chế độ tối theo máy (`STYLE_DESIGN.md` v1.0) | — | Xong |---
+| O-05 | Fado SSO client cho `attendance.fadoai.com`, DNS trỏ về Coolify | Không đăng nhập được | M0-03 |
+| O-06 | HR ban hành nội quy chấm công + điều khoản dữ liệu (nội dung cho `policy_versions`) | Không bật được FR-024, selfie | M6-01 — 15/11 |
+| O-07 | Q-03: người đứng quầy Solace, giờ mở | Không chạy được đổi quà | M10 — 17/11 |
+| O-08 | Thiết bị thử: ≥ 1 iPhone (iOS ≥ 16.4) + ≥ 1 Android (≥ 9) tại văn phòng | Không kiểm được Passkey (AC-009, AC-016, AC-073) | M1-01 — 12/11 |
+
+## 3. Phase 1 (trong hạn: 11/11 → 18/11)
+
+Definition of Done chung: `SYSTEM_DESIGN.md` §6.9.
+
+### Epic M0 — Project Setup (Phase 0, tối T4 11/11)
+
+| ID | Task | Feature | Priority | Size | Depends on | Status |
+|---|---|---|---|---|---|---|
+| M0-01 | Dựng dự án bằng `init-project`, áp dụng `STYLE_DESIGN.md` v1.0 (app nhân viên mobile-first + khu quản lý có sidebar; tham khảo prototype trang Chấm công) | — | P0 | S | O-03 | todo |
+| M0-02 | Dev database, migration đầu (`users`, `user_roles`, `audit_logs` + trigger chỉ thêm — ADR-014), seed user thử cho từng role | — | P0 | S | M0-01 | todo |
+| M0-03 | Đăng nhập Fado SSO + hồ sơ lần đầu + phân quyền `requireRole`/`scopeWhere`/`assertNotSelf` + màn hình Người dùng & vai trò (AC-001 → AC-004; BR-001, BR-032; API-001 → API-004; SCR-001, SCR-018) | FR-001, FR-002 | P0 | M | M0-02, O-05 | todo |
+| M0-04 | Tạo repo GitLab, push commit đầu | — | P0 | S | M0-01 | todo |
+| M0-05 | Deploy khung lên Coolify `attendance.fadoai.com` + `GET /api/health` + `GET /api/whoami-ip` (API-020, API-054), kiểm từ Wi-Fi văn phòng (T-02) | FR-010 | P0 | S | M0-04 | todo |
+| M0-06 | PWA: manifest, icon, mở thẳng SCR-002, banner mất mạng (AC-005, AC-006) | FR-003 | P0 | S | M0-01 | todo |
+| M0-07 | Nhật ký thao tác + màn hình Admin xem nhật ký (AC-007, AC-008; API-005; SCR-020) | FR-004 | P0 | S | M0-02 | todo |
+
+### Epic M1 — UC-002 Đăng ký & duyệt thiết bị (Phase 1, sáng T5 12/11 — làm đầu tiên)
+
+| ID | Task | Feature | Priority | Size | Depends on | Status |
+|---|---|---|---|---|---|---|
+| M1-01 | Migration `devices`, `webauthn_challenges`; đăng ký Passkey trên điện thoại (AC-009, AC-010; BR-004; API-006, API-007; SCR-004). **Thử trên iPhone + Android trước 12:00** | FR-005 | P0 | M | M0-03, O-08 | todo |
+| M1-02 | HR duyệt / từ chối / thu hồi, một thiết bị đang dùng, chặn tự duyệt (AC-011 → AC-013; BR-001, BR-002; API-008 → API-011; SCR-011) | FR-006 | P0 | S | M1-01, O-02 | todo |
+| M1-03 | Migration `device_exceptions`; ngoại lệ thiết bị ≤ 14 ngày (AC-014, AC-015; BR-018; API-012, API-013; SCR-011) | FR-007 | P0 | S | M1-02 | todo |
+
+### Epic M2 — UC-003 / UC-004 Chấm vào / ra (Phase 1, T5 12/11)
+
+| ID | Task | Feature | Priority | Size | Depends on | Status |
+|---|---|---|---|---|---|---|
+| M2-01 | Migration `office_networks`; `lib/client-ip` theo `TRUSTED_PROXY_HOPS` (ADR-010); Admin quản lý dải IP (AC-023 → AC-026; BR-005; API-018, API-019; SCR-019) | FR-010 | P0 | S | M0-05, O-01 | todo |
+| M2-02 | Migration `attendance_events`; chấm vào ký challenge, chặn chấm 2 lần, idempotency (AC-016 → AC-019; BR-003, BR-004, BR-006; API-015 → API-017; SCR-002, SCR-003) | FR-008 | P0 | M | M1-02, M2-01 | todo |
+| M2-03 | Chấm ra, ra nhiều lần lấy lần cuối (AC-020 → AC-022; BR-006, BR-007; API-015, API-016; SCR-002, SCR-003) | FR-009 | P0 | S | M2-02 | todo |
+
+### Epic M3 — UC-005 Tính công + UC-008 Lịch (Phase 1, T6 13/11)
+
+| ID | Task | Feature | Priority | Size | Depends on | Status |
+|---|---|---|---|---|---|---|
+| M3-01 | Migration `calendar_days` + seed lễ 2026–2027; Admin quản lý lịch (AC-036 → AC-038; BR-009; API-021, API-022; SCR-019) | FR-012 | P0 | S | M0-03 | todo |
+| M3-02 | `engine/computeDay` (hàm thuần + unit test theo mọi ví dụ BR-007, BR-008), `lib/time` giờ VN; hiện trạng thái ngày trên SCR-002 (AC-027 → AC-035; BR-007, BR-008, BR-031) | FR-011 | P0 | M | M2-03, M3-01 | todo |
+
+### Epic M4 — UC-003 / UC-004 / UC-007 Bốn tiêu chí vui (Phase 1, T6 13/11 → dùng thử chiều 13/11)
+
+| ID | Task | Feature | Priority | Size | Depends on | Status |
+|---|---|---|---|---|---|---|
+| M4-01 | Migration `reward_rule_sets`, `point_transactions` (+ trigger chỉ thêm); `HARD_LIMITS` + zod + seed quy tắc v1 theo PROPOSAL Phụ lục A; `applyCaps` trần tổng 1.500 (AC-069 → AC-072; BR-016; API-037; SCR-019 chỉ đọc) | FR-020 | P0 | S | M3-02 | todo |
+| M4-02 | Migration `greetings` + seed câu chúc; lời chúc sáng / tạm biệt trên SCR-003; Admin sửa kho câu (AC-039 → AC-041; API-038, API-039) | FR-013 | P0 | S | M2-03 | todo |
+| M4-03 | Migration `reward_boxes`; hộp điểm ngẫu nhiên ở server + Jackpot khoá advisory + trần tháng; điểm treo → cộng/hủy khi chấm ra (AC-042 → AC-047; BR-010, BR-011; API-016; SCR-003) | FR-014 | P0 | M | M4-01 | todo |
+| M4-04 | Điểm dư công bậc thang, giao dịch chênh lệch khi ra lần 2 (AC-048 → AC-053; BR-012; API-016) | FR-015 | P0 | S | M4-01 | todo |
+| M4-05 | `engine/streak` + mốc thưởng (tập mức đã trả của chuỗi), dải 🔥 T2–T6 trên SCR-002 (AC-054 → AC-060; BR-013, BR-014; API-016, API-017) | FR-016 | P0 | M | M3-02, M4-01 | todo |
+| M4-06 | Ví điểm: số dư, khả dụng, lịch sử; HR điều chỉnh tay (AC-067, AC-068; BR-017; API-036, API-040; SCR-006, SCR-016) | FR-019 | P0 | S | M4-01 | todo |
+
+### Epic M5 — UC-006 / UC-007 Hạng chuyên cần tháng (Phase 1, T7 14/11)
+
+| ID | Task | Feature | Priority | Size | Depends on | Status |
+|---|---|---|---|---|---|---|
+| M5-01 | `engine/tier` hạng tạm tính + "còn thiếu để lên hạng" trên SCR-006 (AC-061, AC-062; BR-015; API-017, API-036) | FR-017 | P0 | S | M4-05 | todo |
+| M5-02 | Migration `month_closings`, `monthly_tiers`; `ensureMonthClosed` chốt một lần, ngưỡng tháng đầu ≥ 8 ngày (AC-063 → AC-066; BR-015) — **phải chạy đúng 01/12** | FR-018 | P0 | S | M5-01 | todo |
+
+### Epic M6 — UC-002 / UC-003 / UC-013 Bằng chứng (Phase 2, CN 15/11)
+
+| ID | Task | Feature | Priority | Size | Depends on | Status |
+|---|---|---|---|---|---|---|
+| M6-01 | Migration `policy_versions`, `policy_acceptances`; màn hình nội quy & điều khoản, chặn chấm khi chưa đồng ý (AC-081, AC-082; BR-021; API-014; SCR-005) | FR-024 | P0 | S | M2-02, O-06 | todo |
+| M6-02 | Khóa thiết bị bổ sung WebCrypto + bật `REQUIRE_DEVICE_KEY`; hướng dẫn bắt buộc cài app trên iPhone (AC-073 → AC-075; BR-019; API-007, API-016; SCR-004) | FR-021 | P0 | M | M1-01 | todo |
+| M6-03 | Migration `selfies`; chụp selfie khi chấm vào đầu ngày, nén, upload trước transaction; từ chối camera → gắn cờ (AC-076 → AC-078; BR-020; API-016; SCR-002) | FR-022 | P0 | M | M2-02 | todo |
+| M6-04 | HR xem selfie (presigned 5 phút) trong SCR-016 + cron xoá 60 ngày trên Coolify (AC-079, AC-080; BR-020; API-023, API-024) | FR-023 | P0 | S | M6-03 | todo |
+
+### Epic M7 — UC-010 / UC-011 / UC-012 Sửa sai (Phase 2, CN 15/11)
+
+| ID | Task | Feature | Priority | Size | Depends on | Status |
+|---|---|---|---|---|---|---|
+| M7-01 | Migration `correction_requests`; đơn bù công + duyệt/từ chối/hủy (dùng chung cho mọi loại đơn), tính lại công và mốc chuỗi (AC-083 → AC-089; BR-001, BR-022, BR-027; API-029, API-032 → API-035; SCR-008, SCR-012) | FR-025, FR-026 | P0 | M | M4-05 | todo |
+| M7-02 | HR chấm hộ, lý do bắt buộc, cờ "không có máy phù hợp" (AC-090 → AC-093; BR-023; API-025; SCR-013) | FR-027 | P0 | S | M4-05 | todo |
+| M7-03 | Migration `incidents`, `incident_users`; khai báo sự cố + bù hàng loạt (AC-094, AC-095; BR-024; API-026; SCR-014) | FR-028 | P0 | S | M7-01 | todo |
+| M7-04 | Migration `error_reports`; nút "Báo lỗi chấm công" + HR xem (AC-096; API-027, API-028; SCR-009, SCR-014) | FR-029 | P0 | S | M2-02 | todo |
+
+### Epic M8 — UC-014 Telegram *(mở rộng, Phase 2+, CN 15/11 nếu kịp)*
+
+| ID | Task | Feature | Priority | Size | Depends on | Status |
+|---|---|---|---|---|---|---|
+| M8-01 | Migration `telegram_links`, `telegram_link_codes`; kết nối bằng mã một lần, webhook có secret, /stop (AC-097 → AC-099; BR-028; API-044 → API-046; SCR-009) | FR-030 | P1 | S | M0-05 | todo |
+| M8-02 | Biên nhận + lời chúc sau commit, timeout 3 s; nút "Không phải tôi" ký HMAC (AC-100 → AC-103; BR-028; API-045) | FR-031 | P1 | S | M8-01, M2-03 | todo |
+| M8-03 | Tin chúc mừng mốc chuỗi, Jackpot, hạng (AC-104; BR-028) | FR-032 | P1 | S | M8-02, M4-05 | todo |
+
+### Epic M9 — UC-015 / UC-016 / UC-017 Đơn từ & bảng công (Phase 3, T2 16/11)
+
+| ID | Task | Feature | Priority | Size | Depends on | Status |
+|---|---|---|---|---|---|---|
+| M9-01 | Migration `leave_requests` (+ EXCLUDE); đơn nghỉ phép cả/nửa ngày, kiểm trùng chéo với công tác (AC-105 → AC-107; BR-025; API-030; SCR-008) | FR-033 | P0 | S | M7-01 | todo |
+| M9-02 | Migration `business_trip_requests` (+ EXCLUDE); đơn công tác (AC-108; BR-026; API-031; SCR-008) | FR-034 | P0 | S | M9-01 | todo |
+| M9-03 | Lịch công cá nhân theo tháng (AC-109; BR-008; API-041; SCR-007) | FR-035 | P0 | S | M3-02 | todo |
+| M9-04 | Bảng công tháng cho HR + chi tiết ngày SCR-016 (AC-110, AC-111; BR-008, BR-032; API-042; SCR-015, SCR-016) | FR-036 | P0 | M | M9-03 | todo |
+| M9-05 | Xuất Excel 2 sheet theo Phụ lục A.13 (AC-112; API-043; SCR-015) | FR-037 | P0 | S | M9-04 | todo |
+| M9-06 | *(mở rộng)* Telegram báo việc cho HR / quầy, nút mở app (AC-113; BR-028) | FR-038 | P1 | S | M8-01, M7-01 | todo |
+
+### Epic M10 — UC-018 Đổi quà Solace *(mở rộng, Phase 4, T3 17/11 — cắt đầu tiên nếu trễ)*
+
+| ID | Task | Feature | Priority | Size | Depends on | Status |
+|---|---|---|---|---|---|---|
+| M10-01 | Migration `solace_items` + seed danh mục PROPOSAL Phụ lục B; giá điểm tính khi đọc; Admin quản lý, quầy cập nhật Còn/Tạm hết (AC-114; BR-029; API-047, API-048, API-051; SCR-010, SCR-021, SCR-022) | FR-039 | P1 | S | M4-06, O-07 | todo |
+| M10-02 | Migration `redemptions`; phiếu QR 15 phút giữ điểm, quầy quét xác nhận, hết hạn trả điểm, ≤ 2 món/ngày (AC-115 → AC-119; BR-029; API-049, API-050; SCR-010, SCR-022) | FR-040 | P1 | M | M10-01 | todo |
+| M10-03 | Migration `monthly_budgets`; báo cáo chi phí tháng + cảnh báo 80% / tạm dừng hộp (AC-120; BR-030; API-052, API-053; SCR-017, SCR-019) | FR-041 | P1 | S | M10-02 | todo |
+
+### Epic M11 — UAT & phát hành (Phase 5, T4 18/11 → 16:50)
+
+| ID | Task | Feature | Priority | Size | Depends on | Status |
+|---|---|---|---|---|---|---|
+| M11-01 | Chạy `pre-release-check`, UAT với từng role (Nhân viên, HR, Admin, Quầy Solace); so lệch công với máy cũ ≤ 1%, từ chối oan ≤ 2% (BRD 5.2) | — | P0 | S | M9-05 | todo |
+| M11-02 | Phát hành chính thức tag `v1.0`, hướng dẫn ngắn cho nhân viên, HR, quầy | — | P0 | S | M11-01 | todo |
+
+## 4. Phase 2 (sau hạn, 19/11 → 30/11)
+
+- **UC-019 — FR-042** Phát hiện bất thường (nhiều tài khoản một máy, chấm sát nhau, giờ quá đều, selfie trùng, chấm sau 20:00, Passkey đồng bộ dùng ở máy lạ) → hàng chờ HR, treo điểm ngày bị cờ.
+- **UC-020 — FR-043** Màn hình cấu hình điểm trong giới hạn cứng.
+- **UC-023 — FR-048** Phòng ban & quản lý trực tiếp duyệt đơn (cần vai trò `MANAGER`).
+- **UC-024 — FR-049** Số dư phép năm (cần Q-06); **FR-050** Hạn dùng điểm 6 tháng.
+- **UC-022 — FR-046** Nhắc quên chấm ra 19:30 qua Telegram (cần cron).
+
+## 5. Phase 3
+
+- **UC-021 — FR-044** Kiosk QR động cho 6 tầng; **FR-045** GPS phụ.
+- **UC-022 — FR-047** Vinh danh trên nhóm Telegram (cần Q-20).
+- So trùng selfie (một phần FR-042); IT chặn proxy/exit node, tách Wi-Fi (Q-21).
+
+## 6. Idea Parking Lot (Ý tưởng chưa xếp giai đoạn)
+
+| Idea | Proposed by | Rationale | Notes |
+|---|---|---|---|
+| Thông báo đẩy của PWA (Web Push) làm kênh dự phòng khi Telegram bị chặn | AI | R-07 | Chờ Product Owner xếp phase |
+| Hàng đợi gửi lại tin Telegram (outbox) | AI | ADR-005 chấp nhận mất tin | Chỉ làm nếu mất tin nhiều |
+| Read model bảng công nếu tính khi đọc vượt NFR-001 | AI | ADR-007 | Đo khi UAT |
+
+## 7. Session Log
+
+| Session | Date | Work done | Commit |
+|---|---|---|---|
+| 0 | 2026-11-12 | Sinh tài liệu thiết kế từ BRD v1.0 (design-docs) | — |
+
+## 8. Spec Changes
+
+| Date | Change | Rationale | Decision |
+|---|---|---|---|
+| — | — | — | — |
+
+## 9. Open Questions
+
+| ID | Question | Default assumption | Status |
+|---|---|---|---|
+| Q-17 | IP public tĩnh văn phòng (IPv4/IPv6); VPN công ty có đi ra bằng IP văn phòng không? | Không cấu hình được danh sách IP; chặn dùng thử 13/11 | Open |
+| Q-22 | Ai duyệt thay cho Admin kiêm HR duy nhất? | Một thành viên BOD hoặc HR khác; tạm "duyệt khẩn" gắn cờ đỏ, ghi nhật ký, báo BOD | Open |
+| Q-24 | Mọi tài khoản Fado SSO là nhân viên chấm công? | Có (A-44); Admin đánh dấu "Không chấm công" khi cần | Open |
+| Q-25 | Mã nhân viên lấy từ đâu? | HR nhập ở SCR-018; trống thì cột Mã NV để trống | Open |
+| Q-19 | Wi-Fi văn phòng và server truy cập được Telegram? | Có; nếu không, chỉ thông báo trong app | Open |
+| Q-23 | Bảng công tháng 11: ghép thủ công máy cũ + app? | Ghép thủ công, không làm chức năng nhập | Open |
+| Q-03 | Ai đứng quầy Solace, quầy mở giờ nào? | Chưa chạy được Phase 4 | Open |
+| Q-04 | Số lần máy cũ lỗi/tháng, giờ HR sửa tay, tỉ lệ đi muộn hiện nay? | Không đo được BO | Open |
+| Q-06 | Số ngày phép năm, các loại phép? | `LeaveType` tạm ANNUAL, SICK, UNPAID, OTHER (A-55); số dư sau hạn | Open |
+| Q-13 | Có cần bảng xếp hạng? | Không làm | Open |
+| Q-20 | Thành tích nào được vinh danh trên nhóm, ai duyệt câu chúc? | Chỉ làm sau hạn | Open |
+| Q-21 | (Hoãn) IT chặn proxy/exit node, tách Wi-Fi nhân viên | Rủi ro L-02 chấp nhận | Open |
