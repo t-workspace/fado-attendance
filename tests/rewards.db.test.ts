@@ -126,37 +126,52 @@ describe.skipIf(!hasDb)("Epic M4 — điểm thưởng (database)", async () => 
 
   // ===== FR-014 hộp điểm + điểm treo =====
 
-  it("AC-042 / AC-046 / AC-047 vào 08:30 mở hộp (Treo 6) → ra 16:30 thiếu 60 phút: Đã hủy → ra lại 17:30: Đã cộng, ví +6 \"Hộp điểm\"", () =>
+  it("AC-042 / BR-011 (PO đổi 13/11) vào 08:30 mở hộp Khá 6 → cộng vào ví ngay; ra thiếu giờ 16:30 vẫn giữ; chốt lại không cộng trùng", () =>
     inRollback(async (tx) => {
       const c = await newUser(tx, "C")
       const box = await workDay(tx, c.id, "2026-11-16", "08:30", null, rigged(7000, 1)) // hộp Khá, 5 + 1 = 6
-      expect(box).toMatchObject({ tier: "GOOD", pointsDrawn: 6, points: 6, status: "PENDING" })
-      expect(await ledger.balanceOf(tx, c.id)).toBe(0) // treo: chưa vào ví
+      expect(box).toMatchObject({ tier: "GOOD", pointsDrawn: 6, points: 6, status: "CREDITED" })
+      expect(await ledger.balanceOf(tx, c.id)).toBe(6) // cộng ngay lúc chấm vào
+      expect((await daily.dayRewards(tx, c.id, "2026-11-16")).box).toMatchObject({ status: "CREDITED", credited: 6 })
 
+      // Ra thiếu giờ: không còn "bay mất" — hộp giữ nguyên
       await ev(tx, c.id, "OUT", "2026-11-16", "16:30")
       await daily.settleDay(tx, { userId: c.id, date: "2026-11-16", today: "2026-11-16", timeZone: TZ })
       const [d1] = await days.computeDays(tx, { userId: c.id, from: "2026-11-16", to: "2026-11-16", today: "2026-11-16", timeZone: TZ })
       expect(d1).toMatchObject({ workMinutes: 420, missingMinutes: 60 })
-      expect((await daily.dayRewards(tx, c.id, "2026-11-16")).box).toMatchObject({ status: "CANCELLED", credited: 0 })
-      expect(await ledger.balanceOf(tx, c.id)).toBe(0)
+      expect((await daily.dayRewards(tx, c.id, "2026-11-16")).box).toMatchObject({ status: "CREDITED", credited: 6 })
 
+      // Ra lại + chốt lại nhiều lần không cộng trùng (unique reward_box_id)
       await ev(tx, c.id, "OUT", "2026-11-16", "17:30")
       await daily.settleDay(tx, { userId: c.id, date: "2026-11-16", today: "2026-11-16", timeZone: TZ })
-      expect((await daily.dayRewards(tx, c.id, "2026-11-16")).box).toMatchObject({ status: "CREDITED", credited: 6 })
-      // chốt lại lần nữa không cộng trùng (unique reward_box_id)
       await daily.settleDay(tx, { userId: c.id, date: "2026-11-16", today: "2026-11-16", timeZone: TZ })
       const txs = await tx.pointTransaction.findMany({ where: { userId: c.id } })
       expect(txs).toHaveLength(1)
       expect(txs[0]).toMatchObject({ source: "BOX", amount: 6, workDate: D("2026-11-16") })
     }))
 
-  it("AC-043 vào 09:10 → có lời chúc, không có hộp điểm; AC-038 ngày nghỉ (T7) cũng không có hộp", () =>
+  it("BR-011 hộp cũ còn \"Treo\" (mở trước khi đổi quy tắc) → lần chốt kế tiếp cộng một lần, kể cả ra thiếu giờ", () =>
     inRollback(async (tx) => {
       const c = await newUser(tx, "C")
-      expect(await workDay(tx, c.id, "2026-11-16", "09:10", null)).toBeNull()
+      const v1 = await rules.ruleSetFor(tx, "2026-11-16")
+      await ev(tx, c.id, "IN", "2026-11-16", "08:30")
+      await tx.rewardBox.create({ data: { userId: c.id, workDate: D("2026-11-16"), ruleSetId: v1.id, tier: "COMMON", pointsDrawn: 3, points: 3 } })
+      await ev(tx, c.id, "OUT", "2026-11-16", "12:00")
+      await daily.settleDay(tx, { userId: c.id, date: "2026-11-16", today: "2026-11-16", timeZone: TZ })
+      expect((await daily.dayRewards(tx, c.id, "2026-11-16")).box).toMatchObject({ status: "CREDITED", credited: 3 })
+      await daily.settleDay(tx, { userId: c.id, date: "2026-11-16", today: "2026-11-16", timeZone: TZ })
+      expect(await ledger.balanceOf(tx, c.id)).toBe(3)
+    }))
+
+  it("AC-043 (PO đổi 13/11) mọi giờ chấm vào ngày làm việc đều có hộp — 09:10, 19:23 vẫn có; AC-038 Thứ 7 không có hộp", () =>
+    inRollback(async (tx) => {
+      const c = await newUser(tx, "C")
+      expect(await workDay(tx, c.id, "2026-11-16", "09:10", null)).not.toBeNull()
+      expect(await workDay(tx, c.id, "2026-11-17", "19:23", null)).not.toBeNull()
       expect(await workDay(tx, c.id, "2026-11-21", "08:00", null)).toBeNull() // Thứ 7
-      expect(await workDay(tx, c.id, "2026-11-17", "09:00", null)).not.toBeNull() // ≤ 09:00 vẫn đúng giờ
-      expect(await tx.rewardBox.count({ where: { userId: c.id } })).toBe(1)
+      // Bù công (không tự chấm) → không hộp
+      expect(await workDay(tx, c.id, "2026-11-18", "08:30", null, undefined, "CORRECTION")).toBeNull()
+      expect(await tx.rewardBox.count({ where: { userId: c.id } })).toBe(2)
     }))
 
   it("AC-044 đã có 148 điểm hộp trong tháng, mở hộp ra 6 → chỉ ghi 2 (\"Đã chạm trần điểm hộp tháng này\")", () =>

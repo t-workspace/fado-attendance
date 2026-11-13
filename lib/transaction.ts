@@ -10,12 +10,12 @@ export type Tx = Prisma.TransactionClient
  */
 export async function withTransaction<T>(
   fn: (tx: Tx) => Promise<T>,
-  opts: { isolationLevel?: Prisma.TransactionIsolationLevel; retries?: number } = {},
+  opts: { isolationLevel?: Prisma.TransactionIsolationLevel; retries?: number; timeout?: number } = {},
 ): Promise<T> {
-  const { isolationLevel = Prisma.TransactionIsolationLevel.ReadCommitted, retries = 3 } = opts
+  const { isolationLevel = Prisma.TransactionIsolationLevel.ReadCommitted, retries = 3, timeout = 10_000 } = opts
   for (let attempt = 0; ; attempt++) {
     try {
-      return await db.$transaction(fn, { isolationLevel, maxWait: 5_000, timeout: 10_000 })
+      return await db.$transaction(fn, { isolationLevel, maxWait: 5_000, timeout })
     } catch (e) {
       const retryable = e instanceof Prisma.PrismaClientKnownRequestError && e.code === "P2034"
       if (!retryable || attempt >= retries) throw e

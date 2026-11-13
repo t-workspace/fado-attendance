@@ -2,8 +2,7 @@ import "server-only"
 import { randomInt } from "node:crypto"
 import { calendarEntry } from "@/features/attendance/calendar"
 import { computeDays } from "@/features/attendance/days"
-import { FULL_DAY_MINUTES, ON_TIME_LIMIT, type DayResult, type EventSourceKind } from "@/features/attendance/engine/compute-day"
-import { minuteOfDay } from "@/features/attendance/engine/work-minutes"
+import type { DayResult, EventSourceKind } from "@/features/attendance/engine/compute-day"
 import { isWorkday, monthStart } from "@/features/attendance/engine/workday"
 import type { db } from "@/lib/db"
 import type { Tx } from "@/lib/transaction"
@@ -32,21 +31,20 @@ const monthRange = (ymd: string) => {
 const selfSource = (source: EventSourceKind, noSuitableDevice: boolean) =>
   source === "PASSKEY" || source === "DEVICE_EXCEPTION" || (source === "PROXY" && noSuitableDevice)
 
-export type BoxSkip = "NOT_WORKDAY" | "LATE" | "SOURCE" | "SELFIE_MISSING"
+export type BoxSkip = "NOT_WORKDAY" | "SOURCE" | "SELFIE_MISSING"
 
 /**
- * BR-010 — điều kiện quay hộp (hàm thuần): ngày làm việc, lần chấm vào đầu tiên ≤ 09:00, tự chấm, không thiếu selfie.
+ * BR-010 — điều kiện quay hộp (hàm thuần): ngày làm việc, lần chấm vào đầu tiên, tự chấm, không thiếu selfie.
+ * PO đổi 13/11/2026: **mọi giờ chấm vào đều có hộp** (bỏ điều kiện ≤ 09:00) — đúng giờ thưởng qua chuỗi / hạng.
  * (Ngày nửa phép — M9-01, ngân sách tạm dừng — M10-03 — thêm điều kiện khi có dữ liệu.)
  */
 export function boxSkipReason(input: {
   workday: boolean
-  inMinute: number
   source: EventSourceKind
   noSuitableDevice: boolean
   selfieMissing: boolean
 }): BoxSkip | null {
   if (!input.workday) return "NOT_WORKDAY"
-  if (input.inMinute > ON_TIME_LIMIT) return "LATE"
   if (!selfSource(input.source, input.noSuitableDevice)) return "SOURCE"
   if (input.selfieMissing) return "SELFIE_MISSING"
   return null
@@ -68,7 +66,7 @@ export async function openBox(
     tx.user.findUnique({ where: { id: input.userId }, select: { noSuitableDevice: true } }),
   ])
   const skip = boxSkipReason({
-    workday: isWorkday(input.date, calendar), inMinute: minuteOfDay(input.inAt, input.timeZone), source: input.source,
+    workday: isWorkday(input.date, calendar), source: input.source,
     noSuitableDevice: !!user?.noSuitableDevice, selfieMissing: !!input.selfieMissing,
   })
   if (skip) return null
@@ -91,9 +89,17 @@ export async function openBox(
     _sum: { points: true },
   })
   const { amount } = capAmount(draw.points, used._sum.points ?? 0, rules.config.monthlyBoxCap)
-  return tx.rewardBox.create({
-    data: { userId: input.userId, workDate: toDate(input.date), ruleSetId: rules.id, tier: draw.tier, pointsDrawn: draw.points, points: amount },
+  // PO đổi 13/11/2026 (BR-011): hộp là quà của lần chấm vào → cộng vào ví ngay, không treo chờ đủ công
+  const box = await tx.rewardBox.create({
+    data: {
+      userId: input.userId, workDate: toDate(input.date), ruleSetId: rules.id, tier: draw.tier, pointsDrawn: draw.points, points: amount,
+      status: "CREDITED",
+    },
   })
+  if (amount > 0) {
+    await award(tx, { userId: input.userId, source: "BOX", amount, workDate: input.date, rewardBoxId: box.id, totalCap: rules.config.totalMonthlyCap })
+  }
+  return box
 }
 
 /** BR-012 — dư công chỉ cho ngày làm việc, chấm vào/ra hợp lệ (không bù công, sự cố; chấm hộ chỉ người không có máy). */
@@ -113,18 +119,14 @@ export async function settleDay(tx: Tx, input: { userId: string; date: string; t
   const rules = await ruleSetFor(tx, input.date)
   const user = await tx.user.findUnique({ where: { id: input.userId }, select: { noSuitableDevice: true } })
 
-  // BR-011 — điểm treo: đủ công → Đã cộng (một lần, unique reward_box_id); thiếu → Đã hủy (ra lại đủ công → cộng lại)
+  // BR-011 (PO đổi 13/11/2026): điểm hộp cộng ngay lúc chấm vào — không còn treo / bay mất. Hộp cũ còn "Treo" (mở trước
+  // khi đổi quy tắc) thì cộng nốt ở lần chốt này, một lần (unique reward_box_id).
   const box = await tx.rewardBox.findUnique({ where: { userId_workDate: { userId: input.userId, workDate: toDate(input.date) } } })
-  if (box && day) {
-    const full = day.workMinutes !== null && day.workMinutes >= FULL_DAY_MINUTES && day.status !== "NEEDS_REVIEW"
-    if (full && box.status !== "CREDITED") {
-      await tx.rewardBox.update({ where: { id: box.id }, data: { status: "CREDITED" } })
-      const credited = await tx.pointTransaction.count({ where: { rewardBoxId: box.id } })
-      if (!credited) {
-        await award(tx, { userId: input.userId, source: "BOX", amount: box.points, workDate: input.date, rewardBoxId: box.id, totalCap: rules.config.totalMonthlyCap })
-      }
-    } else if (!full && box.status === "PENDING") {
-      await tx.rewardBox.update({ where: { id: box.id }, data: { status: "CANCELLED" } })
+  if (box && box.status !== "CREDITED") {
+    await tx.rewardBox.update({ where: { id: box.id }, data: { status: "CREDITED" } })
+    const credited = await tx.pointTransaction.count({ where: { rewardBoxId: box.id } })
+    if (!credited && box.points > 0) {
+      await award(tx, { userId: input.userId, source: "BOX", amount: box.points, workDate: input.date, rewardBoxId: box.id, totalCap: rules.config.totalMonthlyCap })
     }
   }
 

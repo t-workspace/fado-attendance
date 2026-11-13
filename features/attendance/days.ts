@@ -22,6 +22,19 @@ export function dateRange(from: string, to: string): string[] {
   return out
 }
 
+type EventRow = { userId: string; kind: DayEvent["kind"]; occurredAt: Date; source: DayEvent["source"]; workDate: Date | null }
+
+function groupEvents(events: EventRow[]) {
+  const byKey = new Map<string, DayEvent[]>()
+  for (const e of events) {
+    const key = `${e.userId}|${toYmd(e.workDate!)}`
+    const list = byKey.get(key) ?? []
+    list.push({ kind: e.kind, occurredAt: e.occurredAt, source: e.source })
+    byKey.set(key, list)
+  }
+  return byKey
+}
+
 export async function computeDays(
   client: Client,
   input: { userId: string; from: string; to: string; today: string; timeZone: string },
@@ -31,32 +44,72 @@ export async function computeDays(
   const [events, calendar, user] = await Promise.all([
     client.attendanceEvent.findMany({
       where: { userId, voidedAt: null, workDate: { gte: toDate(from), lte: toDate(to) } },
-      select: { kind: true, occurredAt: true, source: true, workDate: true },
+      select: { userId: true, kind: true, occurredAt: true, source: true, workDate: true },
     }),
     calendarMap(client, from, to),
     client.user.findUnique({ where: { id: userId }, select: { noSuitableDevice: true } }),
   ])
-  const byDate = new Map<string, DayEvent[]>()
-  for (const e of events) {
-    const key = toYmd(e.workDate!)
-    const list = byDate.get(key) ?? []
-    list.push({ kind: e.kind, occurredAt: e.occurredAt, source: e.source })
-    byDate.set(key, list)
-  }
+  const byKey = groupEvents(events)
   return dateRange(from, to).map((date) =>
     computeDay({
-      date, today, timeZone, calendar: calendar.get(date) ?? null, events: byDate.get(date) ?? [],
+      date, today, timeZone, calendar: calendar.get(date) ?? null, events: byKey.get(`${userId}|${date}`) ?? [],
       noSuitableDevice: !!user?.noSuitableDevice,
     }),
   )
 }
 
-/** Ngày bắt đầu tính chuỗi / hạng: ngày bắt đầu dùng app, hoặc ngày chấm sớm nhất nếu sớm hơn (BR-015). */
-export async function firstDayOf(client: Client, userId: string): Promise<string | null> {
-  const [user, first] = await Promise.all([
-    client.user.findUnique({ where: { id: userId }, select: { firstSeenOn: true } }),
-    client.attendanceEvent.findFirst({ where: { userId, voidedAt: null }, orderBy: { occurredAt: "asc" }, select: { workDate: true } }),
+/**
+ * Như `computeDays` cho nhiều người trong cùng khoảng [from, to] — 2 truy vấn cho cả công ty (chốt tháng FR-018).
+ * Mỗi người chỉ lấy các ngày từ `startFrom` của họ (ngày bắt đầu dùng app).
+ */
+export async function computeDaysForUsers(
+  client: Client,
+  input: { users: { id: string; startFrom: string; noSuitableDevice: boolean }[]; from: string; to: string; today: string; timeZone: string },
+): Promise<Map<string, DayResult[]>> {
+  const { users, from, to, today, timeZone } = input
+  const out = new Map<string, DayResult[]>()
+  if (!users.length || from > to) return out
+  const [events, calendar] = await Promise.all([
+    client.attendanceEvent.findMany({
+      where: { userId: { in: users.map((u) => u.id) }, voidedAt: null, workDate: { gte: toDate(from), lte: toDate(to) } },
+      select: { userId: true, kind: true, occurredAt: true, source: true, workDate: true },
+    }),
+    calendarMap(client, from, to),
   ])
-  const candidates = [user?.firstSeenOn, first?.workDate].filter((d): d is Date => !!d).map(toYmd)
-  return candidates.length ? candidates.sort()[0]! : null
+  const byKey = groupEvents(events)
+  for (const u of users) {
+    const start = u.startFrom > from ? u.startFrom : from
+    out.set(
+      u.id,
+      dateRange(start, to).map((date) =>
+        computeDay({
+          date, today, timeZone, calendar: calendar.get(date) ?? null, events: byKey.get(`${u.id}|${date}`) ?? [],
+          noSuitableDevice: u.noSuitableDevice,
+        }),
+      ),
+    )
+  }
+  return out
+}
+
+/*
+ * "Ngày bắt đầu dùng app" của BR-015 = ngày của lần chấm đầu tiên (mọi nguồn: tự chấm, ngoại lệ, chấm hộ, bù công…),
+ * không phải ngày đăng nhập lần đầu (`users.first_seen_on`): ngày đăng nhập để đăng ký thiết bị, chờ HR duyệt mà chưa
+ * chấm được không bị tính vắng (PO chốt 13/11/2026). Chưa chấm lần nào → không có ngày nào để tính chuỗi / hạng.
+ */
+
+/** `firstDayOf` cho cả công ty (1 truy vấn) — chốt tháng FR-018. Người chưa chấm lần nào không có trong kết quả. */
+export async function firstDaysOf(client: Client, userIds: string[]): Promise<Map<string, string>> {
+  const firsts = await client.attendanceEvent.groupBy({
+    by: ["userId"], where: { userId: { in: userIds }, voidedAt: null }, _min: { workDate: true },
+  })
+  return new Map(firsts.filter((f) => f._min.workDate).map((f) => [f.userId, toYmd(f._min.workDate!)]))
+}
+
+/** Ngày bắt đầu tính chuỗi / hạng (BR-013, BR-015): ngày của lần chấm đầu tiên còn hiệu lực; chưa chấm → null. */
+export async function firstDayOf(client: Client, userId: string): Promise<string | null> {
+  const first = await client.attendanceEvent.findFirst({
+    where: { userId, voidedAt: null }, orderBy: { workDate: "asc" }, select: { workDate: true },
+  })
+  return first?.workDate ? toYmd(first.workDate) : null
 }

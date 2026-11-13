@@ -1,6 +1,7 @@
 import "server-only"
 import { cache } from "react"
 import { redirect } from "next/navigation"
+import { ensureMonthClosed } from "@/features/rewards/tier"
 import { db } from "@/lib/db"
 import { env } from "@/lib/env"
 import type { Role } from "@/lib/generated/prisma/client"
@@ -13,6 +14,8 @@ export const getCurrentUser = cache(async (): Promise<SessionUser | null> => {
   if (!uid) return null
   const user = await db.user.findUnique({ where: { id: uid }, include: { roles: true } })
   if (!user) return null
+  // FR-018 — chốt tháng ở yêu cầu đầu tiên sau khi hết tháng (UC-006); lỗi không chặn trang, yêu cầu sau thử lại
+  await ensureMonthClosed().catch((e) => console.error("[FR-018] chốt tháng thất bại", e))
   return {
     id: user.id,
     email: user.email,

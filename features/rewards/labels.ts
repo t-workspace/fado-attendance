@@ -37,5 +37,16 @@ export const formatPoints = (n: number) => new Intl.NumberFormat("vi-VN").format
 /** "+6", "−20" */
 export const signedPoints = (n: number) => (n > 0 ? `+${formatPoints(n)}` : `−${formatPoints(-n)}`)
 
+/** Hạng chuyên cần tháng (BR-015, BRD 7.1) */
+export const TIER_LABEL = {
+  DIAMOND: "💎 Kim cương",
+  GOLD: "🥇 Vàng",
+  SILVER: "🥈 Bạc",
+  NONE: "Chưa có hạng",
+} as const
+
+/** "tháng 11" từ "2026-11-01" */
+export const monthLabel = (month: string) => `tháng ${Number(month.slice(5, 7))}`
+
 export const MSG_BOX_MONTH_CAP = "Đã chạm trần điểm hộp tháng này"
 export const MSG_TOTAL_CAP = "Chạm trần tổng tháng"

@@ -9,6 +9,7 @@ import { Badge } from "@/components/ui/badge"
 import { Button, buttonVariants } from "@/components/ui/button"
 import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from "@/components/ui/sheet"
 import { cn } from "@/lib/utils"
+import { GiftBoxOverlay } from "@/features/rewards/components/gift-box-overlay"
 import { ReceiptRewards } from "@/features/rewards/components/receipt-rewards"
 import { formatDuration } from "../engine/work-minutes"
 import { DAY_STATUS, formatCredit, MSG_NOT_WORKDAY } from "../labels"
@@ -39,10 +40,13 @@ type DeviceInfo = { label: string; registeredAt: string }
 
 export function CheckButton({
   kind,
+  boxKey,
   activeDevice = null,
   pendingDevice = null,
 }: {
   kind: "IN" | "OUT"
+  /** Khoá "đã mở hộp hôm nay" trên máy này (người + ngày công) */
+  boxKey: string
   /** Máy đang dùng / máy mới chờ duyệt (server) — hiện trong popup khi máy đang cầm không ký được Passkey */
   activeDevice?: DeviceInfo | null
   pendingDevice?: DeviceInfo | null
@@ -52,7 +56,14 @@ export function CheckButton({
   const [error, setError] = useState<{ code: string; message: string } | null>(null)
   const [receipt, setReceipt] = useState<CheckReceipt | null>(null)
   const [signFailed, setSignFailed] = useState(false)
+  /** Chấm vào có hộp → mở thẳng popup hộp quà (kèm giờ chấm + lời chúc), không qua biên nhận */
+  const [gift, setGift] = useState<{ box: NonNullable<CheckReceipt["rewards"]["box"]>; time: string; greeting: string } | null>(null)
   const busy = phase !== "idle"
+
+  function closeReceipt() {
+    setReceipt(null)
+    router.refresh()
+  }
 
   async function check() {
     setError(null)
@@ -81,7 +92,9 @@ export function CheckButton({
       setPhase("saving")
       const r = await submitCheck(payload)
       if (!r.ok) return setError(r.error)
-      setReceipt(r.data)
+      // FR-014 (PO 13/11): hộp quà là quà của lần chấm vào → nhận ngay sau khi chấm thành công
+      if (r.data.kind === "IN" && r.data.rewards.box) setGift({ box: r.data.rewards.box, time: r.data.time, greeting: r.data.greeting })
+      else setReceipt(r.data)
     } catch {
       setError({ code: "NETWORK", message: "Không có kết nối — chấm công cần Internet, vui lòng thử lại" })
     } finally {
@@ -152,10 +165,7 @@ export function CheckButton({
       <Sheet
         open={!!receipt}
         onOpenChange={(open) => {
-          if (!open) {
-            setReceipt(null)
-            router.refresh()
-          }
+          if (!open) closeReceipt()
         }}
       >
         <SheetContent side="bottom" className="mx-auto max-w-[480px] rounded-t-2xl pb-6">
@@ -192,19 +202,12 @@ export function CheckButton({
                 <ReceiptRewards
                   kind={receipt.kind}
                   workday={receipt.workday}
-                  workMinutes={receipt.workMinutes}
                   rewards={receipt.rewards}
                   streak={receipt.streak}
                 />
               </div>
               <SheetFooter className="px-4">
-                <Button
-                  className="h-12 w-full text-base"
-                  onClick={() => {
-                    setReceipt(null)
-                    router.refresh()
-                  }}
-                >
+                <Button className="h-12 w-full text-base" onClick={closeReceipt}>
                   Xong
                 </Button>
               </SheetFooter>
@@ -212,6 +215,20 @@ export function CheckButton({
           )}
         </SheetContent>
       </Sheet>
+
+      {/* FR-014 — chấm vào thành công → popup hộp quà ngay (giờ chấm + lời chúc ở đầu); (x) đóng được, mở lại ở thẻ Hôm nay */}
+      {gift && (
+        <GiftBoxOverlay
+          box={gift.box}
+          boxKey={boxKey}
+          intro={{ time: gift.time, greeting: gift.greeting }}
+          open
+          onClose={() => {
+            setGift(null)
+            router.refresh()
+          }}
+        />
+      )}
     </>
   )
 }

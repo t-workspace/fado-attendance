@@ -35,7 +35,7 @@ model User {
   noSuitableDevice   Boolean             @default(false) @map("no_suitable_device")
   /// Không chấm công (không hiện nút chấm, không vào bảng công)
   attendanceExempt   Boolean             @default(false) @map("attendance_exempt")
-  /// Ngày bắt đầu dùng app (giờ VN) — BR-015
+  /// Ngày đăng nhập lần đầu (giờ VN). Chuỗi / hạng tính từ ngày chấm đầu tiên, không từ cột này (BR-015, PO chốt 13/11)
   firstSeenOn        DateTime            @default(now()) @map("first_seen_on") @db.Date
   roles              UserRole[]          @relation("UserRoles")
   devices            Device[]            @relation("DeviceOwner")
@@ -52,6 +52,7 @@ model User {
   rewardBoxes        RewardBox[]
   pointTransactions  PointTransaction[]  @relation("PointOwner")
   createdPoints      PointTransaction[]  @relation("PointCreator")
+  monthlyTiers       MonthlyTier[]
   createdAt          DateTime            @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt          DateTime            @updatedAt @map("updated_at") @db.Timestamptz(6)
 
@@ -388,4 +389,41 @@ model RewardBox {
   @@index([ruleSetId])
   @@index([workDate, tier])
   @@map("reward_boxes")
+}
+
+/// Tháng đã chốt — FR-018, UC-006. Không có dòng = Đang mở; có dòng = Đã chốt (chốt một lần, PK chống trùng).
+/// CHECK "ngày 1 của tháng" viết SQL trong migration.
+model MonthClosing {
+  /// Ngày 1 của tháng
+  month    DateTime      @id @db.Date
+  closedAt DateTime      @default(now()) @map("closed_at") @db.Timestamptz(6)
+  tiers    MonthlyTier[]
+
+  @@map("month_closings")
+}
+
+/// Hạng chuyên cần tháng — BR-015.
+enum MonthlyTierValue {
+  DIAMOND
+  GOLD
+  SILVER
+  NONE
+
+  @@map("monthly_tier")
+}
+
+/// Hạng chốt của từng người — FR-018. Snapshot lúc chốt (A-51): đơn duyệt sau khi chốt không đổi hạng.
+/// Điểm hạng nằm ở `point_transactions` (source TIER, period_month). CHECK viết SQL trong migration.
+model MonthlyTier {
+  userId       String           @map("user_id") @db.Uuid
+  user         User             @relation(fields: [userId], references: [id], onDelete: Restrict)
+  month        DateTime         @db.Date
+  closing      MonthClosing     @relation(fields: [month], references: [month], onDelete: Restrict)
+  tier         MonthlyTierValue
+  onTimeDays   Int              @map("on_time_days")
+  requiredDays Int              @map("required_days")
+
+  @@id([userId, month])
+  @@index([month])
+  @@map("monthly_tiers")
 }

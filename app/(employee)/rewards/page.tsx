@@ -1,13 +1,16 @@
 import type { Metadata } from "next"
 import Link from "next/link"
-import { Gift, Trophy, Wallet } from "lucide-react"
+import { Wallet } from "lucide-react"
 import { buttonVariants } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { dayRewards } from "@/features/rewards/daily"
 import { StreakCard } from "@/features/rewards/components/streak-card"
+import { TierCard } from "@/features/rewards/components/tier-card"
+import { TodayBox } from "@/features/rewards/components/today-box"
 import { WalletHistory } from "@/features/rewards/components/wallet-history"
-import { BOX_STATUS, BOX_TIER, formatPoints } from "@/features/rewards/labels"
+import { formatPoints } from "@/features/rewards/labels"
 import { streakView } from "@/features/rewards/streak"
+import { tierView } from "@/features/rewards/tier"
 import { getWallet } from "@/features/rewards/wallet"
 import { requireUser } from "@/lib/auth"
 import { db } from "@/lib/db"
@@ -20,16 +23,17 @@ export const metadata: Metadata = { title: screen.title }
 
 /**
  * SCR-006 — Thành tích & ví (UC-007). Số dư, khả dụng, lịch sử (FR-019, API-036); 🔥 chuỗi (FR-016); hộp hôm nay (FR-014).
- * Hạng chuyên cần tạm tính thêm ở M5-01 (FR-017). Chỉ dữ liệu của chính mình (BR-032).
+ * Hạng chuyên cần tạm tính + hạng đã chốt tháng trước (FR-017, FR-018). Chỉ dữ liệu của chính mình (BR-032).
  */
 export default async function RewardsPage({ searchParams }: PageProps<"/rewards">) {
   const user = await requireUser()
   const today = localDate(new Date(), env.APP_TIMEZONE)
   const page = Number((await searchParams).page) || 1
-  const [wallet, streak, todayRewards] = await Promise.all([
+  const [wallet, streak, todayRewards, tier] = await Promise.all([
     getWallet(db, user, { userId: user.id, page }),
     streakView(db, { userId: user.id, today, timeZone: env.APP_TIMEZONE }),
     dayRewards(db, user.id, today),
+    tierView(db, { userId: user.id, today, timeZone: env.APP_TIMEZONE }),
   ])
   const box = todayRewards.box
 
@@ -51,12 +55,7 @@ export default async function RewardsPage({ searchParams }: PageProps<"/rewards"
               <p className="text-xl font-bold tabular-nums">{formatPoints(wallet.available)}</p>
             </div>
           </div>
-          {box && (
-            <p className="flex items-center gap-1.5 text-sm">
-              <Gift className="size-4 text-reward" aria-hidden />
-              Hôm nay: hộp {BOX_TIER[box.tier]} <b className="text-reward tabular-nums">+{formatPoints(box.points)}</b> · {BOX_STATUS[box.status]}
-            </p>
-          )}
+          {box && <TodayBox box={box} boxKey={`${user.id}:${today}`} />}
           <Link href="/rewards/solace" className={buttonVariants({ variant: "outline", className: "w-full" })}>
             Đổi quà Solace
           </Link>
@@ -65,12 +64,7 @@ export default async function RewardsPage({ searchParams }: PageProps<"/rewards"
 
       <StreakCard streak={streak} today={today} />
 
-      <Card>
-        <CardContent className="flex items-center gap-3 text-sm text-muted-foreground">
-          <Trophy className="size-5 text-reward" aria-hidden />
-          Hạng chuyên cần tháng (💎 Kim cương, 🥇 Vàng, 🥈 Bạc) sẽ hiện ở đây — sắp có.
-        </CardContent>
-      </Card>
+      <TierCard view={tier} />
 
       <Card>
         <CardHeader>

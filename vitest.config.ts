@@ -15,6 +15,7 @@ export default defineConfig({
     setupFiles: ["tests/helpers/setup.ts"],
     // Test có database (chỉ chạy khi có DATABASE_URL) dùng chung database dev — chạy tuần tự
     fileParallelism: false,
-    testTimeout: 30_000,
+    // Database dev ở xa (~0,2 s mỗi truy vấn): test chấm nhiều ngày liên tiếp mất 25–35 s — khớp hạn transaction 120 s trong test
+    testTimeout: 120_000,
   },
 })

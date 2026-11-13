@@ -1,4 +1,5 @@
-import { Gift, Wifi } from "lucide-react"
+import { headers } from "next/headers"
+import { Wifi, WifiOff } from "lucide-react"
 import { Avatar, AvatarFallback } from "@/components/ui/avatar"
 import { Badge } from "@/components/ui/badge"
 import { Card, CardContent } from "@/components/ui/card"
@@ -7,9 +8,11 @@ import { CheckButton } from "@/features/attendance/components/check-button"
 import { DeviceSetupCard } from "@/features/attendance/components/device-setup-card"
 import { formatDuration } from "@/features/attendance/engine/work-minutes"
 import { DAY_STATUS, MSG_NOT_WORKDAY } from "@/features/attendance/labels"
+import { matchNetwork } from "@/features/attendance/networks"
 import { StreakCard } from "@/features/rewards/components/streak-card"
-import { BOX_STATUS, BOX_TIER, formatPoints } from "@/features/rewards/labels"
+import { TodayBox } from "@/features/rewards/components/today-box"
 import { requireUser } from "@/lib/auth"
+import { clientIpFrom } from "@/lib/client-ip"
 import { db } from "@/lib/db"
 import { env } from "@/lib/env"
 import { formatDateTime } from "@/lib/format"
@@ -33,7 +36,11 @@ function greetingFor(hour: number) {
  */
 export default async function HomePage() {
   const user = await requireUser()
-  const today = await getTodayStatus(db, user.id, env.APP_TIMEZONE)
+  const h = await headers()
+  const [today, network] = await Promise.all([
+    getTodayStatus(db, user.id, env.APP_TIMEZONE),
+    matchNetwork(db, clientIpFrom(h.get("x-forwarded-for"), env.TRUSTED_PROXY_HOPS)),
+  ])
   const now = new Date()
   const parts = new Intl.DateTimeFormat("vi-VN", {
     timeZone: env.APP_TIMEZONE,
@@ -50,6 +57,7 @@ export default async function HomePage() {
   const firstName = user.fullName.split(" ").at(-1)
   const status = DAY_STATUS[today.day.status]
   const box = today.rewards.box
+  const boxKey = `${user.id}:${localDate(now, env.APP_TIMEZONE)}`
 
   return (
     <>
@@ -71,9 +79,16 @@ export default async function HomePage() {
         <span className="text-[56px] leading-none font-extrabold tracking-tighter tabular-nums">
           {get("hour")}:{get("minute")}
         </span>
-        <Badge variant="outline" className="gap-1.5">
-          <Wifi aria-hidden /> Kiểm tra Wi-Fi khi chấm
-        </Badge>
+        {/* FR-010 — mạng đang dùng so với danh sách IP văn phòng lúc mở trang (BR-005); lúc bấm Chấm server kiểm lại */}
+        {network === "ALLOW" ? (
+          <Badge variant="success" className="gap-1.5">
+            <Wifi aria-hidden /> Đang ở Wi-Fi văn phòng
+          </Badge>
+        ) : (
+          <Badge variant="warning" className="gap-1.5" title="Chấm công chỉ được khi dùng Wi-Fi Fado (tắt 4G, VPN)">
+            <WifiOff aria-hidden /> Chưa ở Wi-Fi Fado
+          </Badge>
+        )}
       </div>
 
       <Card>
@@ -102,15 +117,10 @@ export default async function HomePage() {
           )}
           {today.after20h && <p className="col-span-3 text-sm text-muted-foreground">Ra sau 20:00 — công chỉ tính đến 20:00.</p>}
           {box && (
-            <p className="col-span-3 flex items-center gap-1.5 text-sm">
-              <Gift className="size-4 text-reward" aria-hidden />
-              <span>
-                Hộp {BOX_TIER[box.tier]}: <b className="text-reward tabular-nums">+{formatPoints(box.points)}</b> · {BOX_STATUS[box.status]}
-                {box.status === "PENDING" ? " — sẽ cộng khi bạn đủ công hôm nay" : ""}
-              </span>
-            </p>
-          )}
-        </CardContent>
+            <div className="col-span-3 empty:hidden">
+              <TodayBox box={box} boxKey={boxKey} />
+            </div>
+          )}        </CardContent>
       </Card>
 
       {today.attendanceExempt ? (
@@ -120,6 +130,7 @@ export default async function HomePage() {
           {today.device === "ACTIVE" || today.device === "EXCEPTION" ? (
             <CheckButton
               kind={today.inTime ? "OUT" : "IN"}
+              boxKey={boxKey}
               activeDevice={today.activeDevice && devicePart(today.activeDevice)}
               pendingDevice={today.pendingDevice && devicePart(today.pendingDevice)}
             />
