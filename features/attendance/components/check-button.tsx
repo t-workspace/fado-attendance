@@ -4,10 +4,12 @@ import { useState } from "react"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
 import { startAuthentication } from "@simplewebauthn/browser"
-import { Fingerprint, Loader2 } from "lucide-react"
+import { Fingerprint, Loader2, Smartphone } from "lucide-react"
 import { Badge } from "@/components/ui/badge"
 import { Button, buttonVariants } from "@/components/ui/button"
 import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from "@/components/ui/sheet"
+import { cn } from "@/lib/utils"
+import { ReceiptRewards } from "@/features/rewards/components/receipt-rewards"
 import { formatDuration } from "../engine/work-minutes"
 import { DAY_STATUS, formatCredit, MSG_NOT_WORKDAY } from "../labels"
 import { startCheck, submitCheck } from "../actions"
@@ -29,24 +31,32 @@ const ERROR_LINK: Record<string, { href: string; label: string }> = {
   NOT_CHECKED_IN: { href: "/requests", label: "Tạo đơn bù công" },
 }
 
-/** Lời chúc mặc định — kho câu chúc (FR-013) thay ở M4-02. */
-function greeting(r: CheckReceipt, name: string) {
-  return r.kind === "IN" ? `Chào ${name}! Chúc bạn làm việc thật vui ☀️` : `Hẹn mai gặp lại, ${name}! 👋`
-}
-
 /**
  * SCR-002 nút Chấm duy nhất (tự đổi Chấm vào ↔ Chấm ra) + SCR-003 biên nhận (UC-003, UC-004).
  * Luồng: kiểm Wi-Fi (API-015) → vân tay/FaceID → ghi nhận (API-016) → biên nhận. Không cập nhật lạc quan.
  */
-export function CheckButton({ kind, firstName }: { kind: "IN" | "OUT"; firstName: string }) {
+type DeviceInfo = { label: string; registeredAt: string }
+
+export function CheckButton({
+  kind,
+  activeDevice = null,
+  pendingDevice = null,
+}: {
+  kind: "IN" | "OUT"
+  /** Máy đang dùng / máy mới chờ duyệt (server) — hiện trong popup khi máy đang cầm không ký được Passkey */
+  activeDevice?: DeviceInfo | null
+  pendingDevice?: DeviceInfo | null
+}) {
   const router = useRouter()
   const [phase, setPhase] = useState<Phase>("idle")
   const [error, setError] = useState<{ code: string; message: string } | null>(null)
   const [receipt, setReceipt] = useState<CheckReceipt | null>(null)
+  const [signFailed, setSignFailed] = useState(false)
   const busy = phase !== "idle"
 
   async function check() {
     setError(null)
+    setSignFailed(false)
     const idempotencyKey = crypto.randomUUID()
     try {
       setPhase("network")
@@ -59,12 +69,10 @@ export function CheckButton({ kind, firstName }: { kind: "IN" | "OUT"; firstName
         try {
           const assertion = await startAuthentication({ optionsJSON: s.data.options })
           payload = { kind, assertion, idempotencyKey }
-        } catch (e) {
-          const name = (e as { name?: string })?.name
-          return setError({
-            code: "CANCELLED",
-            message: name === "NotAllowedError" || name === "AbortError" ? "Bạn đã hủy xác thực" : "Máy chưa xác thực được, vui lòng thử lại",
-          })
+        } catch {
+          // Trình duyệt trả cùng một lỗi (NotAllowedError) cho "bấm hủy" và "máy này không có Passkey" — không phân biệt
+          // được, nên popup nói cả hai khả năng và đưa hai lối ra: Thử lại / Đăng ký máy này.
+          return setSignFailed(true)
         }
       } else {
         payload = { kind, challenge: s.data.challenge, idempotencyKey }
@@ -99,6 +107,47 @@ export function CheckButton({ kind, firstName }: { kind: "IN" | "OUT"; firstName
           )}
         </div>
       )}
+
+      {/* Máy đang cầm không ký được Passkey của thiết bị đã đăng ký (máy mới, trình duyệt khác, xoá dữ liệu, hoặc bấm hủy) */}
+      <Sheet open={signFailed} onOpenChange={setSignFailed}>
+        <SheetContent side="bottom" className="mx-auto max-w-[480px] rounded-t-2xl pb-6">
+          <SheetHeader className="items-center text-center">
+            <span className="flex size-12 items-center justify-center rounded-full bg-primary/10 text-primary">
+              <Smartphone className="size-6" aria-hidden />
+            </span>
+            <SheetTitle className="text-lg">Máy này chưa xác thực được</SheetTitle>
+            <SheetDescription>
+              Có thể bạn vừa bấm hủy, hoặc máy / trình duyệt này không có Passkey chấm công của bạn (đổi điện thoại, dùng
+              trình duyệt khác, đã xoá dữ liệu).
+            </SheetDescription>
+          </SheetHeader>
+          <div className="flex flex-col gap-2 px-4 text-sm">
+            {activeDevice && (
+              <div className="rounded-xl border p-3">
+                <p className="text-xs text-muted-foreground">Thiết bị chấm công của bạn</p>
+                <p className="font-medium">{activeDevice.label}</p>
+                <p className="text-xs text-muted-foreground">Đăng ký lúc {activeDevice.registeredAt}</p>
+              </div>
+            )}
+            {pendingDevice && (
+              <p className="text-muted-foreground">
+                Máy mới <b className="text-foreground">{pendingDevice.label}</b> đang chờ HR duyệt — duyệt xong bạn chấm trên máy đó.
+              </p>
+            )}
+          </div>
+          <SheetFooter className="px-4">
+            <Button className="h-12 w-full text-base" onClick={check}>
+              Thử lại
+            </Button>
+            <Link href="/me/device" className={cn(buttonVariants({ variant: "outline" }), "h-12 w-full text-base")}>
+              Đăng ký máy này
+            </Link>
+            <p className="text-center text-xs text-muted-foreground">
+              Máy mới cần HR duyệt{activeDevice ? `; trong lúc chờ, ${activeDevice.label} vẫn chấm được` : ""}.
+            </p>
+          </SheetFooter>
+        </SheetContent>
+      </Sheet>
 
       <Sheet
         open={!!receipt}
@@ -136,8 +185,18 @@ export function CheckButton({ kind, firstName }: { kind: "IN" | "OUT"; firstName
                 {!receipt.workday && <p className="text-sm text-muted-foreground">Lần chấm đã được ghi nhận nhưng không tính công.</p>}
                 {receipt.after20h && <Badge variant="warning">Ra sau 20:00 — chỉ tính đến 20:00</Badge>}
                 {receipt.source === "DEVICE_EXCEPTION" && <Badge variant="secondary">Ngoại lệ thiết bị</Badge>}
-                <SheetDescription className="text-base text-foreground">{greeting(receipt, firstName)}</SheetDescription>
+                {/* FR-013 — lời chúc từ kho câu (server chọn) */}
+                <SheetDescription className="text-base text-foreground">{receipt.greeting}</SheetDescription>
               </SheetHeader>
+              <div className="px-4">
+                <ReceiptRewards
+                  kind={receipt.kind}
+                  workday={receipt.workday}
+                  workMinutes={receipt.workMinutes}
+                  rewards={receipt.rewards}
+                  streak={receipt.streak}
+                />
+              </div>
               <SheetFooter className="px-4">
                 <Button
                   className="h-12 w-full text-base"

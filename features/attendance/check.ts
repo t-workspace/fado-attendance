@@ -1,11 +1,14 @@
 import "server-only"
 import type { AuthenticationResponseJSON, PublicKeyCredentialRequestOptionsJSON } from "@simplewebauthn/server"
 import { findActiveDeviceException } from "@/features/devices/review"
+import { dayRewards, openBox, settleDay, type DayRewards } from "@/features/rewards/daily"
+import { greetingFor } from "@/features/rewards/greetings"
+import { streakView, type StreakView } from "@/features/rewards/streak"
 import type { db } from "@/lib/db"
 import { AppError } from "@/lib/errors"
 import { Prisma } from "@/lib/generated/prisma/client"
 import { localDate, localTime } from "@/lib/time"
-import type { Tx } from "@/lib/transaction"
+import { lockUser, type Tx } from "@/lib/transaction"
 import {
   buildAuthenticationOptions,
   CHALLENGE_TTL_MS,
@@ -16,13 +19,15 @@ import {
 } from "@/lib/webauthn"
 import { calendarEntry } from "./calendar"
 import { computeDay, type DayEvent, type DayStatus } from "./engine/compute-day"
+import { formatDuration } from "./engine/work-minutes"
 import { isWorkday } from "./engine/workday"
 import { matchNetwork } from "./networks"
 
 /**
  * MOD-02 — chấm vào / ra (FR-008, FR-009, FR-010). SYSTEM_DESIGN §2.4 UC-003/UC-004, §4.8 "Chấm vào", "Chấm ra".
  * Trạng thái ngày: `engine/compute-day.ts` (FR-011, M3-02) + lịch `calendar_days` (FR-012, M3-01).
- * Trong hạn chưa có: hộp điểm, dư công, chuỗi (M4), selfie / nội quy / khóa thiết bị (Phase 2).
+ * Điểm (MOD-04, M4): chấm vào mở hộp (FR-014); chấm ra cập nhật điểm treo, dư công, mốc chuỗi (FR-014 → FR-016) — cùng transaction.
+ * Chưa có: selfie / nội quy / khóa thiết bị (Phase 2).
  */
 
 export type CheckKind = "IN" | "OUT"
@@ -60,20 +65,39 @@ async function assertOfficeNetwork(client: Client, ip: string | null) {
   if ((await matchNetwork(client, ip)) !== "ALLOW") throw E.network()
 }
 
+/** Thiết bị liên quan tới việc chấm (mới cập nhật trước) — dùng chung cho API-015 và SCR-002. */
+const DEVICE_SCOPE = { status: { in: ["ACTIVE", "PENDING", "REVOKED"] } } satisfies Prisma.DeviceWhereInput
+
+export type DeviceState = "ACTIVE" | "EXCEPTION" | "PENDING" | "REVOKED" | "EXCEPTION_EXPIRED" | "NONE"
+
+/**
+ * Trạng thái chấm của một người (BR-003, BR-018): thiết bị đang dùng → ngoại lệ còn hạn → chờ duyệt → thu hồi →
+ * ngoại lệ hết hạn → chưa đăng ký. Một nguồn duy nhất để SCR-002 hiện đúng điều API-015 sẽ trả.
+ */
+async function deviceState(client: Client, userId: string, devices: { status: string }[]) {
+  if (devices.some((d) => d.status === "ACTIVE")) return { state: "ACTIVE" as DeviceState, exception: null }
+  const exception = await findActiveDeviceException(client, userId)
+  if (exception) return { state: "EXCEPTION" as DeviceState, exception }
+  if (devices.some((d) => d.status === "PENDING")) return { state: "PENDING" as DeviceState, exception: null }
+  if (devices[0]?.status === "REVOKED") return { state: "REVOKED" as DeviceState, exception: null }
+  const hadException = await client.deviceException.count({ where: { userId } })
+  return { state: (hadException ? "EXCEPTION_EXPIRED" : "NONE") as DeviceState, exception: null }
+}
+
 /** Chế độ chấm của người này: Passkey của thiết bị đang dùng, hoặc ngoại lệ thiết bị (BR-003, BR-018). */
 async function resolveMode(client: Client, userId: string) {
   const devices = await client.device.findMany({
-    where: { userId, status: { in: ["ACTIVE", "PENDING", "REVOKED"] } },
+    where: { userId, ...DEVICE_SCOPE },
     select: { id: true, status: true, credentialId: true, transports: true, updatedAt: true },
     orderBy: { updatedAt: "desc" },
     take: 10,
   })
-  if (devices.some((d) => d.status === "ACTIVE")) return { mode: "PASSKEY" as const, devices }
-  if (await findActiveDeviceException(client, userId)) return { mode: "EXCEPTION" as const, devices }
-  if (devices.some((d) => d.status === "PENDING")) throw E.pending()
-  if (devices[0]?.status === "REVOKED") throw E.revoked()
-  const hadException = await client.deviceException.count({ where: { userId } })
-  throw hadException ? E.exceptionExpired() : E.notRegistered()
+  const { state } = await deviceState(client, userId, devices)
+  if (state === "ACTIVE") return { mode: "PASSKEY" as const, devices }
+  if (state === "EXCEPTION") return { mode: "EXCEPTION" as const, devices }
+  if (state === "PENDING") throw E.pending()
+  if (state === "REVOKED") throw E.revoked()
+  throw state === "EXCEPTION_EXPIRED" ? E.exceptionExpired() : E.notRegistered()
 }
 
 async function assertAttendanceUser(client: Client, userId: string) {
@@ -136,6 +160,12 @@ export type CheckReceipt = {
   after20h?: boolean
   dayStatus?: DayStatus
   credit?: number
+  /** FR-013 — lời chúc sáng / tạm biệt */
+  greeting: string
+  /** FR-014 → FR-016 — hộp điểm, dư công, mốc chuỗi đạt trong ngày */
+  rewards: DayRewards
+  /** FR-016 — chuỗi đúng giờ sau lần chấm này */
+  streak: Pick<StreakView, "current" | "next" | "brokeToday">
   /** true = bấm lặp, trả lại kết quả cũ (idempotency) */
   replay?: boolean
 }
@@ -146,10 +176,16 @@ async function receiptOf(client: Client, eventId: string, userId: string, timeZo
     select: { kind: true, occurredAt: true, source: true, workDate: true },
   })
   const date = ev.workDate ? ev.workDate.toISOString().slice(0, 10) : localDate(ev.occurredAt, timeZone)
-  const calendar = await calendarEntry(client, date)
+  const [calendar, rewards, streak, user] = await Promise.all([
+    calendarEntry(client, date),
+    dayRewards(client, userId, date),
+    streakView(client, { userId, today: date, timeZone }),
+    client.user.findUnique({ where: { id: userId }, select: { noSuitableDevice: true, fullName: true } }),
+  ])
   const r: CheckReceipt = {
     eventId, kind: ev.kind, at: ev.occurredAt.toISOString(), time: localTime(ev.occurredAt, timeZone),
     source: ev.source as CheckReceipt["source"], workday: isWorkday(date, calendar),
+    greeting: "", rewards, streak: { current: streak.current, next: streak.next, brokeToday: streak.brokeToday },
     ...(calendar ? { calendarName: calendar.name } : {}), ...(replay ? { replay } : {}),
   }
   if (ev.kind === "OUT") {
@@ -159,7 +195,6 @@ async function receiptOf(client: Client, eventId: string, userId: string, timeZo
       select: { kind: true, occurredAt: true, source: true },
     })
     const events = [...ins, { kind: ev.kind, occurredAt: ev.occurredAt, source: ev.source }]
-    const user = await client.user.findUnique({ where: { id: userId }, select: { noSuitableDevice: true } })
     const day = computeDay({ date, today: date, timeZone, calendar, events, noSuitableDevice: !!user?.noSuitableDevice })
     if (day.inAt) {
       Object.assign(r, {
@@ -168,6 +203,12 @@ async function receiptOf(client: Client, eventId: string, userId: string, timeZo
       })
     }
   }
+  // FR-013 — câu chúc chọn theo id lần chấm (bấm lặp ra cùng câu); kho trống → câu mặc định
+  const name = user?.fullName.trim().split(/\s+/).at(-1) ?? "" // tên gọi = từ cuối của họ tên
+  r.greeting = await greetingFor(client, ev.kind === "IN" ? "MORNING" : "GOODBYE", eventId, {
+    name, streak: streak.current, points: rewards.box?.points,
+    workDuration: r.workMinutes !== undefined ? formatDuration(r.workMinutes) : undefined,
+  })
   return r
 }
 
@@ -176,7 +217,7 @@ async function receiptOf(client: Client, eventId: string, userId: string, timeZo
  * kiểm lại IP, ghi sự kiện. Chấm vào trùng → ALREADY_CHECKED_IN (unique một phần giữ lần cuối).
  */
 export async function submitCheck(tx: Tx, ctx: CheckContext, input: SubmitCheckInput): Promise<CheckReceipt> {
-  await tx.$queryRaw`SELECT id FROM users WHERE id = ${ctx.userId}::uuid FOR UPDATE`
+  await lockUser(tx, ctx.userId) // mutex theo người cho chấm + ghi điểm (ADR-008)
 
   // UC-003 E5 — bấm lặp / gửi lại sau mất mạng: trả kết quả cũ
   const existing = await tx.attendanceEvent.findUnique({ where: { idempotencyKey: input.idempotencyKey }, select: { id: true, userId: true } })
@@ -226,11 +267,15 @@ export async function submitCheck(tx: Tx, ctx: CheckContext, input: SubmitCheckI
   await assertOfficeNetwork(tx, ctx.ip) // kiểm lại IP (BR-005)
   assertKindAllowed(input.kind, await todayEvents(tx, ctx.userId, ctx.timeZone), ctx.timeZone)
 
-  const [ev] = await tx.$queryRaw<{ id: string }[]>`
+  const [ev] = await tx.$queryRaw<{ id: string; occurred_at: Date; work_date: Date }[]>`
     INSERT INTO attendance_events (id, user_id, kind, occurred_at, source, device_id, ip, created_by_id, idempotency_key)
     VALUES (gen_random_uuid(), ${ctx.userId}::uuid, ${input.kind}::attendance_kind, now(), ${source}::event_source,
             ${deviceId}::uuid, ${ctx.ip}::inet, ${ctx.userId}::uuid, ${input.idempotencyKey})
-    RETURNING id`
+    RETURNING id, occurred_at, work_date`
+  const date = ev!.work_date.toISOString().slice(0, 10)
+  // MOD-04 trong cùng transaction (§4.8): vào → mở hộp (FR-014); ra → điểm treo, dư công, mốc chuỗi (FR-014 → FR-016)
+  if (input.kind === "IN") await openBox(tx, { userId: ctx.userId, date, inAt: ev!.occurred_at, source, timeZone: ctx.timeZone })
+  else await settleDay(tx, { userId: ctx.userId, date, today: date, timeZone: ctx.timeZone })
   return receiptOf(tx, ev!.id, ctx.userId, ctx.timeZone)
 }
 
@@ -245,14 +290,22 @@ export function isOneInPerDayViolation(e: unknown) {
 /** API-017 getTodayStatus — dữ liệu cho SCR-002. */
 export async function getTodayStatus(client: typeof db, userId: string, timeZone: string) {
   const date = localDate(new Date(), timeZone) // ngày công theo giờ VN (BR-031)
-  const [today, user, active, pending, exception, calendar] = await Promise.all([
+  const [today, user, devices, calendar, rewards, streak] = await Promise.all([
     todayEvents(client, userId, timeZone),
     client.user.findUnique({ where: { id: userId }, select: { attendanceExempt: true, noSuitableDevice: true } }),
-    client.device.count({ where: { userId, status: "ACTIVE" } }),
-    client.device.count({ where: { userId, status: "PENDING" } }),
-    findActiveDeviceException(client, userId),
+    client.device.findMany({
+      where: { userId, ...DEVICE_SCOPE },
+      select: { status: true, label: true, createdAt: true },
+      orderBy: { updatedAt: "desc" },
+      take: 10,
+    }),
     calendarEntry(client, date),
+    dayRewards(client, userId, date),
+    streakView(client, { userId, today: date, timeZone }),
   ])
+  const { state, exception } = await deviceState(client, userId, devices)
+  const active = devices.find((d) => d.status === "ACTIVE")
+  const pending = devices.find((d) => d.status === "PENDING")
   // FR-011 — trạng thái ngày hôm nay (Đang làm, Đúng giờ, Đi muộn…), tính khi đọc (ADR-007)
   const day = computeDay({ date, today: date, timeZone, calendar, events: toDayEvents(today.rows), noSuitableDevice: !!user?.noSuitableDevice })
   return {
@@ -262,8 +315,14 @@ export async function getTodayStatus(client: typeof db, userId: string, timeZone
     outTime: today.lastOut ? localTime(today.lastOut.occurred_at, timeZone) : null,
     workMinutes: day.workMinutes,
     after20h: day.after20h,
-    device: active ? ("ACTIVE" as const) : exception ? ("EXCEPTION" as const) : pending ? ("PENDING" as const) : ("NONE" as const),
+    device: state,
     exceptionValidTo: exception?.validTo ?? null,
+    /** Máy đang dùng / máy mới chờ duyệt — để báo người dùng khi máy đang cầm không ký được Passkey */
+    activeDevice: active ? { label: active.label, registeredAt: active.createdAt } : null,
+    pendingDevice: pending ? { label: pending.label, registeredAt: pending.createdAt } : null,
+    /** FR-014 — hộp / điểm hôm nay; FR-016 — chuỗi + dải T2–T6 */
+    rewards,
+    streak,
   }
 }
 

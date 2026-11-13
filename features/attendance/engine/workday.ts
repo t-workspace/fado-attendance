@@ -24,6 +24,19 @@ export function isoWeekday(ymd: string): number {
   return dow === 0 ? 7 : dow
 }
 
+/** Cộng / trừ `n` ngày lịch cho "YYYY-MM-DD" (không phụ thuộc múi giờ máy). */
+export function addDays(ymd: string, n: number): string {
+  const m = YMD.exec(ymd)
+  if (!m) throw new Error(`Ngày không hợp lệ: ${ymd}`)
+  return new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3]) + n)).toISOString().slice(0, 10)
+}
+
+/** Ngày 1 của tháng chứa `ymd` ("2026-11-01"). */
+export const monthStart = (ymd: string) => `${ymd.slice(0, 7)}-01`
+
+/** Ngày cuối của tháng chứa `ymd`. */
+export const monthEnd = (ymd: string) => addDays(monthStart(addDays(monthStart(ymd), 31)), -1)
+
 export function isWeekend(ymd: string): boolean {
   return isoWeekday(ymd) >= 6
 }

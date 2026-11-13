@@ -1,17 +1,24 @@
-import Link from "next/link"
-import { Flame, Wifi } from "lucide-react"
+import { Gift, Wifi } from "lucide-react"
 import { Avatar, AvatarFallback } from "@/components/ui/avatar"
 import { Badge } from "@/components/ui/badge"
-import { buttonVariants } from "@/components/ui/button"
 import { Card, CardContent } from "@/components/ui/card"
 import { getTodayStatus } from "@/features/attendance/check"
 import { CheckButton } from "@/features/attendance/components/check-button"
+import { DeviceSetupCard } from "@/features/attendance/components/device-setup-card"
 import { formatDuration } from "@/features/attendance/engine/work-minutes"
 import { DAY_STATUS, MSG_NOT_WORKDAY } from "@/features/attendance/labels"
+import { StreakCard } from "@/features/rewards/components/streak-card"
+import { BOX_STATUS, BOX_TIER, formatPoints } from "@/features/rewards/labels"
 import { requireUser } from "@/lib/auth"
 import { db } from "@/lib/db"
 import { env } from "@/lib/env"
 import { formatDateTime } from "@/lib/format"
+import { localDate } from "@/lib/time"
+
+const devicePart = (d: { label: string; registeredAt: Date }) => ({
+  label: d.label,
+  registeredAt: formatDateTime(d.registeredAt, env.APP_TIMEZONE),
+})
 
 function greetingFor(hour: number) {
   if (hour < 11) return "Chào buổi sáng"
@@ -22,7 +29,7 @@ function greetingFor(hour: number) {
 
 /**
  * SCR-002 — Chấm công (trang chủ). Nút Chấm vào/ra (FR-008, FR-009, M2-02/03); trạng thái ngày (FR-011, M3-02) và
- * ngày không làm việc (FR-012, BR-009); chuỗi 🔥 nối dữ liệu thật ở M4-05 (FR-016).
+ * ngày không làm việc (FR-012, BR-009); hộp điểm hôm nay (FR-014) và chuỗi 🔥 + dải T2–T6 (FR-016, M4).
  */
 export default async function HomePage() {
   const user = await requireUser()
@@ -42,6 +49,7 @@ export default async function HomePage() {
   const hour = Number(get("hour"))
   const firstName = user.fullName.split(" ").at(-1)
   const status = DAY_STATUS[today.day.status]
+  const box = today.rewards.box
 
   return (
     <>
@@ -93,6 +101,15 @@ export default async function HomePage() {
             <p className="col-span-3 text-sm text-muted-foreground">Hôm nay là ngày làm bù ({today.day.calendarName}).</p>
           )}
           {today.after20h && <p className="col-span-3 text-sm text-muted-foreground">Ra sau 20:00 — công chỉ tính đến 20:00.</p>}
+          {box && (
+            <p className="col-span-3 flex items-center gap-1.5 text-sm">
+              <Gift className="size-4 text-reward" aria-hidden />
+              <span>
+                Hộp {BOX_TIER[box.tier]}: <b className="text-reward tabular-nums">+{formatPoints(box.points)}</b> · {BOX_STATUS[box.status]}
+                {box.status === "PENDING" ? " — sẽ cộng khi bạn đủ công hôm nay" : ""}
+              </span>
+            </p>
+          )}
         </CardContent>
       </Card>
 
@@ -100,16 +117,15 @@ export default async function HomePage() {
         <p className="text-center text-sm text-muted-foreground">Tài khoản của bạn không cần chấm công.</p>
       ) : (
         <>
-          <CheckButton kind={today.inTime ? "OUT" : "IN"} firstName={firstName ?? ""} />
-          {today.device === "NONE" && (
-            <p className="-mt-2 text-center text-sm text-muted-foreground">
-              Bạn chưa có thiết bị chấm công.{" "}
-              <Link href="/me/device" className={buttonVariants({ variant: "link", className: "h-auto p-0" })}>
-                Đăng ký thiết bị
-              </Link>
-            </p>
+          {today.device === "ACTIVE" || today.device === "EXCEPTION" ? (
+            <CheckButton
+              kind={today.inTime ? "OUT" : "IN"}
+              activeDevice={today.activeDevice && devicePart(today.activeDevice)}
+              pendingDevice={today.pendingDevice && devicePart(today.pendingDevice)}
+            />
+          ) : (
+            <DeviceSetupCard state={today.device} />
           )}
-          {today.device === "PENDING" && <p className="-mt-2 text-center text-sm text-muted-foreground">Thiết bị của bạn đang chờ HR duyệt.</p>}
           {today.device === "EXCEPTION" && today.exceptionValidTo && (
             <p className="-mt-2 text-center text-sm text-muted-foreground">
               Bạn đang chấm bằng ngoại lệ thiết bị đến {formatDateTime(today.exceptionValidTo, env.APP_TIMEZONE)}.
@@ -118,24 +134,8 @@ export default async function HomePage() {
         </>
       )}
 
-      <Card>
-        <CardContent className="flex flex-col gap-2">
-          <div className="flex items-center justify-between">
-            <span className="flex items-baseline gap-2 text-reward">
-              <Flame className="size-6 self-center" aria-hidden />
-              <span className="text-3xl font-extrabold tabular-nums">0</span>
-              <span className="font-semibold">ngày đúng giờ</span>
-            </span>
-            <Badge className="bg-reward/15 text-reward">Chuỗi đúng giờ</Badge>
-          </div>
-          <p className="text-sm text-muted-foreground">
-            Đến đúng giờ 5 ngày liên tiếp để nhận <b className="text-foreground">+50 điểm</b>. Sắp có ở M4-05.
-          </p>
-          <div className="h-2 overflow-hidden rounded-full bg-muted" aria-hidden>
-            <div className="h-full w-0 rounded-full bg-reward" />
-          </div>
-        </CardContent>
-      </Card>
+      {/* FR-016 — chuỗi đúng giờ, tính khi đọc từ ngày công */}
+      <StreakCard streak={today.streak} today={localDate(now, env.APP_TIMEZONE)} />
     </>
   )
 }

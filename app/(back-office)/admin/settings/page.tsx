@@ -8,6 +8,10 @@ import { listCalendarDays } from "@/features/attendance/calendar"
 import { CalendarDayForm, CalendarDayRowItem } from "@/features/attendance/components/calendar-days"
 import { OfficeNetworkForm, OfficeNetworkRowItem } from "@/features/attendance/components/office-networks"
 import { listOfficeNetworks, matchNetwork } from "@/features/attendance/networks"
+import { GreetingsManager } from "@/features/rewards/components/greetings-manager"
+import { RuleSetSummary } from "@/features/rewards/components/rule-set-card"
+import { listGreetings } from "@/features/rewards/greetings"
+import { currentRuleSets } from "@/features/rewards/rules"
 import { requireRole } from "@/lib/auth"
 import { clientIpFrom } from "@/lib/client-ip"
 import { db } from "@/lib/db"
@@ -19,8 +23,8 @@ export const metadata: Metadata = { title: "Cấu hình" }
 const MATCH_LABEL = { ALLOW: "Đang ở mạng văn phòng", BLOCK: "Mạng bị chặn", NONE: "Ngoài mạng văn phòng" } as const
 
 /**
- * SCR-019 — Admin cấu hình (UC-008). Mạng văn phòng (FR-010, M2-01), lịch làm việc (FR-012, M3-01). Lời chúc (M4-02),
- * quy tắc điểm (M4-01), nội quy (M6-01), ngân sách (M10-03) thêm vào trang này ở các task đó.
+ * SCR-019 — Admin cấu hình (UC-008). Mạng văn phòng (FR-010, M2-01), lịch làm việc (FR-012, M3-01), lời chúc (FR-013, M4-02),
+ * quy tắc điểm chỉ đọc (FR-020, M4-01). Nội quy (M6-01), ngân sách (M10-03) thêm vào trang này ở các task đó.
  */
 export default async function SettingsPage({ searchParams }: PageProps<"/admin/settings">) {
   await requireRole("ADMIN")
@@ -29,7 +33,13 @@ export default async function SettingsPage({ searchParams }: PageProps<"/admin/s
   const yearParam = Number((await searchParams).year)
   const year = Number.isInteger(yearParam) && Math.abs(yearParam - thisYear) <= 5 ? yearParam : thisYear
   const ip = clientIpFrom((await headers()).get("x-forwarded-for"), env.TRUSTED_PROXY_HOPS)
-  const [networks, match, days] = await Promise.all([listOfficeNetworks(db), matchNetwork(db, ip), listCalendarDays(db, year)])
+  const [networks, match, days, greetings, rules] = await Promise.all([
+    listOfficeNetworks(db),
+    matchNetwork(db, ip),
+    listCalendarDays(db, year),
+    listGreetings(db),
+    currentRuleSets(db, today),
+  ])
 
   return (
     <div className="flex flex-col gap-4">
@@ -97,6 +107,31 @@ export default async function SettingsPage({ searchParams }: PageProps<"/admin/s
               ))}
             </div>
           )}
+        </CardContent>
+      </Card>
+      <Card id="greetings">
+        <CardHeader>
+          <CardTitle>Lời chúc</CardTitle>
+          <CardDescription>
+            Mỗi lần chấm vào / ra hệ thống chọn xoay vòng một câu đang dùng. Biến: <code>{"{ten}"}</code> tên gọi, <code>{"{chuoi}"}</code> số ngày
+            chuỗi (VD &quot;8 ngày&quot;), <code>{"{diem}"}</code> điểm vừa mở (VD &quot;+6 điểm&quot;), <code>{"{gio_lam}"}</code> giờ làm hôm nay. Câu không có
+            biến chuỗi / điểm / giờ làm thì hệ thống tự thêm số liệu vào cuối.
+          </CardDescription>
+        </CardHeader>
+        <CardContent>
+          <GreetingsManager rows={greetings} />
+        </CardContent>
+      </Card>
+
+      <Card id="rules">
+        <CardHeader>
+          <CardTitle>Quy tắc điểm</CardTitle>
+          <CardDescription>
+            Chỉ xem. Quy tắc mới nạp bằng script, được kiểm giới hạn cứng trước khi lưu và có hiệu lực từ ngày hôm sau trở đi.
+          </CardDescription>
+        </CardHeader>
+        <CardContent>
+          <RuleSetSummary current={rules.current} upcoming={rules.upcoming} />
         </CardContent>
       </Card>
     </div>

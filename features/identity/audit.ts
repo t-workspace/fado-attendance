@@ -13,6 +13,9 @@ export const AUDIT_GROUPS = {
   user: "Người dùng & vai trò",
   office_network: "Cấu hình mạng văn phòng",
   calendar_day: "Lịch làm việc",
+  greeting: "Lời chúc",
+  reward_rule_set: "Quy tắc điểm",
+  point: "Điểm thưởng",
 } as const
 export type AuditGroup = keyof typeof AUDIT_GROUPS
 

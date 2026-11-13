@@ -293,6 +293,39 @@ describe.skipIf(!hasDb)("FR-008 / FR-009 / FR-010 chấm vào, chấm ra (databa
       })
     }))
 
+  it("SCR-002 trạng thái thiết bị khớp lỗi của API-015 (thay nút Chấm bằng thẻ hướng dẫn); có máy đang dùng → trả tên máy", () =>
+    inRollback(async (tx) => {
+      await setupNetworks(tx)
+      const hr = await newUser(tx, "HR")
+      const status = async (id: string) => (await check.getTodayStatus(tx as never, id, TZ)).device
+      const startCode = (id: string) => check.startCheck(tx, ctx(id), "IN").then(() => "OK", (e: { code: string }) => e.code)
+
+      const none = await newUser(tx, "Chưa có máy")
+      expect([await status(none.id), await startCode(none.id)]).toEqual(["NONE", "DEVICE_NOT_REGISTERED"])
+
+      const pending = await newUser(tx, "Chờ duyệt")
+      await newDevice(tx, pending.id, "PENDING")
+      expect([await status(pending.id), await startCode(pending.id)]).toEqual(["PENDING", "DEVICE_PENDING"])
+
+      const revoked = await newUser(tx, "Thu hồi")
+      await newDevice(tx, revoked.id, "REVOKED", hr.id)
+      expect([await status(revoked.id), await startCode(revoked.id)]).toEqual(["REVOKED", "DEVICE_REVOKED"])
+
+      const expired = await newUser(tx, "Ngoại lệ hết hạn")
+      await tx.$executeRaw`
+        INSERT INTO device_exceptions (id, user_id, granted_by_id, valid_from, valid_to, reason)
+        VALUES (gen_random_uuid(), ${expired.id}::uuid, ${hr.id}::uuid, now() - interval '15 days', now() - interval '1 day', 'cũ')`
+      expect([await status(expired.id), await startCode(expired.id)]).toEqual(["EXCEPTION_EXPIRED", "DEVICE_EXCEPTION_EXPIRED"])
+
+      // Đổi máy: máy cũ đang dùng + máy mới chờ duyệt → vẫn chấm bằng Passkey; SCR-002 có tên cả hai cho popup
+      const active = await newUser(tx, "Đang dùng")
+      await newDevice(tx, active.id, "ACTIVE", hr.id)
+      await newDevice(tx, active.id, "PENDING")
+      const s = await check.getTodayStatus(tx as never, active.id, TZ)
+      expect(s).toMatchObject({ device: "ACTIVE", activeDevice: { label: "iPhone" }, pendingDevice: { label: "iPhone" } })
+      expect(await startCode(active.id)).toBe("OK")
+    }))
+
   it("FR-010 dải IP: chuẩn hoá, từ chối dải có bit host", async () => {
     await expect(normalizeCidr(db, "203.0.113.9")).resolves.toBe("203.0.113.9/32")
     await expect(normalizeCidr(db, "2001:db8:1::/48")).resolves.toBe("2001:db8:1::/48")

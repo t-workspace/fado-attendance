@@ -14,6 +14,10 @@ const ACTION_LABELS: Record<string, string> = {
   "office_network.delete": "Xoá dải IP",
   "calendar_day.upsert": "Lưu ngày trong lịch",
   "calendar_day.delete": "Xoá ngày khỏi lịch",
+  "greeting.upsert": "Lưu câu chúc",
+  "greeting.delete": "Xoá câu chúc",
+  "reward_rule_set.create": "Lưu quy tắc điểm",
+  "point.adjust": "Điều chỉnh điểm",
 }
 
 /** Nhãn thao tác hiển thị ở SCR-020; lần thử bị BR-001 chặn có hậu tố ".denied". */
@@ -42,5 +46,9 @@ export function auditChange(before: unknown, after: unknown, formatDate: (d: Dat
   if (b?.cidr !== undefined || a?.cidr !== undefined) return `${net(b)} → ${net(a)}`
   const cal = (x: Json) => (x?.kind ? `${CALENDAR_KIND[x.kind as CalendarKind]?.label ?? x.kind}: ${x.name}` : "—")
   if (b?.date !== undefined || a?.date !== undefined) return `${String(a?.date ?? b?.date)} · ${cal(b)} → ${cal(a)}`
+  if (typeof a?.amount === "number") return `${a.amount > 0 ? "+" : ""}${a.amount} điểm · số dư ${String(b?.balance ?? "—")} → ${String(a.balance)}`
+  if (a?.version !== undefined) return `Phiên bản ${String(a.version)}, hiệu lực từ ${String(a.effectiveFrom)}`
+  const gr = (x: Json) => (typeof x?.text === "string" ? `"${x.text}"${x.active === false ? " (tạm tắt)" : ""}` : "—")
+  if (b?.text !== undefined || a?.text !== undefined) return `${gr(b)} → ${gr(a)}`
   return null
 }

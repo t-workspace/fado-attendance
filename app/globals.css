@@ -144,3 +144,27 @@
     @apply font-sans;
   }
 }
+/* M4 — hiệu ứng thưởng (STYLE_DESIGN §4: ≤ 1,2 giây, bỏ qua được; tắt hẳn khi prefers-reduced-motion) */
+@keyframes reward-wiggle {
+  0%, 100% { transform: rotate(0deg) scale(1); }
+  15% { transform: rotate(-8deg) scale(1.04); }
+  30% { transform: rotate(7deg) scale(1.04); }
+  45% { transform: rotate(-5deg); }
+  60% { transform: rotate(4deg); }
+  75% { transform: rotate(-2deg); }
+}
+@keyframes reward-pop {
+  from { transform: scale(0.6); opacity: 0; }
+  to { transform: scale(1); opacity: 1; }
+}
+@keyframes reward-burst {
+  from { transform: translate(0, 0) scale(0.6); opacity: 1; }
+  to { transform: translate(var(--dx), var(--dy)) scale(1.1); opacity: 0; }
+}
+.reward-wiggle { animation: reward-wiggle 1.2s ease-in-out infinite; }
+.reward-pop { animation: reward-pop 200ms ease-out both; }
+.reward-burst { animation: reward-burst 1.1s ease-out forwards; }
+@media (prefers-reduced-motion: reduce) {
+  .reward-wiggle, .reward-pop { animation: none; }
+  .reward-burst { display: none; }
+}

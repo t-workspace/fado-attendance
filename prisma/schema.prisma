@@ -48,6 +48,10 @@ model User {
   attendanceEvents   AttendanceEvent[]   @relation("EventUser")
   createdEvents      AttendanceEvent[]   @relation("EventCreator")
   voidedEvents       AttendanceEvent[]   @relation("EventVoider")
+  createdRuleSets    RewardRuleSet[]
+  rewardBoxes        RewardBox[]
+  pointTransactions  PointTransaction[]  @relation("PointOwner")
+  createdPoints      PointTransaction[]  @relation("PointCreator")
   createdAt          DateTime            @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt          DateTime            @updatedAt @map("updated_at") @db.Timestamptz(6)
 
@@ -265,4 +269,123 @@ model CalendarDay {
   updatedAt DateTime        @updatedAt @map("updated_at") @db.Timestamptz(6)
 
   @@map("calendar_days")
+}
+
+/// Quy tắc điểm có phiên bản — FR-020, ADR-009. `config` jsonb kiểm bằng zod + HARD_LIMITS (features/rewards/engine/rules.ts).
+/// Không sửa phiên bản cũ; đổi = thêm phiên bản mới có `effective_from` > hôm nay (BR-016). Seed v1 trong migration.
+model RewardRuleSet {
+  id            String      @id @default(uuid()) @db.Uuid
+  version       Int         @unique
+  effectiveFrom DateTime    @unique @map("effective_from") @db.Date
+  config        Json
+  /// NULL = hệ thống (seed)
+  createdById   String?     @map("created_by_id") @db.Uuid
+  createdBy     User?       @relation(fields: [createdById], references: [id], onDelete: Restrict)
+  rewardBoxes   RewardBox[]
+  createdAt     DateTime    @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@map("reward_rule_sets")
+}
+
+/// Nguồn điểm — BRD 2.4, SYSTEM_DESIGN §4.3. REDEMPTION (đổi quà, âm) dùng từ M10.
+enum PointSource {
+  BOX
+  OVERTIME
+  STREAK
+  TIER
+  ADJUSTMENT
+  REDEMPTION
+
+  @@map("point_source")
+}
+
+/// Sổ cái điểm — FR-019, BR-017, ADR-008: chỉ thêm (trigger chặn UPDATE/DELETE — ADR-014); số dư = tổng (ADR-007).
+/// CHECK / unique một phần viết SQL trong migration (§4.7).
+model PointTransaction {
+  id          String      @id @default(uuid()) @db.Uuid
+  userId      String      @map("user_id") @db.Uuid
+  user        User        @relation("PointOwner", fields: [userId], references: [id], onDelete: Restrict)
+  amount      Int
+  source      PointSource
+  /// Ngày công liên quan (BOX, OVERTIME, STREAK; ADJUSTMENT nếu có) — cũng là tháng tính trần (BR-016)
+  workDate    DateTime?   @map("work_date") @db.Date
+  /// Mức chuỗi của mốc (chỉ khi STREAK — BR-014)
+  streakLevel Int?        @map("streak_level")
+  /// Tháng của điểm hạng (ngày 1, chỉ khi TIER — FR-018)
+  periodMonth DateTime?   @map("period_month") @db.Date
+  rewardBoxId String?     @unique @map("reward_box_id") @db.Uuid
+  rewardBox   RewardBox?  @relation(fields: [rewardBoxId], references: [id], onDelete: Restrict)
+  /// Bắt buộc khi ADJUSTMENT; "Chạm trần tổng tháng" khi bị cắt (BR-016)
+  reason      String?
+  /// NULL = hệ thống; HR khi điều chỉnh tay
+  createdById String?     @map("created_by_id") @db.Uuid
+  createdBy   User?       @relation("PointCreator", fields: [createdById], references: [id], onDelete: Restrict)
+  createdAt   DateTime    @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@index([userId, createdAt(sort: Desc)])
+  @@index([userId, source, workDate])
+  @@map("point_transactions")
+}
+
+/// Loại lời chúc — FR-013.
+enum GreetingKind {
+  MORNING
+  GOODBYE
+
+  @@map("greeting_kind")
+}
+
+/// Kho lời chúc — FR-013. Biến: {ten}, {chuoi}, {diem}, {gio_lam}. Kho trống → câu mặc định trong code (AC-041).
+model Greeting {
+  id        String       @id @default(uuid()) @db.Uuid
+  kind      GreetingKind
+  text      String
+  active    Boolean      @default(true)
+  createdAt DateTime     @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt DateTime     @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@index([kind, active])
+  @@map("greetings")
+}
+
+/// Loại hộp điểm — BR-010.
+enum BoxTier {
+  COMMON
+  GOOD
+  RARE
+  JACKPOT
+
+  @@map("box_tier")
+}
+
+/// Điểm treo — SYSTEM_DESIGN §2.5: PENDING Treo · CREDITED Đã cộng · CANCELLED Đã hủy (BR-011).
+enum BoxStatus {
+  PENDING
+  CREDITED
+  CANCELLED
+
+  @@map("box_status")
+}
+
+/// Hộp điểm của ngày — FR-014. Một hộp mỗi người mỗi ngày công (BR-010).
+/// `points_drawn` = số quay được; `points` = sau trần hộp tháng (AC-044). CHECK viết SQL trong migration.
+model RewardBox {
+  id          String            @id @default(uuid()) @db.Uuid
+  userId      String            @map("user_id") @db.Uuid
+  user        User              @relation(fields: [userId], references: [id], onDelete: Restrict)
+  workDate    DateTime          @map("work_date") @db.Date
+  ruleSetId   String            @map("rule_set_id") @db.Uuid
+  ruleSet     RewardRuleSet     @relation(fields: [ruleSetId], references: [id], onDelete: Restrict)
+  tier        BoxTier
+  pointsDrawn Int               @map("points_drawn")
+  points      Int
+  status      BoxStatus         @default(PENDING)
+  transaction PointTransaction?
+  createdAt   DateTime          @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt   DateTime          @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@unique([userId, workDate])
+  @@index([ruleSetId])
+  @@index([workDate, tier])
+  @@map("reward_boxes")
 }
