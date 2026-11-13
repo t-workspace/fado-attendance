@@ -30,6 +30,9 @@ describe.skipIf(!hasDb)("Epic M5 — hạng chuyên cần (database)", async () 
   const inRollback = (fn: (tx: Tx) => Promise<void>) =>
     expect(
       db.$transaction(async (tx) => {
+        // Database dev dùng chung: Admin có thể thêm ngày làm bù / nghỉ thử trong tháng 11 → chỉ giữ lịch seed (lễ 24/11)
+        // trong transaction này (rollback sau test) để số ngày phải đi làm đúng như kịch bản
+        await tx.$executeRaw`DELETE FROM calendar_days WHERE date BETWEEN '2026-11-01' AND '2026-11-30' AND date <> '2026-11-24'`
         await fn(tx)
         throw new Rollback()
       }, { timeout: 120_000, maxWait: 10_000 }),

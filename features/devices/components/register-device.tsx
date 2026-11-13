@@ -7,6 +7,7 @@ import { Fingerprint, Loader2 } from "lucide-react"
 import { toast } from "sonner"
 import { Button } from "@/components/ui/button"
 import { finishDeviceRegistration, startDeviceRegistration } from "../actions"
+import { deviceKeyPublicJwk } from "../device-key-client"
 import { guessDeviceLabel, MSG_UNSUPPORTED, registrationErrorMessage } from "../labels"
 
 const noop = () => () => {}
@@ -37,7 +38,9 @@ export function RegisterDevice({ replace = false }: { replace?: boolean }) {
         return setMessage(registrationErrorMessage(e))
       }
 
-      const done = await finishDeviceRegistration({ attestation, label: guessDeviceLabel(navigator.userAgent) })
+      // FR-021 — khóa thiết bị bổ sung (không xuất ra được, không đồng bộ); trình duyệt không hỗ trợ → null, server quyết
+      const deviceKeyJwk = await deviceKeyPublicJwk()
+      const done = await finishDeviceRegistration({ attestation, label: guessDeviceLabel(navigator.userAgent), deviceKeyJwk })
       if (!done.ok) return setMessage(done.error.message)
       toast.success("Đã gửi HR duyệt")
       router.refresh()

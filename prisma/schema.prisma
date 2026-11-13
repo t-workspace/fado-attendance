@@ -53,6 +53,8 @@ model User {
   pointTransactions  PointTransaction[]  @relation("PointOwner")
   createdPoints      PointTransaction[]  @relation("PointCreator")
   monthlyTiers       MonthlyTier[]
+  createdPolicies    PolicyVersion[]     @relation("PolicyCreator")
+  policyAcceptances  PolicyAcceptance[]
   createdAt          DateTime            @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt          DateTime            @updatedAt @map("updated_at") @db.Timestamptz(6)
 
@@ -241,6 +243,7 @@ model AttendanceEvent {
   voidedById      String?        @map("voided_by_id") @db.Uuid
   voidedBy        User?          @relation("EventVoider", fields: [voidedById], references: [id], onDelete: Restrict)
   idempotencyKey  String?        @unique @map("idempotency_key")
+  selfie          Selfie?
   createdAt       DateTime       @default(now()) @map("created_at") @db.Timestamptz(6)
 
   @@index([userId, workDate])
@@ -426,4 +429,51 @@ model MonthlyTier {
   @@id([userId, month])
   @@index([month])
   @@map("monthly_tiers")
+}
+
+/// Nội quy chấm công + điều khoản dữ liệu — FR-024, BR-021. Mỗi lần đổi nội dung là một phiên bản mới (chỉ thêm — trigger);
+/// phiên bản hiệu lực = phiên bản mới nhất có effective_from ≤ hôm nay. CHECK viết SQL trong migration.
+model PolicyVersion {
+  id            String             @id @default(uuid()) @db.Uuid
+  version       Int                @unique
+  /// Nội dung dạng Markdown đơn giản (tiêu đề #, danh sách -, đoạn văn)
+  contentMd     String             @map("content_md")
+  effectiveFrom DateTime           @map("effective_from") @db.Date
+  createdById   String             @map("created_by_id") @db.Uuid
+  createdBy     User               @relation("PolicyCreator", fields: [createdById], references: [id], onDelete: Restrict)
+  createdAt     DateTime           @default(now()) @map("created_at") @db.Timestamptz(6)
+  acceptances   PolicyAcceptance[]
+
+  @@index([effectiveFrom])
+  @@index([createdById])
+  @@map("policy_versions")
+}
+
+/// Lượt đồng ý nội quy — FR-024, API-014. Một lần mỗi người mỗi phiên bản (chỉ thêm — trigger).
+model PolicyAcceptance {
+  id              String        @id @default(uuid()) @db.Uuid
+  userId          String        @map("user_id") @db.Uuid
+  user            User          @relation(fields: [userId], references: [id], onDelete: Restrict)
+  policyVersionId String        @map("policy_version_id") @db.Uuid
+  policyVersion   PolicyVersion @relation(fields: [policyVersionId], references: [id], onDelete: Restrict)
+  acceptedAt      DateTime      @default(now()) @map("accepted_at") @db.Timestamptz(6)
+
+  @@unique([userId, policyVersionId])
+  @@index([policyVersionId])
+  @@map("policy_acceptances")
+}
+
+/// Ảnh selfie lúc chấm vào đầu ngày — FR-022, FR-023, BR-020. Ảnh nằm ở storage (S3 / RustFS), bảng chỉ giữ khoá object.
+/// expires_at = created_at + 60 ngày (mặc định now() + 60 ngày — cùng now() với created_at trong một transaction); cron API-024 xoá object và đặt deleted_at.
+model Selfie {
+  id                String          @id @default(uuid()) @db.Uuid
+  attendanceEventId String          @unique @map("attendance_event_id") @db.Uuid
+  attendanceEvent   AttendanceEvent @relation(fields: [attendanceEventId], references: [id], onDelete: Restrict)
+  objectKey         String          @unique @map("object_key")
+  sizeBytes         Int             @map("size_bytes")
+  createdAt         DateTime        @default(now()) @map("created_at") @db.Timestamptz(6)
+  expiresAt         DateTime        @default(dbgenerated("(now() + '60 days'::interval)")) @map("expires_at") @db.Timestamptz(6)
+  deletedAt         DateTime?       @map("deleted_at") @db.Timestamptz(6)
+
+  @@map("selfies")
 }

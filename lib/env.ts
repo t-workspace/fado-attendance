@@ -13,7 +13,7 @@ const emailList = z
 
 /**
  * Mọi biến môi trường khai báo ở đây (SYSTEM_DESIGN.md §1.4). Thiếu biến bắt buộc → build/khởi động báo lỗi.
- * Biến của các use case sau (S3_*, TELEGRAM_*, CRON_SECRET) thêm vào khi làm task tương ứng.
+ * Biến của các use case sau (TELEGRAM_*) thêm vào khi làm task tương ứng.
  */
 export const env = createEnv({
   server: {
@@ -38,6 +38,22 @@ export const env = createEnv({
     WEBAUTHN_RP_ID: z.string().min(1),
     /** Origin trang đăng ký/chấm (có https://, không có dấu / cuối). */
     WEBAUTHN_ORIGIN: z.string().url(),
+    /**
+     * BR-019 / ADR-011 — "1" = mỗi lần chấm bằng Passkey phải kèm chữ ký khóa thiết bị hợp lệ. Mặc định "0": thiết bị đăng
+     * ký trước M6-02 chưa có khóa; bật khi mọi người đã đăng ký lại (Phase 2).
+     */
+    REQUIRE_DEVICE_KEY: z.enum(["0", "1"]).default("0"),
+    /**
+     * Storage ảnh selfie (FR-022, BR-020) — S3 / RustFS nội bộ. Thiếu một trong các biến → tắt selfie (chấm không mở camera).
+     * Bản thật: khóa riêng cho app, bucket riêng tư (không public).
+     */
+    S3_ENDPOINT: z.string().url().optional(),
+    S3_REGION: z.string().default("us-east-1"),
+    S3_BUCKET_SELFIE: z.string().min(3).optional(),
+    S3_ACCESS_KEY_ID: z.string().min(1).optional(),
+    S3_SECRET_ACCESS_KEY: z.string().min(1).optional(),
+    /** Bearer cho tác vụ theo lịch POST /api/cron/purge-selfies (API-024, ADR-012). */
+    CRON_SECRET: z.string().min(32).optional(),
   },
   client: {},
   experimental__runtimeEnv: {},
@@ -46,3 +62,7 @@ export const env = createEnv({
 })
 
 export const devLoginEnabled = () => env.NODE_ENV !== "production" && env.DEV_LOGIN === "1"
+
+/** FR-022 — selfie bật khi đã cấu hình đủ storage. */
+export const selfieEnabled = () =>
+  !!(env.S3_ENDPOINT && env.S3_BUCKET_SELFIE && env.S3_ACCESS_KEY_ID && env.S3_SECRET_ACCESS_KEY)

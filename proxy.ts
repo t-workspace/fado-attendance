@@ -1,7 +1,8 @@
 import { NextResponse, type NextRequest } from "next/server"
 
 /** Kiểm tra lạc quan (có cookie phiên hay không) để chuyển hướng nhanh; kiểm tra thật ở server (lib/auth). */
-const PUBLIC_PATHS = ["/login", "/api/auth", "/api/health", "/manifest.webmanifest"]
+// /api/cron: tác vụ theo lịch của Coolify, tự xác thực bằng Bearer CRON_SECRET (ADR-012)
+const PUBLIC_PATHS = ["/login", "/api/auth", "/api/health", "/api/cron", "/manifest.webmanifest"]
 
 export function proxy(request: NextRequest) {
   const { pathname, search } = request.nextUrl

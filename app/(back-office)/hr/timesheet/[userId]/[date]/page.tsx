@@ -4,6 +4,7 @@ import { notFound } from "next/navigation"
 import { Badge } from "@/components/ui/badge"
 import { buttonVariants } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
+import { SelfieViewer } from "@/features/attendance/components/selfie-viewer"
 import { computeDays } from "@/features/attendance/days"
 import { daySymbol } from "@/features/attendance/engine/compute-day"
 import { formatDuration } from "@/features/attendance/engine/work-minutes"
@@ -31,7 +32,7 @@ const SOURCE_LABEL: Record<string, string> = {
 
 /**
  * SCR-016 — HR xem chi tiết ngày công của một người (UC-013, UC-017): giờ vào/ra, nguồn, trạng thái, điểm của ngày;
- * ví + điều chỉnh điểm tay (FR-019, API-040 — M4-06). Selfie (FR-023) và bảng công (FR-036) bổ sung ở M6-04, M9-04.
+ * ví + điều chỉnh điểm tay (FR-019, API-040 — M4-06); selfie lần chấm vào (FR-023, M6-04). Bảng công (FR-036) ở M9-04.
  */
 export default async function DayDetailPage({ params, searchParams }: PageProps<"/hr/timesheet/[userId]/[date]">) {
   const actor = await requireRole("HR")
@@ -47,7 +48,10 @@ export default async function DayDetailPage({ params, searchParams }: PageProps<
     db.attendanceEvent.findMany({
       where: { userId, workDate: new Date(`${date}T00:00:00.000Z`) },
       orderBy: { occurredAt: "asc" },
-      select: { id: true, kind: true, occurredAt: true, source: true, voidedAt: true, reason: true },
+      select: {
+        id: true, kind: true, occurredAt: true, source: true, voidedAt: true, reason: true, selfieMissing: true,
+        selfie: { select: { id: true } },
+      },
     }),
     dayRewards(db, userId, date),
     getWallet(db, actor, { userId, page }),
@@ -102,6 +106,13 @@ export default async function DayDetailPage({ params, searchParams }: PageProps<
                   <Badge variant="outline">{SOURCE_LABEL[e.source] ?? e.source}</Badge>
                   {e.voidedAt && <Badge variant="secondary">Đã thay thế</Badge>}
                   {e.reason && <span className="text-muted-foreground">{e.reason}</span>}
+                  {/* FR-023 — selfie của lần chấm vào (chỉ HR) */}
+                  {e.selfieMissing && <Badge variant="warning">Thiếu selfie</Badge>}
+                  {e.selfie && (
+                    <span className="basis-full sm:basis-auto">
+                      <SelfieViewer eventId={e.id} />
+                    </span>
+                  )}
                 </li>
               ))}
             </ul>

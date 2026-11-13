@@ -16,6 +16,8 @@ export const AUDIT_GROUPS = {
   greeting: "Lời chúc",
   reward_rule_set: "Quy tắc điểm",
   point: "Điểm thưởng",
+  policy_version: "Ban hành nội quy",
+  policy: "Đồng ý nội quy",
 } as const
 export type AuditGroup = keyof typeof AUDIT_GROUPS
 

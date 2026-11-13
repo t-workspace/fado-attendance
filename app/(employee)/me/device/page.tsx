@@ -2,11 +2,16 @@ import type { Metadata } from "next"
 import { Smartphone } from "lucide-react"
 import { Badge } from "@/components/ui/badge"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
+import { IosInstallHint } from "@/features/devices/components/ios-install-hint"
 import { RegisterDevice } from "@/features/devices/components/register-device"
 import { DEVICE_STATUS } from "@/features/devices/labels"
 import { listMyDevices, type MyDevice } from "@/features/devices/queries"
+import { PolicyRequiredCard } from "@/features/policy/components/policy-required-card"
+import { policyStatus } from "@/features/policy/policy"
 import { requireUser } from "@/lib/auth"
+import { db } from "@/lib/db"
 import { env } from "@/lib/env"
+import { localDate } from "@/lib/time"
 import { formatDateTime } from "@/lib/format"
 
 export const metadata: Metadata = { title: "Thiết bị của tôi" }
@@ -31,10 +36,10 @@ function DeviceRow({ device, note }: { device: MyDevice; note?: string }) {
   )
 }
 
-/** SCR-004 — Thiết bị của tôi (UC-002 · FR-005). Khóa thiết bị bổ sung (FR-021) thêm ở M6-02. */
+/** SCR-004 — Thiết bị của tôi (UC-002 · FR-005). Chưa đồng ý nội quy → dẫn tới SCR-005 (BR-021). */
 export default async function DevicePage() {
   const user = await requireUser()
-  const devices = await listMyDevices(user.id)
+  const [devices, policy] = await Promise.all([listMyDevices(user.id), policyStatus(db, user.id, localDate(new Date(), env.APP_TIMEZONE))])
   const active = devices.find((d) => d.status === "ACTIVE")
   const pending = devices.find((d) => d.status === "PENDING")
   const history = devices.filter((d) => d.status === "REJECTED" || d.status === "REVOKED").slice(0, 5)
@@ -57,6 +62,10 @@ export default async function DevicePage() {
         </Card>
       ) : null}
 
+      {policy.required ? (
+        // BR-021 — đăng ký thiết bị cũng cần đồng ý nội quy trước (UC-001: SCR-005 → SCR-004)
+        <PolicyRequiredCard action="đăng ký thiết bị" />
+      ) : (
       <Card>
         <CardHeader>
           <CardTitle>{active || pending ? "Đổi sang điện thoại này" : "Đăng ký điện thoại để chấm công"}</CardTitle>
@@ -66,10 +75,12 @@ export default async function DevicePage() {
               : "Mở ứng dụng trên điện thoại của bạn rồi bấm nút dưới. Máy sẽ hỏi vân tay hoặc FaceID một lần để tạo Passkey."}
           </CardDescription>
         </CardHeader>
-        <CardContent>
+        <CardContent className="flex flex-col gap-3">
+          <IosInstallHint />
           <RegisterDevice replace={!!(active || pending)} />
         </CardContent>
       </Card>
+      )}
 
       {history.length > 0 && (
         <section className="flex flex-col gap-2">

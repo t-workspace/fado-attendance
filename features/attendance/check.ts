@@ -5,6 +5,7 @@ import { dayRewards, openBox, settleDay, type DayRewards } from "@/features/rewa
 import { greetingFor } from "@/features/rewards/greetings"
 import { streakView, type StreakView } from "@/features/rewards/streak"
 import type { db } from "@/lib/db"
+import { verifyDeviceSignature } from "@/lib/device-key"
 import { AppError } from "@/lib/errors"
 import { Prisma } from "@/lib/generated/prisma/client"
 import { localDate, localTime } from "@/lib/time"
@@ -31,7 +32,14 @@ import { matchNetwork } from "./networks"
  */
 
 export type CheckKind = "IN" | "OUT"
-export type CheckContext = { userId: string; ip: string | null; timeZone: string; rp: RpConfig }
+export type CheckContext = {
+  userId: string
+  ip: string | null
+  timeZone: string
+  rp: RpConfig
+  /** BR-019 — bắt buộc chữ ký khóa thiết bị khi chấm bằng Passkey (cờ REQUIRE_DEVICE_KEY) */
+  requireDeviceKey?: boolean
+}
 type Client = Tx | typeof db
 
 const E = {
@@ -39,6 +47,8 @@ const E = {
   notRegistered: () => new AppError("DEVICE_NOT_REGISTERED", "Thiết bị chưa đăng ký — vào Tôi → Thiết bị của tôi để đăng ký"),
   pending: () => new AppError("DEVICE_PENDING", "Thiết bị đang chờ HR duyệt"),
   revoked: () => new AppError("DEVICE_REVOKED", "Thiết bị đã bị thu hồi"),
+  // BR-019 — Passkey đồng bộ sang máy khác (AC-073) / đã xoá dữ liệu trình duyệt (AC-075): không có khóa thiết bị
+  deviceKey: () => new AppError("DEVICE_KEY_INVALID", "Thiết bị chưa được đăng ký trên máy này — đăng ký lại thiết bị để chấm công"),
   exceptionExpired: () => new AppError("DEVICE_EXCEPTION_EXPIRED", "Ngoại lệ thiết bị đã hết hạn — đăng ký thiết bị hoặc liên hệ HR"),
   exempt: () => new AppError("FORBIDDEN", "Tài khoản của bạn không cần chấm công"),
   already: (at: Date, tz: string) => new AppError("ALREADY_CHECKED_IN", `Bạn đã chấm vào lúc ${localTime(at, tz)}`),
@@ -141,7 +151,14 @@ export type SubmitCheckInput = {
   assertion?: AuthenticationResponseJSON
   /** Challenge được cấp (chế độ EXCEPTION — không ký) */
   challenge?: string
+  /** FR-021 — chữ ký khóa thiết bị trên cùng challenge (chế độ PASSKEY) */
+  deviceSignature?: string
   idempotencyKey: string
+  /**
+   * FR-022 (chỉ chấm vào, khi bật selfie) — ảnh đã upload trước transaction, hoặc `missing` (không cho quyền camera / không
+   * chụp → ghi lần chấm, gắn cờ "Thiếu selfie", không có hộp — A-45). `undefined` = selfie chưa bật.
+   */
+  selfie?: { key: string; sizeBytes: number } | "missing"
 }
 
 export type CheckReceipt = {
@@ -168,12 +185,14 @@ export type CheckReceipt = {
   streak: Pick<StreakView, "current" | "next" | "brokeToday">
   /** true = bấm lặp, trả lại kết quả cũ (idempotency) */
   replay?: boolean
+  /** FR-022 — chấm vào: "Đã lưu ảnh" (AC-076) / "Thiếu selfie" (AC-077); không có = chưa bật selfie hoặc chấm ra */
+  selfie?: "SAVED" | "MISSING"
 }
 
 async function receiptOf(client: Client, eventId: string, userId: string, timeZone: string, replay = false): Promise<CheckReceipt> {
   const ev = await client.attendanceEvent.findUniqueOrThrow({
     where: { id: eventId },
-    select: { kind: true, occurredAt: true, source: true, workDate: true },
+    select: { kind: true, occurredAt: true, source: true, workDate: true, selfieMissing: true, selfie: { select: { id: true } } },
   })
   const date = ev.workDate ? ev.workDate.toISOString().slice(0, 10) : localDate(ev.occurredAt, timeZone)
   const [calendar, rewards, streak, user] = await Promise.all([
@@ -187,6 +206,7 @@ async function receiptOf(client: Client, eventId: string, userId: string, timeZo
     source: ev.source as CheckReceipt["source"], workday: isWorkday(date, calendar),
     greeting: "", rewards, streak: { current: streak.current, next: streak.next, brokeToday: streak.brokeToday },
     ...(calendar ? { calendarName: calendar.name } : {}), ...(replay ? { replay } : {}),
+    ...(ev.selfie ? { selfie: "SAVED" as const } : ev.selfieMissing ? { selfie: "MISSING" as const } : {}),
   }
   if (ev.kind === "OUT") {
     // Trạng thái ngày tính với lần ra này là lần ra cuối (FR-011, BR-006). Không lọc theo giờ: Postgres lưu micro-giây, Date chỉ mili-giây
@@ -236,11 +256,20 @@ export async function submitCheck(tx: Tx, ctx: CheckContext, input: SubmitCheckI
   if (input.assertion) {
     const device = await tx.device.findUnique({
       where: { credentialId: credentialIdBytes(input.assertion.rawId) },
-      select: { id: true, userId: true, status: true, credentialId: true, credentialPublicKey: true, signCount: true, transports: true },
+      select: {
+        id: true, userId: true, status: true, credentialId: true, credentialPublicKey: true, signCount: true, transports: true,
+        devicePublicKey: true,
+      },
     })
     if (!device || device.userId !== ctx.userId || device.status === "REJECTED") throw E.notRegistered()
     if (device.status === "PENDING") throw E.pending()
     if (device.status === "REVOKED") throw E.revoked()
+    // BR-019 — khóa thiết bị: bắt buộc khi bật cờ; khi chưa bật, có gửi chữ ký thì vẫn phải đúng (không nhận chữ ký giả)
+    const hasKey = device.devicePublicKey !== null
+    if (ctx.requireDeviceKey || (hasKey && input.deviceSignature)) {
+      const ok = hasKey && !!input.deviceSignature && (await verifyDeviceSignature(device.devicePublicKey, challenge, input.deviceSignature))
+      if (!ok) throw E.deviceKey()
+    }
     const { newCounter } = await verifyAuthentication(ctx.rp, input.assertion, challenge, {
       credentialId: device.credentialId,
       publicKey: device.credentialPublicKey,
@@ -267,14 +296,22 @@ export async function submitCheck(tx: Tx, ctx: CheckContext, input: SubmitCheckI
   await assertOfficeNetwork(tx, ctx.ip) // kiểm lại IP (BR-005)
   assertKindAllowed(input.kind, await todayEvents(tx, ctx.userId, ctx.timeZone), ctx.timeZone)
 
+  // FR-022 — selfie chỉ cho lần chấm vào (AC-078: chấm ra không cần ảnh)
+  const selfie = input.kind === "IN" ? input.selfie : undefined
+  const selfieMissing = selfie === "missing"
   const [ev] = await tx.$queryRaw<{ id: string; occurred_at: Date; work_date: Date }[]>`
-    INSERT INTO attendance_events (id, user_id, kind, occurred_at, source, device_id, ip, created_by_id, idempotency_key)
+    INSERT INTO attendance_events (id, user_id, kind, occurred_at, source, device_id, ip, created_by_id, idempotency_key, selfie_missing)
     VALUES (gen_random_uuid(), ${ctx.userId}::uuid, ${input.kind}::attendance_kind, now(), ${source}::event_source,
-            ${deviceId}::uuid, ${ctx.ip}::inet, ${ctx.userId}::uuid, ${input.idempotencyKey})
+            ${deviceId}::uuid, ${ctx.ip}::inet, ${ctx.userId}::uuid, ${input.idempotencyKey}, ${selfieMissing})
     RETURNING id, occurred_at, work_date`
+  if (selfie && selfie !== "missing") {
+    await tx.selfie.create({ data: { attendanceEventId: ev!.id, objectKey: selfie.key, sizeBytes: selfie.sizeBytes } })
+  }
   const date = ev!.work_date.toISOString().slice(0, 10)
-  // MOD-04 trong cùng transaction (§4.8): vào → mở hộp (FR-014); ra → điểm treo, dư công, mốc chuỗi (FR-014 → FR-016)
-  if (input.kind === "IN") await openBox(tx, { userId: ctx.userId, date, inAt: ev!.occurred_at, source, timeZone: ctx.timeZone })
+  // MOD-04 trong cùng transaction (§4.8): vào → mở hộp (FR-014; thiếu selfie → không hộp, A-45); ra → dư công, mốc chuỗi
+  if (input.kind === "IN") {
+    await openBox(tx, { userId: ctx.userId, date, inAt: ev!.occurred_at, source, selfieMissing, timeZone: ctx.timeZone })
+  }
   else await settleDay(tx, { userId: ctx.userId, date, today: date, timeZone: ctx.timeZone })
   return receiptOf(tx, ev!.id, ctx.userId, ctx.timeZone)
 }

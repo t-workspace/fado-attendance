@@ -41,7 +41,7 @@ export function GiftBoxOverlay({
   box: Box
   boxKey: string
   /** Ngay sau khi chấm vào: giờ chấm + lời chúc ở đầu popup (thay biên nhận) */
-  intro?: { time: string; greeting: string }
+  intro?: { time: string; greeting: string; selfieSaved?: boolean }
   open: boolean
   onClose: () => void
 }) {
@@ -171,6 +171,7 @@ export function GiftBoxOverlay({
               <div className="flex flex-col items-center gap-1.5">
                 <span className="inline-flex items-center gap-1.5 rounded-full bg-success/20 px-3 py-1 text-sm font-semibold text-white">
                   <CheckIcon className="size-4" aria-hidden /> Chấm vào thành công · {intro.time}
+                  {intro.selfieSaved && " · 📷 Đã lưu ảnh"}
                 </span>
                 <p className="text-base text-white/85">{intro.greeting}</p>
               </div>

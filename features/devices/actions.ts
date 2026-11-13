@@ -4,11 +4,16 @@ import { revalidatePath } from "next/cache"
 import { headers } from "next/headers"
 import type { PublicKeyCredentialCreationOptionsJSON, RegistrationResponseJSON } from "@simplewebauthn/server"
 import { z } from "zod"
+import { assertPolicyAccepted } from "@/features/policy/policy"
 import { requireUser } from "@/lib/auth"
+import { db } from "@/lib/db"
 import { env } from "@/lib/env"
 import { toActionError, type ActionResult } from "@/lib/errors"
 import { Prisma, type DeviceStatus } from "@/lib/generated/prisma/client"
+import { deviceJwkSchema } from "@/lib/device-key"
+import { localDate } from "@/lib/time"
 import { buildRegistrationOptions, challengeOf, verifyRegistration, type RpConfig } from "@/lib/webauthn"
+import { MSG_DEVICE_KEY_UNSUPPORTED } from "./labels"
 import { liveCredentialsOf, saveRegisteredDevice, saveRegistrationChallenge } from "./registration"
 import { finishRegistrationSchema } from "./schema"
 
@@ -17,11 +22,12 @@ const rp = (): RpConfig => ({ rpID: env.WEBAUTHN_RP_ID, origin: env.WEBAUTHN_ORI
 /**
  * API-006 startDeviceRegistration — FR-005, PER-002 (của mình).
  * Tạo challenge REGISTER hết hạn 60 s (BR-004), trả options WebAuthn.
- * (Phase 2: thêm `requirePolicyAccepted()` — BR-021, M6-01.)
+ * BR-021 (M6-01): chưa đồng ý nội quy đang hiệu lực → POLICY_NOT_ACCEPTED.
  */
 export async function startDeviceRegistration(): Promise<ActionResult<PublicKeyCredentialCreationOptionsJSON>> {
   const user = await requireUser() // redirect phải nằm ngoài try (Next.js)
   try {
+    await assertPolicyAccepted(db, user.id, localDate(new Date(), env.APP_TIMEZONE))
     const options = await buildRegistrationOptions(rp(), user, await liveCredentialsOf(user.id))
     await saveRegistrationChallenge(user.id, options.challenge)
     return { ok: true, data: options }
@@ -37,11 +43,17 @@ export async function startDeviceRegistration(): Promise<ActionResult<PublicKeyC
 export async function finishDeviceRegistration(input: unknown): Promise<ActionResult<{ deviceId: string; status: DeviceStatus }>> {
   const user = await requireUser()
   try {
-    const { attestation, label } = finishRegistrationSchema.parse(input)
+    await assertPolicyAccepted(db, user.id, localDate(new Date(), env.APP_TIMEZONE))
+    const { attestation, label, deviceKeyJwk } = finishRegistrationSchema.parse(input)
+    // FR-021 — khóa thiết bị bổ sung: sai định dạng → từ chối; thiếu → chỉ từ chối khi đã bắt buộc (BR-019)
+    const deviceKey = deviceKeyJwk ? deviceJwkSchema.parse(deviceKeyJwk) : null
+    if (!deviceKey && env.REQUIRE_DEVICE_KEY === "1") {
+      return { ok: false, error: { code: "DEVICE_KEY_UNSUPPORTED", message: MSG_DEVICE_KEY_UNSUPPORTED } }
+    }
     const challenge = challengeOf(attestation)
     const credential = await verifyRegistration(rp(), attestation as RegistrationResponseJSON, challenge)
     const userAgent = (await headers()).get("user-agent")?.slice(0, 500) ?? null
-    const device = await saveRegisteredDevice({ userId: user.id, challenge, label, credential, userAgent })
+    const device = await saveRegisteredDevice({ userId: user.id, challenge, label, credential, userAgent, deviceKey })
     revalidatePath("/me/device")
     revalidatePath("/hr/devices")
     return { ok: true, data: { deviceId: device.id, status: device.status } }

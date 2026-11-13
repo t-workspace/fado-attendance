@@ -30,8 +30,10 @@ export function saveRegisteredDevice(input: {
   label: string
   credential: RegisteredCredential
   userAgent: string | null
+  /** FR-021 — khóa công khai của khóa thiết bị bổ sung (đã kiểm định dạng) */
+  deviceKey?: { kty: string; crv: string; x: string; y: string } | null
 }) {
-  const { userId, challenge, label, credential: c, userAgent } = input
+  const { userId, challenge, label, credential: c, userAgent, deviceKey } = input
   return withTransaction(async (tx) => {
     const consumed = await tx.$executeRaw`
       UPDATE webauthn_challenges SET used_at = now()
@@ -54,6 +56,7 @@ export function saveRegisteredDevice(input: {
         backupEligible: c.backupEligible,
         backupState: c.backupState,
         userAgent,
+        ...(deviceKey ? { devicePublicKey: deviceKey } : {}),
       },
       select: { id: true, status: true },
     })

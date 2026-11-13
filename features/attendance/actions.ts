@@ -7,12 +7,14 @@ import { z } from "zod"
 import { requireRole, requireUser } from "@/lib/auth"
 import { clientIpFrom } from "@/lib/client-ip"
 import { db } from "@/lib/db"
-import { env } from "@/lib/env"
+import { env, selfieEnabled } from "@/lib/env"
 import { toActionError, type ActionResult } from "@/lib/errors"
-import { localTime } from "@/lib/time"
+import { localDate, localTime } from "@/lib/time"
+import { assertPolicyAccepted } from "@/features/policy/policy"
 import { withTransaction } from "@/lib/transaction"
 import { deleteCalendarDay as deleteDay, upsertCalendarDay as upsertDay, type CalendarDayRow } from "./calendar"
 import { isOneInPerDayViolation, startCheck as start, submitCheck as submit, todayEvents, type CheckContext, type CheckReceipt, type StartCheckResult } from "./check"
+import { decodeSelfie, SELFIE_MAX_BYTES, selfieUrlForEvent, uploadSelfie } from "./selfie"
 import { deleteOfficeNetwork as deleteNetwork, normalizeCidr, upsertOfficeNetwork as upsertNetwork, type OfficeNetworkRow } from "./networks"
 
 const kindSchema = z.enum(["IN", "OUT"])
@@ -29,7 +31,12 @@ const submitSchema = z.object({
   kind: kindSchema,
   assertion: assertionSchema.optional(),
   challenge: b64url.max(128).optional(),
+  deviceSignature: b64url.max(128).optional(),
   idempotencyKey: z.string().uuid(),
+  /** FR-022 — ảnh JPEG base64 (không tiền tố data:), hoặc "missing" khi không chụp được */
+  selfie: z
+    .union([z.object({ base64: z.string().max(Math.ceil((SELFIE_MAX_BYTES * 4) / 3) + 16).regex(/^[A-Za-z0-9+/]+=*$/) }), z.literal("missing")])
+    .optional(),
 })
 
 /** Ngữ cảnh chấm: IP thật lấy từ proxy tin cậy (ADR-010, AC-025) — không tin header trình duyệt tự gửi. */
@@ -40,6 +47,7 @@ async function contextFor(userId: string): Promise<CheckContext> {
     ip: clientIpFrom(h.get("x-forwarded-for"), env.TRUSTED_PROXY_HOPS),
     timeZone: env.APP_TIMEZONE,
     rp: { rpID: env.WEBAUTHN_RP_ID, origin: env.WEBAUTHN_ORIGIN },
+    requireDeviceKey: env.REQUIRE_DEVICE_KEY === "1",
   }
 }
 
@@ -47,6 +55,7 @@ async function contextFor(userId: string): Promise<CheckContext> {
 export async function startCheck(input: { kind: "IN" | "OUT" }): Promise<ActionResult<StartCheckResult>> {
   const user = await requireUser() // redirect nằm ngoài try (Next.js)
   try {
+    await assertPolicyAccepted(db, user.id, localDate(new Date(), env.APP_TIMEZONE)) // BR-021
     return { ok: true, data: await start(db, await contextFor(user.id), kindSchema.parse(input?.kind)) }
   } catch (e) {
     if (e instanceof z.ZodError) return { ok: false, error: { code: "VALIDATION_ERROR", message: "Dữ liệu không hợp lệ" } }
@@ -59,9 +68,16 @@ export async function submitCheck(input: unknown): Promise<ActionResult<CheckRec
   const user = await requireUser()
   try {
     const parsed = submitSchema.parse(input)
+    await assertPolicyAccepted(db, user.id, localDate(new Date(), env.APP_TIMEZONE)) // BR-021
     const ctx = await contextFor(user.id)
+    // FR-022 — chấm vào khi bật selfie: kiểm + upload ảnh TRƯỚC transaction (không gọi storage trong tx — §4.8);
+    // giao dịch lỗi sau đó → object mồ côi, cron API-024 dọn
+    let selfie: { key: string; sizeBytes: number } | "missing" | undefined
+    if (parsed.kind === "IN" && selfieEnabled()) {
+      selfie = parsed.selfie && parsed.selfie !== "missing" ? await uploadSelfie(decodeSelfie(parsed.selfie.base64)) : "missing"
+    }
     const receipt = await withTransaction((tx) =>
-      submit(tx, ctx, { ...parsed, assertion: parsed.assertion as AuthenticationResponseJSON | undefined }),
+      submit(tx, ctx, { ...parsed, assertion: parsed.assertion as AuthenticationResponseJSON | undefined, selfie }),
     )
     revalidatePath("/")
     return { ok: true, data: receipt }
@@ -143,6 +159,18 @@ export async function deleteCalendarDay(input: { date: string }): Promise<Action
     revalidatePath("/admin/settings")
     revalidatePath("/")
     return { ok: true, data: r }
+  } catch (e) {
+    if (e instanceof z.ZodError) return { ok: false, error: { code: "VALIDATION_ERROR", message: "Dữ liệu không hợp lệ" } }
+    return toActionError(e)
+  }
+}
+
+/** API-023 getSelfieUrl — FR-023, PER-009 (chỉ HR). URL ảnh hết hạn sau 5 phút; ảnh quá 60 ngày → "Ảnh đã hết hạn lưu". */
+export async function getSelfieUrl(input: { eventId: string }): Promise<ActionResult<{ url: string }>> {
+  await requireRole("HR")
+  try {
+    const eventId = z.string().uuid().parse(input?.eventId)
+    return { ok: true, data: { url: await selfieUrlForEvent(db, eventId) } }
   } catch (e) {
     if (e instanceof z.ZodError) return { ok: false, error: { code: "VALIDATION_ERROR", message: "Dữ liệu không hợp lệ" } }
     return toActionError(e)

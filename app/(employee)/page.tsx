@@ -9,12 +9,14 @@ import { DeviceSetupCard } from "@/features/attendance/components/device-setup-c
 import { formatDuration } from "@/features/attendance/engine/work-minutes"
 import { DAY_STATUS, MSG_NOT_WORKDAY } from "@/features/attendance/labels"
 import { matchNetwork } from "@/features/attendance/networks"
+import { PolicyRequiredCard } from "@/features/policy/components/policy-required-card"
+import { policyStatus } from "@/features/policy/policy"
 import { StreakCard } from "@/features/rewards/components/streak-card"
 import { TodayBox } from "@/features/rewards/components/today-box"
 import { requireUser } from "@/lib/auth"
 import { clientIpFrom } from "@/lib/client-ip"
 import { db } from "@/lib/db"
-import { env } from "@/lib/env"
+import { env, selfieEnabled } from "@/lib/env"
 import { formatDateTime } from "@/lib/format"
 import { localDate } from "@/lib/time"
 
@@ -37,11 +39,12 @@ function greetingFor(hour: number) {
 export default async function HomePage() {
   const user = await requireUser()
   const h = await headers()
-  const [today, network] = await Promise.all([
+  const now = new Date()
+  const [today, network, policy] = await Promise.all([
     getTodayStatus(db, user.id, env.APP_TIMEZONE),
     matchNetwork(db, clientIpFrom(h.get("x-forwarded-for"), env.TRUSTED_PROXY_HOPS)),
+    policyStatus(db, user.id, localDate(now, env.APP_TIMEZONE)),
   ])
-  const now = new Date()
   const parts = new Intl.DateTimeFormat("vi-VN", {
     timeZone: env.APP_TIMEZONE,
     hour: "2-digit",
@@ -125,12 +128,16 @@ export default async function HomePage() {
 
       {today.attendanceExempt ? (
         <p className="text-center text-sm text-muted-foreground">Tài khoản của bạn không cần chấm công.</p>
+      ) : policy.required ? (
+        // BR-021 — chưa đồng ý nội quy đang hiệu lực: không có nút Chấm (AC-082)
+        <PolicyRequiredCard />
       ) : (
         <>
           {today.device === "ACTIVE" || today.device === "EXCEPTION" ? (
             <CheckButton
               kind={today.inTime ? "OUT" : "IN"}
               boxKey={boxKey}
+              selfie={selfieEnabled()}
               activeDevice={today.activeDevice && devicePart(today.activeDevice)}
               pendingDevice={today.pendingDevice && devicePart(today.pendingDevice)}
             />

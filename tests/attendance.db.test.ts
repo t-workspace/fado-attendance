@@ -326,6 +326,65 @@ describe.skipIf(!hasDb)("FR-008 / FR-009 / FR-010 chấm vào, chấm ra (databa
       expect(await startCode(active.id)).toBe("OK")
     }))
 
+  // ===== M6-02 FR-021 khóa thiết bị bổ sung (BR-019) =====
+
+  async function deviceKey() {
+    const pair = await crypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, false, ["sign", "verify"])
+    const { kty, crv, x, y } = await crypto.subtle.exportKey("jwk", pair.publicKey)
+    const sign = async (msg: string) =>
+      Buffer.from(await crypto.subtle.sign({ name: "ECDSA", hash: "SHA-256" }, pair.privateKey, new TextEncoder().encode(msg))).toString("base64url")
+    return { jwk: { kty, crv, x, y }, sign }
+  }
+  /** Chấm bằng Passkey kèm (hoặc không) chữ ký khóa thiết bị; trả mã lỗi hoặc "OK". */
+  async function keyedCheck(tx: Tx, userId: string, cred: SoftCredential, o: { require: boolean; sign?: (c: string) => Promise<string> }) {
+    const c = { ...ctx(userId), requireDeviceKey: o.require }
+    const s = await check.startCheck(tx, c, "IN")
+    if (s.mode !== "PASSKEY") throw new Error("expected PASSKEY")
+    const assertion = softAssertion(cred, { ...rp, challenge: s.options.challenge })
+    const deviceSignature = o.sign ? await o.sign(s.options.challenge) : undefined
+    return check.submitCheck(tx, c, { kind: "IN", assertion, deviceSignature, idempotencyKey: randomUUID() }).then(
+      () => "OK",
+      (e: { code: string }) => e.code,
+    )
+  }
+
+  it("AC-074 đã đăng ký Passkey + khóa thiết bị, bật bắt buộc → chấm vào hợp lệ", () =>
+    inRollback(async (tx) => {
+      await setupNetworks(tx)
+      const hr = await newUser(tx, "HR")
+      const c = await newUser(tx, "C")
+      const key = await deviceKey()
+      const { device, cred } = await newDevice(tx, c.id, "ACTIVE", hr.id)
+      await tx.device.update({ where: { id: device.id }, data: { devicePublicKey: key.jwk } })
+      expect(await keyedCheck(tx, c.id, cred, { require: true, sign: key.sign })).toBe("OK")
+    }))
+
+  it("AC-073 Passkey đồng bộ sang máy tính (không có khóa thiết bị) → \"Thiết bị chưa được đăng ký\", không ghi; khóa máy khác cũng bị từ chối", () =>
+    inRollback(async (tx) => {
+      await setupNetworks(tx)
+      const hr = await newUser(tx, "HR")
+      const c = await newUser(tx, "C")
+      const key = await deviceKey()
+      const other = await deviceKey()
+      const { device, cred } = await newDevice(tx, c.id, "ACTIVE", hr.id)
+      await tx.device.update({ where: { id: device.id }, data: { devicePublicKey: key.jwk } })
+      expect(await keyedCheck(tx, c.id, cred, { require: true })).toBe("DEVICE_KEY_INVALID")
+      expect(await keyedCheck(tx, c.id, cred, { require: true, sign: other.sign })).toBe("DEVICE_KEY_INVALID")
+      // Chưa bật bắt buộc nhưng gửi chữ ký giả → vẫn từ chối
+      expect(await keyedCheck(tx, c.id, cred, { require: false, sign: other.sign })).toBe("DEVICE_KEY_INVALID")
+      expect(await tx.attendanceEvent.count({ where: { userId: c.id } })).toBe(0)
+    }))
+
+  it("AC-075 thiết bị đăng ký khi chưa có khóa (hoặc đã xoá dữ liệu): bật bắt buộc → phải đăng ký lại; chưa bật → vẫn chấm được", () =>
+    inRollback(async (tx) => {
+      await setupNetworks(tx)
+      const hr = await newUser(tx, "HR")
+      const c = await newUser(tx, "C")
+      const { cred } = await newDevice(tx, c.id, "ACTIVE", hr.id) // devicePublicKey = null
+      expect(await keyedCheck(tx, c.id, cred, { require: true })).toBe("DEVICE_KEY_INVALID")
+      expect(await keyedCheck(tx, c.id, cred, { require: false })).toBe("OK")
+    }))
+
   it("FR-010 dải IP: chuẩn hoá, từ chối dải có bit host", async () => {
     await expect(normalizeCidr(db, "203.0.113.9")).resolves.toBe("203.0.113.9/32")
     await expect(normalizeCidr(db, "2001:db8:1::/48")).resolves.toBe("2001:db8:1::/48")

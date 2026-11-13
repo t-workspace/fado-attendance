@@ -18,6 +18,8 @@ const ACTION_LABELS: Record<string, string> = {
   "greeting.delete": "Xoá câu chúc",
   "reward_rule_set.create": "Lưu quy tắc điểm",
   "point.adjust": "Điều chỉnh điểm",
+  "policy_version.create": "Ban hành nội quy",
+  "policy.accept": "Đồng ý nội quy",
 }
 
 /** Nhãn thao tác hiển thị ở SCR-020; lần thử bị BR-001 chặn có hậu tố ".denied". */

@@ -16,10 +16,14 @@ export const registrationResponseSchema = z.object({
   clientExtensionResults: z.record(z.string(), z.unknown()).default({}),
 })
 
-/** API-007 input — `deviceKeyJwk` (FR-021) thêm ở M6-02. */
+/**
+ * API-007 input. `deviceKeyJwk` (FR-021): khóa công khai của khóa thiết bị bổ sung — chỉ nhận dạng thô ở đây, kiểm đủ
+ * (EC P-256, x/y 32 byte) bằng `deviceJwkSchema` ở server (`lib/device-key`, không import được từ client).
+ */
 export const finishRegistrationSchema = z.object({
   attestation: registrationResponseSchema,
   label: z.string().trim().min(1).max(60),
+  deviceKeyJwk: z.record(z.string(), z.unknown()).nullish(),
 })
 
 export type FinishRegistrationInput = z.input<typeof finishRegistrationSchema>

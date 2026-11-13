@@ -8,6 +8,8 @@ import { listCalendarDays } from "@/features/attendance/calendar"
 import { CalendarDayForm, CalendarDayRowItem } from "@/features/attendance/components/calendar-days"
 import { OfficeNetworkForm, OfficeNetworkRowItem } from "@/features/attendance/components/office-networks"
 import { listOfficeNetworks, matchNetwork } from "@/features/attendance/networks"
+import { PolicyManager } from "@/features/policy/components/policy-manager"
+import { policyAdminView } from "@/features/policy/policy"
 import { GreetingsManager } from "@/features/rewards/components/greetings-manager"
 import { RuleSetSummary } from "@/features/rewards/components/rule-set-card"
 import { listGreetings } from "@/features/rewards/greetings"
@@ -33,12 +35,13 @@ export default async function SettingsPage({ searchParams }: PageProps<"/admin/s
   const yearParam = Number((await searchParams).year)
   const year = Number.isInteger(yearParam) && Math.abs(yearParam - thisYear) <= 5 ? yearParam : thisYear
   const ip = clientIpFrom((await headers()).get("x-forwarded-for"), env.TRUSTED_PROXY_HOPS)
-  const [networks, match, days, greetings, rules] = await Promise.all([
+  const [networks, match, days, greetings, rules, policy] = await Promise.all([
     listOfficeNetworks(db),
     matchNetwork(db, ip),
     listCalendarDays(db, year),
     listGreetings(db),
     currentRuleSets(db, today),
+    policyAdminView(db, today),
   ])
 
   return (
@@ -109,6 +112,19 @@ export default async function SettingsPage({ searchParams }: PageProps<"/admin/s
           )}
         </CardContent>
       </Card>
+      <Card id="policy">
+        <CardHeader>
+          <CardTitle>Nội quy & điều khoản dữ liệu</CardTitle>
+          <CardDescription>
+            Nhân viên phải đọc và đồng ý phiên bản đang hiệu lực trước khi chấm công, đăng ký thiết bị (FR-024). Nội dung do HR
+            soạn — dán vào đây rồi ban hành.
+          </CardDescription>
+        </CardHeader>
+        <CardContent>
+          <PolicyManager current={policy.current} upcoming={policy.upcoming} accepted={policy.accepted} staff={policy.staff} today={today} />
+        </CardContent>
+      </Card>
+
       <Card id="greetings">
         <CardHeader>
           <CardTitle>Lời chúc</CardTitle>

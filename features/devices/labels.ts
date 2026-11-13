@@ -24,6 +24,10 @@ export function guessDeviceLabel(userAgent: string): string {
 export const MSG_CANCELLED = "Bạn đã hủy đăng ký"
 export const MSG_UNSUPPORTED = "Máy này chưa hỗ trợ Passkey (vân tay/FaceID). Bạn liên hệ HR để được bật ngoại lệ thiết bị."
 
+/** FR-021 — trình duyệt không tạo / lưu được khóa thiết bị (quá cũ, chế độ ẩn danh, chặn bộ nhớ trang web). */
+export const MSG_DEVICE_KEY_UNSUPPORTED =
+  "Trình duyệt này không lưu được khóa thiết bị (chế độ ẩn danh hoặc trình duyệt cũ). Hãy mở bằng Safari / Chrome thường, hoặc liên hệ HR."
+
 /**
  * Lỗi từ `startRegistration` (WebAuthn) → câu cho nhân viên (UC-002 E1, E2 — AC-010).
  * `name` theo DOMException / WebAuthnError của trình duyệt.
