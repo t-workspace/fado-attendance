@@ -30,7 +30,7 @@ export type DayStatus =
   | "NEEDS_REVIEW" // Cần HR kiểm tra (giờ ra trước giờ vào — UC-005 E1)
   | "IN_PROGRESS" // Đang làm (hôm nay, đã vào, chưa ra)
   | "NOT_CHECKED_IN" // Chưa chấm (hôm nay, chưa vào)
-  | "DAY_OFF" // Thứ 7 / Chủ nhật không phải ngày làm bù
+  | "DAY_OFF" // Ngày nghỉ hằng tuần (Chủ nhật; Thứ 7 trước 16/11/2026) không phải ngày làm bù
   | "UPCOMING" // Ngày chưa tới
 
 export type DaySuffix = "BC" | "CH" | "SC"
@@ -50,6 +50,8 @@ export type DayInput = {
   leave?: "FULL" | "HALF" | null
   /** Đơn công tác đã duyệt (FR-034, M9-02) */
   trip?: boolean
+  /** Đơn làm việc tại nhà đã duyệt (BR-033, M9-07): công tính theo giờ chấm như thường; chuỗi giữ, không cộng */
+  wfh?: "FULL" | "AM" | "PM" | null
 }
 
 export type DayResult = {
@@ -73,6 +75,8 @@ export type DayResult = {
   /** Ngày tính là "Đúng giờ" cho chuỗi (FR-016) */
   onTime: boolean
   calendarName: string | null
+  /** Có đơn WFH đã duyệt (cả ngày hoặc một buổi) — BR-033 */
+  wfh: boolean
 }
 
 const SUFFIX: Partial<Record<EventSourceKind, DaySuffix>> = { CORRECTION: "BC", PROXY: "CH", INCIDENT: "SC" }
@@ -107,7 +111,7 @@ export function computeDay(input: DayInput): DayResult {
   const base = {
     date, workday, suffixes, inAt: firstIn?.occurredAt ?? null, outAt: lastOut?.occurredAt ?? null,
     workMinutes, missingMinutes: workMinutes === null ? 0 : Math.max(0, FULL_DAY_MINUTES - workMinutes),
-    late, after20h, onTime: false, calendarName: calendar?.name ?? null,
+    late, after20h, onTime: false, calendarName: calendar?.name ?? null, wfh: !!input.wfh,
   }
   const r = (status: DayStatus, credit: DayResult["credit"], symbol: string): DayResult => ({ ...base, status, credit, symbol })
 

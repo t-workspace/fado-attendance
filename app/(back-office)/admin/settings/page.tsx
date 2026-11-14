@@ -83,7 +83,7 @@ export default async function SettingsPage({ searchParams }: PageProps<"/admin/s
         <CardHeader>
           <CardTitle>Lịch làm việc</CardTitle>
           <CardDescription>
-            Ngày làm việc là Thứ 2 – Thứ 6, trừ ngày lễ và nghỉ bù; cộng ngày làm bù. Chấm công ngày không làm việc vẫn được ghi nhận nhưng
+            Ngày làm việc là Thứ 2 – Thứ 7 (từ 16/11/2026; trước đó Thứ 2 – Thứ 6), trừ ngày lễ và nghỉ bù; cộng ngày làm bù (Chủ nhật). Chấm công ngày không làm việc vẫn được ghi nhận nhưng
             không tính công. Sửa lịch thì công các ngày liên quan được tính lại ngay.
           </CardDescription>
         </CardHeader>

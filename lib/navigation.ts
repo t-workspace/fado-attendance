@@ -22,7 +22,7 @@ export const EMPLOYEE_TABS = [
 export const EMPLOYEE_SCREENS: Record<string, Screen> = {
   rewards: { id: "SCR-006", title: "Thành tích & ví", href: "/rewards", roles: ["EMPLOYEE"], uc: "UC-007", fr: "FR-016 → FR-019", task: "M4-05, M4-06, M5-01", description: "Số dư điểm, lịch sử, 🔥 chuỗi đúng giờ, hạng chuyên cần tháng." },
   solace: { id: "SCR-010", title: "Đổi quà Solace", href: "/rewards/solace", roles: ["EMPLOYEE"], uc: "UC-018", fr: "FR-039, FR-040", task: "M10-01, M10-02", description: "Chọn món, nhận phiếu QR 15 phút, đưa quầy quét." },
-  requests: { id: "SCR-008", title: "Đơn của tôi", href: "/requests", roles: ["EMPLOYEE"], uc: "UC-010, UC-015, UC-016", fr: "FR-025, FR-026, FR-033, FR-034", task: "M7-01, M9-01, M9-02", description: "Tạo đơn bù công, nghỉ phép (cả / nửa ngày), công tác; xem trạng thái." },
+  requests: { id: "SCR-008", title: "Đơn của tôi", href: "/requests", roles: ["EMPLOYEE"], uc: "UC-010, UC-015, UC-016", fr: "FR-025, FR-026, FR-033, FR-034", task: "M7-01, M9-01, M9-02", description: "Tạo đơn nghỉ phép, làm việc tại nhà (cả ngày / theo buổi); sau: bù công, công tác. Xem trạng thái, hủy đơn chờ." },
   device: { id: "SCR-004", title: "Thiết bị của tôi", href: "/me/device", roles: ["EMPLOYEE"], uc: "UC-002", fr: "FR-005, FR-021", task: "M1-01, M6-02", description: "Đăng ký điện thoại bằng vân tay/FaceID (Passkey), chờ HR duyệt." },
   calendar: { id: "SCR-007", title: "Lịch công của tôi", href: "/me/calendar", roles: ["EMPLOYEE"], uc: "UC-017", fr: "FR-035", task: "M9-03", description: "Lịch tháng có ký hiệu từng ngày, giờ vào/ra." },
   policy: { id: "SCR-005", title: "Nội quy & điều khoản dữ liệu", href: "/policy", roles: ["EMPLOYEE"], uc: "UC-002", fr: "FR-024", task: "M6-01", description: "Đọc và đồng ý nội quy chấm công, điều khoản ảnh selfie và Telegram." },
@@ -36,7 +36,7 @@ export const BACK_OFFICE_GROUPS: NavGroup[] = [
     roles: ["HR"],
     items: [
       { id: "SCR-011", title: "Thiết bị & ngoại lệ", href: "/hr/devices", roles: ["HR"], uc: "UC-002", fr: "FR-006, FR-007", task: "M1-02, M1-03", description: "Duyệt, từ chối, thu hồi thiết bị; bật ngoại lệ thiết bị ≤ 14 ngày." },
-      { id: "SCR-012", title: "Đơn chờ duyệt", href: "/hr/requests", roles: ["HR"], uc: "UC-010, UC-015, UC-016", fr: "FR-026", task: "M7-01", description: "Duyệt / từ chối đơn bù công, nghỉ phép, công tác." },
+      { id: "SCR-012", title: "Đơn chờ duyệt", href: "/hr/requests", roles: ["HR"], uc: "UC-010, UC-015, UC-016", fr: "FR-026", task: "M9-01, M9-07", description: "Duyệt / từ chối đơn nghỉ phép, làm việc tại nhà (sau: bù công, công tác)." },
       { id: "SCR-013", title: "Chấm hộ", href: "/hr/proxy", roles: ["HR"], uc: "UC-011", fr: "FR-027", task: "M7-02", description: "Chấm vào/ra cho người có mặt trước HR, bắt buộc lý do." },
       { id: "SCR-014", title: "Sự cố & báo lỗi", href: "/hr/incidents", roles: ["HR"], uc: "UC-012", fr: "FR-028, FR-029", task: "M7-03, M7-04", description: "Khai báo sự cố, bù công hàng loạt; xem báo lỗi chấm công." },
       { id: "SCR-015", title: "Bảng công tháng", href: "/hr/timesheet", roles: ["HR"], uc: "UC-017", fr: "FR-036, FR-037", task: "M9-04, M9-05", description: "Bảng công theo ký hiệu, xuất Excel 2 sheet." },

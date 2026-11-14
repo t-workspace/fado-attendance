@@ -68,8 +68,8 @@ export function CalendarDayForm({ defaultDate }: { defaultDate: string }) {
           aria-invalid={!!hint}
         >
           <option value="HOLIDAY">Ngày lễ (nghỉ)</option>
-          <option value="COMPENSATORY_OFF">Nghỉ bù (T2–T6 được nghỉ)</option>
-          <option value="MAKEUP_WORKDAY">Làm bù (T7/CN đi làm)</option>
+          <option value="COMPENSATORY_OFF">Nghỉ bù (ngày làm việc được nghỉ)</option>
+          <option value="MAKEUP_WORKDAY">Làm bù (Chủ nhật đi làm)</option>
         </select>
       </div>
       <div className="flex flex-col gap-1.5">

@@ -1,6 +1,6 @@
 import "server-only"
 import { computeDays, firstDayOf } from "@/features/attendance/days"
-import { addDays, isoWeekday } from "@/features/attendance/engine/workday"
+import { addDays, isoWeekday, isWeekend } from "@/features/attendance/engine/workday"
 import type { db } from "@/lib/db"
 import type { Tx } from "@/lib/transaction"
 import { computeStreak, milestonePoints, nextMilestone, unpaidMilestones, type StreakMark, type StreakResult } from "./engine/streak"
@@ -45,14 +45,18 @@ export async function payMilestones(tx: Tx, input: { userId: string; today: stri
   return out
 }
 
-export type StripCell = { date: string; mark: StreakMark | "future" | "none" }
+export type StripCell = { date: string; mark: StreakMark | "future" | "none" | "off" }
 
-/** Dải T2–T6 của 2 tuần gần nhất (STYLE_DESIGN §6: ✓ đúng giờ, ● giữ chuỗi, ✕ đứt, trống tương lai). */
+/**
+ * Dải T2–T7 của 2 tuần gần nhất (STYLE_DESIGN §6: ✓ đúng giờ, ● giữ chuỗi, ✕ đứt, trống tương lai).
+ * Thứ 7 trước 16/11/2026 là ngày nghỉ (BR-009 sửa 14/11) → ô "off".
+ */
 export function weekStrip(streak: Pick<StreakResult, "marks">, today: string): StripCell[][] {
   const monday = addDays(today, -(isoWeekday(today) - 1))
   return [addDays(monday, -7), monday].map((start) =>
-    [0, 1, 2, 3, 4].map((i) => {
+    [0, 1, 2, 3, 4, 5].map((i) => {
       const date = addDays(start, i)
+      if (isWeekend(date)) return { date, mark: "off" as const }
       return { date, mark: date > today ? "future" : (streak.marks.get(date) ?? "none") }
     }),
   )

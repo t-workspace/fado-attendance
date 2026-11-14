@@ -3,7 +3,7 @@
  */
 import { describe, expect, it } from "vitest"
 import { computeDay, daySymbol, type DayEvent, type DayInput, type EventSourceKind } from "@/features/attendance/engine/compute-day"
-import { calendarKindError, formatYmd, isoWeekday, isWorkday, isYmd } from "@/features/attendance/engine/workday"
+import { calendarKindError, formatYmd, isoWeekday, isWorkday, isYmd, workdaysPerWeek } from "@/features/attendance/engine/workday"
 import { formatCredit } from "@/features/attendance/labels"
 import { localDate, localTime } from "@/lib/time"
 
@@ -140,9 +140,9 @@ describe("FR-012 lịch làm việc (BR-009)", () => {
     expect(computeDay({ date: "2027-01-01", today: "2027-01-04", timeZone: TZ, events: [] })).toMatchObject({ status: "ABSENT" })
   })
 
-  it("AC-037 Admin khai một Thứ 7 là ngày làm bù, chấm 08:20–17:30 → tính như ngày làm việc, Đúng giờ", () => {
-    const sat = "2026-11-21"
-    expect(isoWeekday(sat)).toBe(6)
+  it("AC-037 (sửa 14/11 — T2–T7) Admin khai một Chủ nhật là ngày làm bù, chấm 08:20–17:30 → tính như ngày làm việc, Đúng giờ", () => {
+    const sat = "2026-11-22"
+    expect(isoWeekday(sat)).toBe(7)
     const d = computeDay({
       date: sat, today: AFTER, timeZone: TZ, calendar: { kind: "MAKEUP_WORKDAY", name: "Làm bù" },
       events: [ev("IN", sat, "08:20"), ev("OUT", sat, "17:30")],
@@ -151,23 +151,32 @@ describe("FR-012 lịch làm việc (BR-009)", () => {
   })
 
   it("AC-038 Chủ nhật không phải ngày làm bù, chấm vào 09:00 → ghi nhận, 0 công", () => {
-    const sun = "2026-11-22"
+    const sun = "2026-11-29"
     const d = computeDay({ date: sun, today: AFTER, timeZone: TZ, events: [ev("IN", sun, "09:00")] })
     expect(d).toMatchObject({ workday: false, status: "DAY_OFF", credit: 0, symbol: "", onTime: false })
     expect(localTime(d.inAt!, TZ)).toBe("09:00") // giờ thật vẫn ghi nhận
   })
 
-  it("BR-009 ngày làm việc: T2–T6 trừ lễ / nghỉ bù, cộng làm bù", () => {
+  it("BR-009 (sửa 14/11) ngày làm việc: T2–T7 từ 16/11/2026 (trước đó T2–T6) trừ lễ / nghỉ bù, cộng làm bù", () => {
     expect(isWorkday("2026-11-16")).toBe(true) // Thứ 2
-    expect(isWorkday("2026-11-21")).toBe(false) // Thứ 7
+    expect(isWorkday("2026-11-14")).toBe(false) // Thứ 7 trước 16/11
+    expect(isWorkday("2026-11-21")).toBe(true) // Thứ 7 từ 16/11
+    expect(isWorkday("2026-11-22")).toBe(false) // Chủ nhật
     expect(isWorkday("2026-11-24", { kind: "HOLIDAY", name: "Ngày Văn hóa Việt Nam" })).toBe(false)
     expect(isWorkday("2027-02-10", { kind: "COMPENSATORY_OFF", name: "Nghỉ bù" })).toBe(false)
-    expect(isWorkday("2026-11-21", { kind: "MAKEUP_WORKDAY", name: "Làm bù" })).toBe(true)
+    expect(isWorkday("2026-11-14", { kind: "MAKEUP_WORKDAY", name: "Làm bù" })).toBe(true)
+    expect(isWorkday("2026-11-21", { kind: "COMPENSATORY_OFF", name: "Nghỉ bù" })).toBe(false)
+    expect(workdaysPerWeek("2026-11-14")).toBe(5)
+    expect(workdaysPerWeek("2026-11-16")).toBe(6)
   })
 
   it("loại ngày phải khớp thứ (giống CHECK của database); định dạng ngày", () => {
-    expect(calendarKindError("2026-11-18", "MAKEUP_WORKDAY")).toMatch(/Thứ 7 hoặc Chủ nhật/)
-    expect(calendarKindError("2026-11-21", "COMPENSATORY_OFF")).toMatch(/Thứ 2 đến Thứ 6/)
+    expect(calendarKindError("2026-11-11", "MAKEUP_WORKDAY")).toMatch(/Thứ 7 hoặc Chủ nhật/) // trước 16/11
+    expect(calendarKindError("2026-11-14", "COMPENSATORY_OFF")).toMatch(/Thứ 2 đến Thứ 6/)
+    expect(calendarKindError("2026-11-21", "MAKEUP_WORKDAY")).toMatch(/phải là Chủ nhật/) // Thứ 7 từ 16/11
+    expect(calendarKindError("2026-11-21", "COMPENSATORY_OFF")).toBeNull()
+    expect(calendarKindError("2026-11-22", "COMPENSATORY_OFF")).toMatch(/Thứ 2 đến Thứ 7/)
+    expect(calendarKindError("2026-11-22", "MAKEUP_WORKDAY")).toBeNull()
     expect(calendarKindError("2026-11-21", "HOLIDAY")).toBeNull()
     expect(isYmd("2026-02-30")).toBe(false)
     expect(isYmd("2026-11-24")).toBe(true)

@@ -76,13 +76,13 @@ describe.skipIf(!hasDb)("FR-012 lịch làm việc, FR-011 trạng thái ngày (
       await expect(cal.deleteCalendarDay(tx, admin, "2030-01-01")).rejects.toMatchObject({ code: "NOT_FOUND" })
     }))
 
-  it("API-021 làm bù vào ngày thường / nghỉ bù vào cuối tuần / tên trống → báo lỗi, không lưu; database cũng chặn (CHECK)", () =>
+  it("API-021 (T2–T7 từ 16/11/2026) làm bù vào ngày thường / nghỉ bù vào Chủ nhật / tên trống → báo lỗi, không lưu; database cũng chặn (CHECK)", () =>
     inRollback(async (tx) => {
       const admin = await newUser(tx, "Admin")
       await expect(cal.upsertCalendarDay(tx, admin, { date: "2030-01-02", kind: "MAKEUP_WORKDAY", name: "Làm bù" })).rejects.toMatchObject({
-        code: "VALIDATION_ERROR", message: "Ngày làm bù phải là Thứ 7 hoặc Chủ nhật",
+        code: "VALIDATION_ERROR", message: "Ngày làm bù phải là Chủ nhật",
       })
-      await expect(cal.upsertCalendarDay(tx, admin, { date: "2030-01-05", kind: "COMPENSATORY_OFF", name: "Nghỉ bù" })).rejects.toMatchObject({
+      await expect(cal.upsertCalendarDay(tx, admin, { date: "2030-01-06", kind: "COMPENSATORY_OFF", name: "Nghỉ bù" })).rejects.toMatchObject({
         code: "VALIDATION_ERROR",
       })
       await expect(cal.upsertCalendarDay(tx, admin, { date: "2030-01-05", kind: "HOLIDAY", name: "  " })).rejects.toMatchObject({ code: "VALIDATION_ERROR" })

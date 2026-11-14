@@ -55,6 +55,10 @@ model User {
   monthlyTiers       MonthlyTier[]
   createdPolicies    PolicyVersion[]     @relation("PolicyCreator")
   policyAcceptances  PolicyAcceptance[]
+  leaveRequests      LeaveRequest[]      @relation("LeaveOwner")
+  reviewedLeaves     LeaveRequest[]      @relation("LeaveReviewer")
+  wfhRequests        WfhRequest[]        @relation("WfhOwner")
+  reviewedWfh        WfhRequest[]        @relation("WfhReviewer")
   createdAt          DateTime            @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt          DateTime            @updatedAt @map("updated_at") @db.Timestamptz(6)
 
@@ -257,14 +261,14 @@ enum CalendarDayKind {
   HOLIDAY
   /// Nghỉ bù (ngày thường được nghỉ thay cho lễ rơi vào cuối tuần / hoán đổi)
   COMPENSATORY_OFF
-  /// Làm bù (Thứ 7 / Chủ nhật được tính như ngày làm việc)
+  /// Làm bù (ngày nghỉ hằng tuần được tính như ngày làm việc)
   MAKEUP_WORKDAY
 
   @@map("calendar_day_kind")
 }
 
-/// Lịch làm việc — FR-012. Ngày làm việc = (T2–T6 và không HOLIDAY/COMPENSATORY_OFF) hoặc MAKEUP_WORKDAY (BR-009).
-/// CHECK viết SQL trong migration: làm bù chỉ vào T7/CN, nghỉ bù chỉ vào T2–T6, tên không rỗng.
+/// Lịch làm việc — FR-012. Ngày làm việc = (T2–T7 từ 16/11/2026, trước đó T2–T6, và không HOLIDAY/COMPENSATORY_OFF) hoặc MAKEUP_WORKDAY (BR-009).
+/// CHECK viết SQL trong migration (sửa ở 20261114090000_six_day_week): làm bù chỉ vào ngày nghỉ hằng tuần, nghỉ bù chỉ vào ngày làm việc thường, tên không rỗng.
 model CalendarDay {
   date      DateTime        @id @db.Date
   kind      CalendarDayKind
@@ -476,4 +480,82 @@ model Selfie {
   deletedAt         DateTime?       @map("deleted_at") @db.Timestamptz(6)
 
   @@map("selfies")
+}
+
+/// Trạng thái đơn (SYSTEM_DESIGN §2.5) — dùng chung cho mọi loại đơn (nghỉ phép, WFH; sau: bù công, công tác).
+enum RequestStatus {
+  PENDING
+  APPROVED
+  REJECTED
+  CANCELLED
+
+  @@map("request_status")
+}
+
+/// Phần ngày của đơn: cả ngày / buổi sáng (trước 12:00) / buổi chiều (từ 12:00). Nửa ngày chỉ một ngày (CHECK).
+enum DayPart {
+  FULL
+  AM
+  PM
+
+  @@map("day_part")
+}
+
+/// Loại phép — Q-06 chưa chốt, tạm theo A-55.
+enum LeaveType {
+  ANNUAL
+  SICK
+  UNPAID
+  OTHER
+
+  @@map("leave_type")
+}
+
+/// Đơn nghỉ phép — FR-033, BR-025 (M9-01). EXCLUDE chống trùng ngày (PENDING/APPROVED) viết SQL trong migration;
+/// trùng buổi với đơn WFH kiểm trong transaction có `lockUser`. Duyệt: HR, không tự duyệt (BR-001, CHECK).
+model LeaveRequest {
+  id             String        @id @default(uuid()) @db.Uuid
+  userId         String        @map("user_id") @db.Uuid
+  user           User          @relation("LeaveOwner", fields: [userId], references: [id], onDelete: Restrict)
+  fromDate       DateTime      @map("from_date") @db.Date
+  toDate         DateTime      @map("to_date") @db.Date
+  part           DayPart       @default(FULL)
+  leaveType      LeaveType     @map("leave_type")
+  reason         String
+  status         RequestStatus @default(PENDING)
+  reviewedById   String?       @map("reviewed_by_id") @db.Uuid
+  reviewedBy     User?         @relation("LeaveReviewer", fields: [reviewedById], references: [id], onDelete: Restrict)
+  reviewedAt     DateTime?     @map("reviewed_at") @db.Timestamptz(6)
+  reviewNote     String?       @map("review_note")
+  idempotencyKey String?       @unique @map("idempotency_key")
+  createdAt      DateTime      @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt      DateTime      @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@index([status, createdAt])
+  @@index([userId, status])
+  @@map("leave_requests")
+}
+
+/// Đơn làm việc tại nhà (WFH) — BR-033 mới (PO 14/11/2026, M9-07). Như đơn nghỉ: cả ngày / sáng / chiều, EXCLUDE chống trùng,
+/// HR duyệt. Buổi WFH đã duyệt: chấm công không cần Wi-Fi văn phòng (vẫn Passkey + selfie); chuỗi giữ, không cộng.
+model WfhRequest {
+  id             String        @id @default(uuid()) @db.Uuid
+  userId         String        @map("user_id") @db.Uuid
+  user           User          @relation("WfhOwner", fields: [userId], references: [id], onDelete: Restrict)
+  fromDate       DateTime      @map("from_date") @db.Date
+  toDate         DateTime      @map("to_date") @db.Date
+  part           DayPart       @default(FULL)
+  reason         String
+  status         RequestStatus @default(PENDING)
+  reviewedById   String?       @map("reviewed_by_id") @db.Uuid
+  reviewedBy     User?         @relation("WfhReviewer", fields: [reviewedById], references: [id], onDelete: Restrict)
+  reviewedAt     DateTime?     @map("reviewed_at") @db.Timestamptz(6)
+  reviewNote     String?       @map("review_note")
+  idempotencyKey String?       @unique @map("idempotency_key")
+  createdAt      DateTime      @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt      DateTime      @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@index([status, createdAt])
+  @@index([userId, status])
+  @@map("wfh_requests")
 }

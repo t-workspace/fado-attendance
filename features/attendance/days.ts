@@ -1,6 +1,7 @@
 import "server-only"
 import type { db } from "@/lib/db"
 import type { Tx } from "@/lib/transaction"
+import { approvedDayParts } from "@/features/requests/requests"
 import { calendarMap } from "./calendar"
 import { computeDay, type DayEvent, type DayResult } from "./engine/compute-day"
 import { addDays } from "./engine/workday"
@@ -35,25 +36,32 @@ function groupEvents(events: EventRow[]) {
   return byKey
 }
 
+/** Đơn nghỉ / WFH đã duyệt của một ngày → tham số `computeDay` (FR-033, BR-033). */
+function requestFlags(parts: Awaited<ReturnType<typeof approvedDayParts>>, key: string) {
+  const leave = parts.leave.get(key)
+  return { leave: leave ? (leave === "FULL" ? ("FULL" as const) : ("HALF" as const)) : null, wfh: parts.wfh.get(key) ?? null }
+}
+
 export async function computeDays(
   client: Client,
   input: { userId: string; from: string; to: string; today: string; timeZone: string },
 ): Promise<DayResult[]> {
   const { userId, from, to, today, timeZone } = input
   if (from > to) return []
-  const [events, calendar, user] = await Promise.all([
+  const [events, calendar, user, parts] = await Promise.all([
     client.attendanceEvent.findMany({
       where: { userId, voidedAt: null, workDate: { gte: toDate(from), lte: toDate(to) } },
       select: { userId: true, kind: true, occurredAt: true, source: true, workDate: true },
     }),
     calendarMap(client, from, to),
     client.user.findUnique({ where: { id: userId }, select: { noSuitableDevice: true } }),
+    approvedDayParts(client, [userId], from, to),
   ])
   const byKey = groupEvents(events)
   return dateRange(from, to).map((date) =>
     computeDay({
       date, today, timeZone, calendar: calendar.get(date) ?? null, events: byKey.get(`${userId}|${date}`) ?? [],
-      noSuitableDevice: !!user?.noSuitableDevice,
+      noSuitableDevice: !!user?.noSuitableDevice, ...requestFlags(parts, `${userId}|${date}`),
     }),
   )
 }
@@ -69,12 +77,13 @@ export async function computeDaysForUsers(
   const { users, from, to, today, timeZone } = input
   const out = new Map<string, DayResult[]>()
   if (!users.length || from > to) return out
-  const [events, calendar] = await Promise.all([
+  const [events, calendar, parts] = await Promise.all([
     client.attendanceEvent.findMany({
       where: { userId: { in: users.map((u) => u.id) }, voidedAt: null, workDate: { gte: toDate(from), lte: toDate(to) } },
       select: { userId: true, kind: true, occurredAt: true, source: true, workDate: true },
     }),
     calendarMap(client, from, to),
+    approvedDayParts(client, users.map((u) => u.id), from, to),
   ])
   const byKey = groupEvents(events)
   for (const u of users) {
@@ -84,7 +93,7 @@ export async function computeDaysForUsers(
       dateRange(start, to).map((date) =>
         computeDay({
           date, today, timeZone, calendar: calendar.get(date) ?? null, events: byKey.get(`${u.id}|${date}`) ?? [],
-          noSuitableDevice: u.noSuitableDevice,
+          noSuitableDevice: u.noSuitableDevice, ...requestFlags(parts, `${u.id}|${date}`),
         }),
       ),
     )

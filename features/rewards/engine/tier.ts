@@ -18,7 +18,7 @@ export type TierValue = TierLevel | "NONE"
 /** Tháng đầu dùng app: ngưỡng "≥ 8 ngày phải đi làm" thay cho 10 (A-34). */
 export const FIRST_MONTH = "2026-11-01"
 
-export type TierDay = Pick<DayResult, "date" | "workday" | "status" | "symbol" | "suffixes" | "onTime">
+export type TierDay = Pick<DayResult, "date" | "workday" | "status" | "symbol" | "suffixes" | "onTime"> & { wfh?: boolean }
 export type TierConfig = Pick<RewardConfig, "tiers" | "tierMinDays" | "firstMonthMinDays">
 
 export type TierStats = {
@@ -35,7 +35,9 @@ const EPS = 1e-9
 
 /** Vai trò của một ngày với hạng. */
 function dayKind(d: TierDay): "required" | "excluded" | "remaining" {
-  if (!d.workday) return "excluded" // Thứ 7, Chủ nhật, lễ, nghỉ bù
+  if (!d.workday) return "excluded" // Ngày nghỉ hằng tuần, lễ, nghỉ bù
+  // Ngày WFH đúng giờ (BR-033): như chuỗi — không cộng, không trừ; WFH mà đi muộn / thiếu công vẫn tính
+  if (d.wfh && d.onTime) return "excluded"
   switch (d.status) {
     case "LEAVE":
     case "LEAVE_HALF":

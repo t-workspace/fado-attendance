@@ -163,12 +163,12 @@ describe.skipIf(!hasDb)("Epic M4 — điểm thưởng (database)", async () => 
       expect(await ledger.balanceOf(tx, c.id)).toBe(3)
     }))
 
-  it("AC-043 (PO đổi 13/11) mọi giờ chấm vào ngày làm việc đều có hộp — 09:10, 19:23 vẫn có; AC-038 Thứ 7 không có hộp", () =>
+  it("AC-043 (PO đổi 13/11) mọi giờ chấm vào ngày làm việc đều có hộp — 09:10, 19:23 vẫn có; AC-038 Chủ nhật không có hộp (T2–T7 từ 16/11)", () =>
     inRollback(async (tx) => {
       const c = await newUser(tx, "C")
       expect(await workDay(tx, c.id, "2026-11-16", "09:10", null)).not.toBeNull()
       expect(await workDay(tx, c.id, "2026-11-17", "19:23", null)).not.toBeNull()
-      expect(await workDay(tx, c.id, "2026-11-21", "08:00", null)).toBeNull() // Thứ 7
+      expect(await workDay(tx, c.id, "2026-11-22", "08:00", null)).toBeNull() // Chủ nhật
       // Bù công (không tự chấm) → không hộp
       expect(await workDay(tx, c.id, "2026-11-18", "08:30", null, undefined, "CORRECTION")).toBeNull()
       expect(await tx.rewardBox.count({ where: { userId: c.id } })).toBe(2)
@@ -260,13 +260,13 @@ describe.skipIf(!hasDb)("Epic M4 — điểm thưởng (database)", async () => 
       expect(ms).toHaveLength(1)
       expect(ms[0]).toMatchObject({ amount: 50, streakLevel: 5, workDate: D("2026-11-20") })
       expect((await daily.dayRewards(tx, c.id, "2026-11-20")).milestones).toEqual([{ level: 5, amount: 50, capped: false }])
-      // Cuối tuần giữ chuỗi; T2 23/11 chưa chấm (hôm nay) → vẫn 5; chốt lại không thêm giao dịch
-      expect((await streak.streakView(tx, { userId: c.id, today: "2026-11-23", timeZone: TZ })).current).toBe(5)
+      // Thứ 7 21/11 là ngày làm việc (T2–T7 từ 16/11), chưa chấm (hôm nay) → vẫn 5; chốt lại không thêm giao dịch
+      expect((await streak.streakView(tx, { userId: c.id, today: "2026-11-21", timeZone: TZ })).current).toBe(5)
       await daily.settleDay(tx, { userId: c.id, date: "2026-11-20", today: "2026-11-20", timeZone: TZ })
       expect(await tx.pointTransaction.count({ where: { userId: c.id, source: "STREAK" } })).toBe(1)
-      // Dải T2–T6 tuần này: 5 ngày ✓
+      // Dải T2–T7 tuần này: 5 ngày ✓, Thứ 7 chưa tới
       const thisWeek = (await streak.streakView(tx, { userId: c.id, today: "2026-11-20", timeZone: TZ })).strip[1]!
-      expect(thisWeek.map((x) => x.mark)).toEqual(["on", "on", "on", "on", "on"])
+      expect(thisWeek.map((x) => x.mark)).toEqual(["on", "on", "on", "on", "on", "future"])
     }))
 
   it("AC-055 chuỗi đứt khi đi muộn; AC-036 ngày lễ 24/11 giữ chuỗi", () =>
@@ -274,9 +274,10 @@ describe.skipIf(!hasDb)("Epic M4 — điểm thưởng (database)", async () => 
       const c = await newUser(tx, "C", "2026-11-19")
       await workDay(tx, c.id, "2026-11-19", "08:30", "17:30")
       await workDay(tx, c.id, "2026-11-20", "08:30", "17:30")
+      await workDay(tx, c.id, "2026-11-21", "08:30", "17:30") // Thứ 7 — ngày làm việc từ 16/11
       await workDay(tx, c.id, "2026-11-23", "08:30", "17:30")
-      // 24/11 là ngày lễ trong seed (Q-26) — không chấm vẫn giữ
-      expect((await streak.streakView(tx, { userId: c.id, today: "2026-11-24", timeZone: TZ })).current).toBe(3)
+      // Chủ nhật 22/11 giữ; 24/11 là ngày lễ trong seed (Q-26) — không chấm vẫn giữ
+      expect((await streak.streakView(tx, { userId: c.id, today: "2026-11-24", timeZone: TZ })).current).toBe(4)
       await workDay(tx, c.id, "2026-11-25", "09:10", "18:30")
       const v = await streak.streakView(tx, { userId: c.id, today: "2026-11-25", timeZone: TZ })
       expect(v).toMatchObject({ current: 0, brokeToday: true })

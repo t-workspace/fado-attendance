@@ -3,13 +3,17 @@ import { Separator } from "@/components/ui/separator"
 import { SidebarInset, SidebarProvider, SidebarTrigger } from "@/components/ui/sidebar"
 import { requireRole } from "@/lib/auth"
 import { countPendingDevices } from "@/features/devices/queries"
+import { countPendingRequests } from "@/features/requests/requests"
+import { db } from "@/lib/db"
 import { BACK_OFFICE_ROLES, hasRole } from "@/lib/rbac"
 
 /** Khu HR / Admin / Quầy Solace — sidebar + header (STYLE_DESIGN.md §2, §4). */
 export default async function BackOfficeLayout({ children }: LayoutProps<"/">) {
   const user = await requireRole(...BACK_OFFICE_ROLES)
-  // Số đếm hàng chờ trên menu (STYLE_DESIGN §6) — thêm đơn, báo lỗi ở M7
-  const counts: Record<string, number> = hasRole(user, "HR") ? { "/hr/devices": await countPendingDevices() } : {}
+  // Số đếm hàng chờ trên menu (STYLE_DESIGN §6) — thiết bị, đơn (M9-01); báo lỗi ở M7
+  const counts: Record<string, number> = hasRole(user, "HR")
+    ? { "/hr/devices": await countPendingDevices(), "/hr/requests": await countPendingRequests(db) }
+    : {}
   return (
     <SidebarProvider>
       <AppSidebar roles={user.roles} counts={counts} />

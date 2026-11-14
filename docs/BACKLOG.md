@@ -24,12 +24,13 @@ template: "FDVC-T05 v1.3 — Thuan, 2026-11-11"
 
 **Mốc (Charter §6):** M1 Thống nhất 12/11 · M2 Thiết kế 12/11 · **M3 Dùng thử chiều T6 13/11** (dự phòng sáng T2 16/11) · **M4 Toàn công ty dùng sáng T2 16/11** · **M5 Phát hành chính thức 16:50 T4 18/11** · M6 Chốt tháng đầu 01/12 · M7 Đo kết quả 12/2026 → 02/2027.
 
+**Thứ tự làm (PO đổi 14/11):** M9 → M7 → M10 → M11 → M8 (Telegram sau cùng).
 **Đường cắt nếu trễ (ADR-006):** đổi quà (M10) → Telegram (M8, M9-06) → selfie (M6-03, M6-04). Không cắt: M0 → M5, M6-01, M6-02, M7, M9-01 → M9-05, M11.
 **Mốc kiểm tra:** 12:00 T5 12/11 Passkey ký được trên iPhone + Android? · tối T6 13/11 đã cho dùng thử? · tối T7 14/11 xong M5?
 
 ## 1. Resume Here
 
-- **Last updated:** 2026-11-14, session 12 (Epic M6: M6-01 nội quy, M6-02 khóa thiết bị).
+- **Last updated:** 2026-11-14, session 14 (M3-03 làm T2–T7 từ 16/11; M9-01 đơn nghỉ phép + M9-07 đơn WFH; đổi thứ tự M9 → M7 → M10 → M11 → M8).
 - **Current status:** Epic M1 → M5 Done (PO chấp nhận; M3, M4, M5 đóng 13/11). Epic M5: hạng tạm tính SCR-006, chốt tháng tự động ở yêu cầu đầu tiên sau khi hết tháng. PO đổi 13/11: hộp quà mọi giờ chấm vào, cộng ví ngay, popup mở hộp ngay sau chấm vào (BR-010, BR-011 — xem Spec Changes). **Epic M6 xong code (chờ PO đóng):** nội quy, khóa thiết bị, selfie + HR xem + cron xoá 60 ngày (RustFS local). M0-04 (repo GitHub), M0-07 Done. **Epic M4:** quy tắc điểm v1 + giới hạn cứng + sổ cái chỉ thêm, lời chúc từ kho (SCR-019 quản lý), hộp điểm treo → cộng / bay mất, dư công chênh lệch, 🔥 chuỗi + mốc + dải T2–T6 (SCR-002, SCR-006), ví điểm (SCR-006) + HR điều chỉnh tay (SCR-016). AC-036, AC-038 đạt nốt phần chuỗi / hộp.
 - **Verified (session 6):** `pnpm lint`, `pnpm typecheck`, `pnpm test` (147 test, gồm 49 test M4: 29 engine + 20 database), `pnpm build` pass. Trình duyệt: Admin Thử chấm ra lần 2 → biên nhận "Vất vả rồi Thử! 1 giờ 16 phút làm việc" (lời chúc từ kho) + 🔥 0 ngày; SCR-002 / SCR-006 thẻ 🔥 + dải T2–T6 (T5 hôm nay ✕ vì Thiếu công); SCR-019 hiện kho lời chúc + quy tắc v1 (kỳ vọng 4,54), biến `{name}` bị báo lỗi; HR mở SCR-016 của Admin Thử, điều chỉnh +10 → số dư 10, lịch sử "Điều chỉnh". `pnpm rules:save` từ chối cấu hình kỳ vọng 9.
 - **Verified (session 5):** `pnpm lint`, `pnpm typecheck`, `pnpm test` (98 test), `pnpm build` pass. Trình duyệt: SCR-019 hiện lịch 2026 từ seed; chọn "Làm bù" cho ngày Thứ 5 → báo "Ngày làm bù phải là Thứ 7 hoặc Chủ nhật", nút Lưu khoá; khai hôm nay là nghỉ bù → SCR-002 hiện badge "Lễ" + "Hôm nay không phải ngày làm việc"; xoá → SCR-020 lọc "Lịch làm việc" thấy 2 dòng. Ngày thường: "Thiếu công · 0 phút" (vào = ra 15:57).
@@ -38,7 +39,8 @@ template: "FDVC-T05 v1.3 — Thuan, 2026-11-11"
 - **Lưu ý dev:** (1) từ session 5 `lib/db.ts` tự thay Prisma Client cũ trong `globalThis` sau `db:generate` (không cần khởi động lại `pnpm dev`). Nếu `prisma migrate` báo "Timed out trying to acquire a postgres advisory lock": còn một `prisma migrate dev` cũ treo chờ nhập tên — tắt nó (hoặc tạm dùng `PRISMA_SCHEMA_DISABLE_ADVISORY_LOCK=1` khi chắc không có migrate nào khác đang chạy). (2) `prisma migrate dev` **treo chờ nhập tên migration** nếu schema lệch database — dùng `--create-only`, kiểm lệch bằng `prisma migrate diff --from-config-datasource --to-schema prisma/schema.prisma --script`. Cột generated `work_date` đã khai `@default(dbgenerated(...))` để Prisma không thấy lệch.
 - **Test data (database dev):** `reward_rule_sets` v1 + 11 câu chúc (từ migration); Admin Thử có 1 giao dịch điều chỉnh +10 (HR Thử, session 6) và đã chấm ra lần 2 lúc 17:13 ngày 12/11. `calendar_days` có seed lễ 2026–2027 (từ migration). `office_networks` có `::1/128` (máy local). `Admin Thử` có thiết bị Đang dùng (Passkey giả lập, khoá trong localStorage của trình duyệt Claude) và đã chấm vào/ra ngày 12/11; `Nhân viên Thử` có thiết bị Đang dùng + ngoại lệ tới 26/11; `HR Thử`, `Nhân viên Không có máy` mỗi người 1 thiết bị Chờ duyệt.
 - **Lưu ý dev (session 6):** công cụ Bash của AI hỏng khi heredoc có emoji — sửa file bằng script ghi trong scratchpad. Nạp quy tắc điểm mới: `pnpm rules:save <file.json> <YYYY-MM-DD> <email Admin>` (`--print` in quy tắc hiện tại); chạy với `--conditions=react-server` nên dùng được code `server-only`.
-- **Next task:** PO xem và đóng Epic M6; xoá ngày làm bù thử 14/11 trong Lịch (dev); M7-01 đơn bù công (gấp — quên chấm ra bị tính vắng), M7-02 → M7-04; M0-06 PWA; M0-05 deploy (chờ O-05 Fado SSO + DNS; O-08 điện thoại thử); nội quy thật từ HR (O-06); PO xác nhận định nghĩa "vắng".
+- **Verified (session 14):** `pnpm lint`, `pnpm typecheck`, `pnpm build` pass; `pnpm test` 196 test chạy, 7 test cũ giả định Thứ 7 nghỉ đã sửa theo T2–T7 rồi chạy lại pass (`tier.db`, `rewards.db`), thêm `requests.test` (8), `requests.db` (6), `attendance.db` +1 (WFH chấm bằng 4G). Trình duyệt (375 px): NV tạo WFH buổi chiều Thứ 7 14/11 → "Khoảng ngày đã chọn không có ngày làm việc"; 16/11 → "Chờ duyệt" ở SCR-008; HR SCR-012 Từ chối trống lý do → "Vui lòng nhập lý do", có lý do → tab Đã xử lý hiện người duyệt + ghi chú; SCR-002 dải 🔥 T2–T7, Thứ 7 14/11 "Ngày nghỉ". Chưa kiểm trên trình duyệt: chấm công thật ngoài Wi-Fi trong buổi WFH đã duyệt (đã kiểm bằng test database).
+- **Next task:** PO xem và đóng Epic M6; M9-02 đơn công tác, M9-03 lịch công của tôi, M9-04 bảng công HR, M9-05 Excel; rồi M7-01 đơn bù công (gấp — quên chấm ra bị tính vắng), M7-02 → M7-04; M7-01 đơn bù công (gấp — quên chấm ra bị tính vắng), M7-02 → M7-04; M0-06 PWA; M0-05 deploy (chờ O-05 Fado SSO + DNS; O-08 điện thoại thử); nội quy thật từ HR (O-06); PO xác nhận định nghĩa "vắng".
 
 ## 2. Blocked by Owner (Chờ chủ dự án)
 
@@ -111,6 +113,8 @@ Definition of Done chung: `SYSTEM_DESIGN.md` §6.9.
 |  | ↳ Xong: migration `calendar_days` (CHECK làm bù T7/CN, nghỉ bù T2–T6) + seed 27 ngày lễ / nghỉ bù 2026–2027 trong migration, `features/attendance/calendar.ts` API-021/022 + nhật ký (`calendar_day.*`, lọc "Lịch làm việc" ở SCR-020), `engine/workday.ts` (BR-009), SCR-019 mục Lịch làm việc (chọn năm, báo ngay khi loại ngày không khớp thứ, xoá có xác nhận). Chấm ngày không làm việc: biên nhận + SCR-002 báo "Hôm nay không phải ngày làm việc", 0 công. AC-037 đạt; AC-036, AC-038 đạt phần lịch / công. **Còn:** "chuỗi giữ" (AC-036) → M4-05 dùng `onTime` / `workday` của `computeDay`; "không hộp điểm" (AC-038) → M4-03 bỏ qua ngày `workday = false`. **[Giả định] cần HR xác nhận (Q-26):** công ty có nghỉ Ngày Văn hóa Việt Nam 24/11/2026 không (đang seed là ngày lễ); Quốc khánh 2026 chọn 01/09 |  |  |  |  |  |
 | M3-02 | `engine/computeDay` (hàm thuần + unit test theo mọi ví dụ BR-007, BR-008), `lib/time` giờ VN; hiện trạng thái ngày trên SCR-002 (AC-027 → AC-035; BR-007, BR-008, BR-031) | FR-011 | P0 | M | M2-03, M3-01 | done |
 |  | ↳ Xong: `engine/compute-day.ts` — phút làm thực, trạng thái (Đúng giờ, Đủ công, Đi muộn, Nửa ngày, Thiếu công, Thiếu chấm ra, Vắng, Lễ, Cần HR kiểm tra, Đang làm, Chưa chấm…), công 0/0,5/1, ký hiệu A.13 + hậu tố ·BC ·CH ·SC, cờ ra sau 20:00, `onTime` cho chuỗi; đã chừa tham số đơn phép / công tác cho M9. SCR-002 badge trạng thái + phút làm; biên nhận chấm ra có "Đúng giờ · 1 công". 22 unit test (`tests/compute-day.test.ts`) + 5 test database (`tests/calendar.db.test.ts`). AC-027 → AC-035 đạt. Lịch tháng (SCR-007) và bảng công (SCR-015) dùng lại `computeDay` ở M9-03, M9-04 |  |  |  |  |  |
+| M3-03 | Làm việc **Thứ 2 – Thứ 7 từ 16/11/2026** (BR-009 sửa — Spec Changes 14/11): `engine/workday` theo ngày hiệu lực, migration sửa CHECK `calendar_days` (làm bù chỉ Chủ nhật, nghỉ bù được vào Thứ 7), bỏ nghỉ bù 03/05/2027 (lễ 01/05 rơi vào Thứ 7 là ngày làm việc); dải 🔥 T2–T7; câu chữ SCR-019 | FR-012, FR-011 | P0 | S | M3-01 | done |
+|  | ↳ Xong 14/11: `SATURDAY_WORK_FROM = 2026-11-16`, `isWeekend` / `calendarKindError` theo ngày hiệu lực, migration `20261114090000_six_day_week` (CHECK mới, xoá làm bù Thứ 7 ≥ 16/11 và nghỉ bù 03/05/2027), dải 🔥 6 cột (Thứ 7 trước 16/11 hiện "–"), câu chữ SCR-019; test `compute-day`, `calendar.db`, `rewards.db`, `tier.db` sửa theo T2–T7 (pass). **Còn:** Tết 2027 trong seed vẫn theo lịch T2–T6 (nghỉ bù 04/02, 10/02) — Admin xem lại ở SCR-019 (Q-26) |  |  |  |  |  |
 
 ### Epic M4 — UC-003 / UC-004 / UC-007 Bốn tiêu chí vui (Phase 1, T6 13/11 → dùng thử chiều 13/11)
 
@@ -157,33 +161,27 @@ Definition of Done chung: `SYSTEM_DESIGN.md` §6.9.
 | M6-04 | HR xem selfie (presigned 5 phút) trong SCR-016 + cron xoá 60 ngày trên Coolify (AC-079, AC-080; BR-020; API-023, API-024) | FR-023 | P0 | S | M6-03 | done |
 |  | ↳ Xong: API-023 `getSelfieUrl` (chỉ HR, URL 5 phút, "Ảnh đã hết hạn lưu"), nút "Xem ảnh" + badge "Thiếu selfie" trên SCR-016, API-024 `POST /api/cron/purge-selfies` (Bearer `CRON_SECRET` so sánh hằng thời gian; xoá ảnh quá hạn + object mồ côi > 24 giờ; `/api/cron` mở trong `proxy.ts`). AC-079, AC-080 đạt. **Còn:** tạo Scheduled Task trên Coolify (02:00 hằng ngày) khi deploy (M0-05) |  |  |  |  |  |
 
-### Epic M7 — UC-010 / UC-011 / UC-012 Sửa sai (Phase 2, CN 15/11)
+### Epic M9 — UC-015 / UC-016 / UC-017 Đơn từ & bảng công (**làm trước M7** — PO đổi thứ tự 14/11)
 
 | ID | Task | Feature | Priority | Size | Depends on | Status |
 |---|---|---|---|---|---|---|
-| M7-01 | Migration `correction_requests`; đơn bù công + duyệt/từ chối/hủy (dùng chung cho mọi loại đơn), tính lại công và mốc chuỗi (AC-083 → AC-089; BR-001, BR-022, BR-027; API-029, API-032 → API-035; SCR-008, SCR-012) | FR-025, FR-026 | P0 | M | M4-05 | todo |
-| M7-02 | HR chấm hộ, lý do bắt buộc, cờ "không có máy phù hợp" (AC-090 → AC-093; BR-023; API-025; SCR-013) | FR-027 | P0 | S | M4-05 | todo |
-| M7-03 | Migration `incidents`, `incident_users`; khai báo sự cố + bù hàng loạt (AC-094, AC-095; BR-024; API-026; SCR-014) | FR-028 | P0 | S | M7-01 | todo |
-| M7-04 | Migration `error_reports`; nút "Báo lỗi chấm công" + HR xem (AC-096; API-027, API-028; SCR-009, SCR-014) | FR-029 | P0 | S | M2-02 | todo |
-
-### Epic M8 — UC-014 Telegram *(mở rộng, Phase 2+, CN 15/11 nếu kịp)*
-
-| ID | Task | Feature | Priority | Size | Depends on | Status |
-|---|---|---|---|---|---|---|
-| M8-01 | Migration `telegram_links`, `telegram_link_codes`; kết nối bằng mã một lần, webhook có secret, /stop (AC-097 → AC-099; BR-028; API-044 → API-046; SCR-009) | FR-030 | P1 | S | M0-05 | todo |
-| M8-02 | Biên nhận + lời chúc sau commit, timeout 3 s; nút "Không phải tôi" ký HMAC (AC-100 → AC-103; BR-028; API-045) | FR-031 | P1 | S | M8-01, M2-03 | todo |
-| M8-03 | Tin chúc mừng mốc chuỗi, Jackpot, hạng (AC-104; BR-028) | FR-032 | P1 | S | M8-02, M4-05 | todo |
-
-### Epic M9 — UC-015 / UC-016 / UC-017 Đơn từ & bảng công (Phase 3, T2 16/11)
-
-| ID | Task | Feature | Priority | Size | Depends on | Status |
-|---|---|---|---|---|---|---|
-| M9-01 | Migration `leave_requests` (+ EXCLUDE); đơn nghỉ phép cả/nửa ngày, kiểm trùng chéo với công tác (AC-105 → AC-107; BR-025; API-030; SCR-008) | FR-033 | P0 | S | M7-01 | todo |
+| M9-01 | Migration `leave_requests` (+ EXCLUDE); đơn nghỉ phép cả/nửa ngày, kiểm trùng chéo với công tác (AC-105 → AC-107; BR-025; API-030; SCR-008) | FR-033 | P0 | M | M3-02 | done |
+|  | ↳ Làm luôn khung đơn dùng chung (trạng thái, hủy, HR duyệt / từ chối, SCR-008, SCR-012) vốn thuộc M7-01; M7-01 chỉ còn thêm loại đơn bù công |  |  |  |  |  |
+| M9-07 | Migration `wfh_requests` (+ EXCLUDE); đơn làm việc tại nhà cả ngày / buổi sáng / buổi chiều, HR duyệt, không trùng buổi với đơn nghỉ; buổi WFH đã duyệt chấm không cần Wi-Fi văn phòng (vẫn Passkey + selfie); ngày WFH có hộp, tính công, chuỗi giữ không cộng (BR-033 mới — Spec Changes 14/11) | FR-033a | P0 | M | M9-01 | done |
+|  | ↳ Xong 14/11 (M9-01 + M9-07): migration `20261114100000_leave_wfh_requests` (`request_status`, `day_part`, `leave_type`; CHECK nửa ngày một ngày, ≤ 32 ngày, lý do, từ chối có lý do, không tự duyệt; EXCLUDE trùng ngày cùng bảng); `features/requests` (tạo — khoá `users`, idempotency, phải có ngày làm việc, trùng buổi khác loại; hủy; HR duyệt / từ chối + nhật ký; hàng chờ, đơn của tôi); `computeDays` đọc đơn đã duyệt (P / P½, cờ `wfh`); chấm công: buổi WFH đã duyệt bỏ kiểm Wi-Fi (`assertCheckNetwork`), SCR-002 badge "WFH …"; SCR-008 `/requests` + `/requests/new`, SCR-012 `/hr/requests` (tab Chờ duyệt / Đã xử lý, số đếm menu). [Giả định] đơn nghỉ tạo lùi ≤ 30 ngày, đơn tạo trước ≤ 90 ngày, WFH chỉ từ hôm nay. AC-087 → AC-089, AC-105 → AC-107 đạt. **Chưa:** duyệt đơn ngày đã qua chưa trả mốc chuỗi ngay (trả ở lần chấm ra kế tiếp — M7-01 làm phần tính lại mốc khi duyệt); AC chính thức cho WFH chờ cập nhật BRD |  |  |  |  |  |
 | M9-02 | Migration `business_trip_requests` (+ EXCLUDE); đơn công tác (AC-108; BR-026; API-031; SCR-008) | FR-034 | P0 | S | M9-01 | todo |
 | M9-03 | Lịch công cá nhân theo tháng (AC-109; BR-008; API-041; SCR-007) | FR-035 | P0 | S | M3-02 | todo |
 | M9-04 | Bảng công tháng cho HR + chi tiết ngày SCR-016 (AC-110, AC-111; BR-008, BR-032; API-042; SCR-015, SCR-016) | FR-036 | P0 | M | M9-03 | todo |
 | M9-05 | Xuất Excel 2 sheet theo Phụ lục A.13 (AC-112; API-043; SCR-015) | FR-037 | P0 | S | M9-04 | todo |
-| M9-06 | *(mở rộng)* Telegram báo việc cho HR / quầy, nút mở app (AC-113; BR-028) | FR-038 | P1 | S | M8-01, M7-01 | todo |
+
+### Epic M7 — UC-010 / UC-011 / UC-012 Sửa sai (sau M9)
+
+| ID | Task | Feature | Priority | Size | Depends on | Status |
+|---|---|---|---|---|---|---|
+| M7-01 | Migration `correction_requests`; đơn bù công (khung duyệt / từ chối / hủy đã có từ M9-01), tính lại công và mốc chuỗi (AC-083 → AC-089; BR-001, BR-022, BR-027; API-029, API-032 → API-035; SCR-008, SCR-012) | FR-025, FR-026 | P0 | M | M9-01 | todo |
+| M7-02 | HR chấm hộ, lý do bắt buộc, cờ "không có máy phù hợp" (AC-090 → AC-093; BR-023; API-025; SCR-013) | FR-027 | P0 | S | M4-05 | todo |
+| M7-03 | Migration `incidents`, `incident_users`; khai báo sự cố + bù hàng loạt (AC-094, AC-095; BR-024; API-026; SCR-014) | FR-028 | P0 | S | M7-01 | todo |
+| M7-04 | Migration `error_reports`; nút "Báo lỗi chấm công" + HR xem (AC-096; API-027, API-028; SCR-009, SCR-014) | FR-029 | P0 | S | M2-02 | todo |
 
 ### Epic M10 — UC-018 Đổi quà Solace *(mở rộng, Phase 4, T3 17/11 — cắt đầu tiên nếu trễ)*
 
@@ -199,6 +197,15 @@ Definition of Done chung: `SYSTEM_DESIGN.md` §6.9.
 |---|---|---|---|---|---|---|
 | M11-01 | Chạy `pre-release-check`, UAT với từng role (Nhân viên, HR, Admin, Quầy Solace); so lệch công với máy cũ ≤ 1%, từ chối oan ≤ 2% (BRD 5.2) | — | P0 | S | M9-05 | todo |
 | M11-02 | Phát hành chính thức tag `v1.0`, hướng dẫn ngắn cho nhân viên, HR, quầy | — | P0 | S | M11-01 | todo |
+
+### Epic M8 — UC-014 Telegram *(mở rộng — **làm sau cùng**, sau phát hành; PO đổi thứ tự 14/11)*
+
+| ID | Task | Feature | Priority | Size | Depends on | Status |
+|---|---|---|---|---|---|---|
+| M8-01 | Migration `telegram_links`, `telegram_link_codes`; kết nối bằng mã một lần, webhook có secret, /stop (AC-097 → AC-099; BR-028; API-044 → API-046; SCR-009) | FR-030 | P1 | S | M0-05 | todo |
+| M8-02 | Biên nhận + lời chúc sau commit, timeout 3 s; nút "Không phải tôi" ký HMAC (AC-100 → AC-103; BR-028; API-045) | FR-031 | P1 | S | M8-01, M2-03 | todo |
+| M8-03 | Tin chúc mừng mốc chuỗi, Jackpot, hạng (AC-104; BR-028) | FR-032 | P1 | S | M8-02, M4-05 | todo |
+| M9-06 | *(mở rộng)* Telegram báo việc cho HR / quầy, nút mở app (AC-113; BR-028) | FR-038 | P1 | S | M8-01, M9-01 | todo |
 
 ## 4. Phase 2 (sau hạn, 19/11 → 30/11)
 
@@ -239,7 +246,8 @@ Definition of Done chung: `SYSTEM_DESIGN.md` §6.9.
 | 10 | 2026-11-13 | PO đổi BR-010: mọi giờ chấm vào ngày làm việc đều có hộp (`boxSkipReason` bỏ điều kiện giờ); test AC-043 sửa theo quy tắc mới (49/49 test điểm thưởng pass). Mở hộp cho lần chấm 19:23 của Nhân viên Thử (database dev) để PO xem popup | — |
 | 11 | 2026-11-13 | PO đổi BR-011: `openBox` cộng giao dịch BOX ngay (status Đã cộng), `settleDay` không huỷ hộp, chỉ cộng nốt hộp cũ còn Treo; popup hộp quà mở ngay sau chấm vào (`intro` giờ chấm + lời chúc); `TodayBox` chỉ còn nút "Mở hộp quà hôm nay"; huy hiệu Wi-Fi SCR-002 hiện trạng thái thật (`matchNetwork` lúc mở trang). 75/75 test chấm công, điểm, hạng pass | — |
 | 12 | 2026-11-14 | Commit M5 (`11d8472`), đóng Epic M5. M6-01 nội quy & đồng ý (migration `policy`, SCR-005, chặn chấm / đăng ký thiết bị, Admin ban hành ở SCR-019). M6-02 khóa thiết bị bổ sung (WebCrypto + IndexedDB, `lib/device-key.ts`, cờ `REQUIRE_DEVICE_KEY`, gợi ý iPhone). Test: `policy.db` (3), `policy-content` (2), `device-key` (4), `attendance.db` +3 | — |
-| 13 | 2026-11-14 | M6-03 selfie (migration `selfies`, `lib/storage.ts` S3 SDK + RustFS Docker local, camera trước khi chấm vào, nén ~200 KB, upload trước transaction, thiếu ảnh → không hộp), M6-04 HR xem ảnh (URL 5 phút) + cron xoá 60 ngày (`/api/cron/purge-selfies`). Dev: ngày làm bù 14/11 để PO thử hộp quà (xoá sau). Test `selfie.db` (4) | — |
+| 13 | 2026-11-14 | M6-03 selfie (migration `selfies`, `lib/storage.ts` S3 SDK + RustFS Docker local, camera trước khi chấm vào, nén ~200 KB, upload trước transaction, thiếu ảnh → không hộp), M6-04 HR xem ảnh (URL 5 phút) + cron xoá 60 ngày (`/api/cron/purge-selfies`). Dev: ngày làm bù 14/11 để PO thử hộp quà (đã xoá 14/11). Test `selfie.db` (4) | — |
+| 14 | 2026-11-14 | Xoá ngày làm bù thử 14/11 (dev); bỏ nhãn "Sắp có" mục Nội quy (SCR-009). PO đổi: làm T2–T7 từ 16/11 (M3-03), thêm đơn WFH cả ngày / theo buổi (M9-07), thứ tự M9 trước M7, M8 sau cùng. M9-01 + M9-07: 2 migration, `features/requests`, SCR-008, SCR-012, chấm WFH ngoài Wi-Fi | — |
 | 4 | 2026-11-12 | M0-07 SCR-020 + nhật ký đổi vai trò; đóng Epic M1; Epic M2: office_networks + attendance_events, API-015 → API-020, SCR-002 nút Chấm, SCR-003 biên nhận, SCR-019 mạng văn phòng, lib/time, engine/work-minutes | feat(attendance): chấm vào/ra bằng Passkey và IP văn phòng (M2), nhật ký thao tác (M0-07) |
 
 ## 8. Spec Changes
@@ -249,6 +257,9 @@ Definition of Done chung: `SYSTEM_DESIGN.md` §6.9.
 | 2026-11-13 | BR-013 / BR-015 "ngày bắt đầu dùng app" = ngày của lần chấm đầu tiên (không dùng `users.first_seen_on` = ngày đăng nhập đầu) | Đăng nhập để đăng ký thiết bị, chờ HR duyệt mà chưa chấm được bị tính vắng → mất hạng cả tháng | PO chấp nhận 13/11 |
 | 2026-11-13 | BR-010 / AC-043: **mọi giờ chấm vào đều có hộp quà** (bỏ điều kiện vào ≤ 09:00); giữ: ngày làm việc, tự chấm, một hộp mỗi ngày, trần 150/tháng | PO muốn đơn giản: chấm công xong là có popup hộp quà | PO quyết định 13/11. Đúng giờ vẫn được thưởng qua chuỗi, hạng. Chi phí hộp tăng (người đi muộn cũng có ~4,5 điểm/ngày, vẫn ≤ 150/tháng). BRD Baseline cần cập nhật BR-010, AC-043 ở lần sửa BRD sau |
 | 2026-11-13 | BR-011 / AC-045 → AC-047: **bỏ điểm treo** — điểm hộp cộng vào ví ngay lúc chấm vào, ra thiếu giờ không mất; chấm vào có hộp → mở thẳng popup hộp quà (giờ chấm + lời chúc ở đầu popup), không qua biên nhận; thẻ Hôm nay bỏ dòng "Hộp …: +n · Treo …" | PO: hộp quà là quà của việc check-in, chấm xong nhận luôn | PO quyết định 13/11. Hộp cũ còn Treo được cộng ở lần chốt kế tiếp. BRD cần cập nhật BR-011, AC-045 → AC-047 |
+| 2026-11-14 | BR-009: ngày làm việc **Thứ 2 – Thứ 7** (Thứ 7 làm cả ngày, khung giờ như ngày thường) từ **16/11/2026**; trước 16/11 giữ T2–T6 (chuỗi, hạng tháng 11 không tính lại). Ngày làm bù chỉ còn Chủ nhật; nghỉ bù được vào T2–T7 | Công ty làm T2–T7 | PO quyết định 14/11 (M3-03). BRD cần cập nhật BR-009, AC-037 (làm bù vào Chủ nhật) |
+| 2026-11-14 | Thêm **đơn làm việc tại nhà (WFH)** cả ngày / buổi sáng / buổi chiều (BR-033 mới): HR duyệt (BR-001); không trùng buổi với đơn WFH / nghỉ khác đang chờ hoặc đã duyệt (sáng + chiều khác loại thì được); buổi WFH đã duyệt chấm bằng Passkey + selfie nhưng **không cần Wi-Fi văn phòng** (sáng = trước 12:00, chiều = từ 12:00); ngày WFH tính công theo giờ chấm như thường, **có hộp quà**, chuỗi 🔥 **giữ nhưng không cộng** (đúng giờ ở nhà không xác minh được) | Nhân viên làm tại nhà cần chấm công | PO quyết định 14/11 (M9-07). BRD cần thêm FR / BR / AC cho WFH |
+| 2026-11-14 | Thứ tự làm: **M9 trước M7**, **M8 Telegram sau cùng** (sau phát hành). Khung đơn dùng chung làm ở M9-01 | PO ưu tiên đơn từ, lịch công, bảng công | PO quyết định 14/11 |
 
 ## 9. Open Questions
 

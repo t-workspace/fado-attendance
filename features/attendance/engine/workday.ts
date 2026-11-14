@@ -1,5 +1,6 @@
 /**
- * BR-009 — ngày làm việc (hàm thuần): Thứ 2 – Thứ 6, trừ ngày lễ / nghỉ bù trong lịch; cộng ngày làm bù.
+ * BR-009 — ngày làm việc (hàm thuần): Thứ 2 – Thứ 7 từ 16/11/2026 (trước đó Thứ 2 – Thứ 6), trừ ngày lễ / nghỉ bù trong lịch;
+ * cộng ngày làm bù. PO đổi 14/11/2026 — BACKLOG Spec Changes.
  * Ngày là chuỗi "YYYY-MM-DD" theo giờ Việt Nam (BR-031) — không dùng `new Date()` để suy ra ngày.
  */
 
@@ -37,9 +38,17 @@ export const monthStart = (ymd: string) => `${ymd.slice(0, 7)}-01`
 /** Ngày cuối của tháng chứa `ymd`. */
 export const monthEnd = (ymd: string) => addDays(monthStart(addDays(monthStart(ymd), 31)), -1)
 
+/** Ngày bắt đầu làm Thứ 7 (BR-009 sửa 14/11/2026). Trước ngày này Thứ 7 là ngày nghỉ — chuỗi / hạng cũ không tính lại. */
+export const SATURDAY_WORK_FROM = "2026-11-16"
+
+/** Ngày nghỉ hằng tuần: Chủ nhật; Thứ 7 trước `SATURDAY_WORK_FROM`. */
 export function isWeekend(ymd: string): boolean {
-  return isoWeekday(ymd) >= 6
+  const dow = isoWeekday(ymd)
+  return dow === 7 || (dow === 6 && ymd < SATURDAY_WORK_FROM)
 }
+
+/** Số ngày làm việc thường trong tuần chứa `ymd` (5 trước 16/11/2026, 6 từ đó) — cho dải 🔥. */
+export const workdaysPerWeek = (ymd: string) => (addDays(ymd, 6 - isoWeekday(ymd)) < SATURDAY_WORK_FROM ? 5 : 6)
 
 /** Có tính công ngày này không (BR-009). */
 export function isWorkday(ymd: string, calendar?: CalendarEntry | null): boolean {
@@ -50,8 +59,9 @@ export function isWorkday(ymd: string, calendar?: CalendarEntry | null): boolean
 
 /** Kiểm loại ngày khớp thứ (cùng quy tắc với CHECK của migration `calendar_days`). `null` = hợp lệ. */
 export function calendarKindError(ymd: string, kind: CalendarKind): string | null {
-  if (kind === "MAKEUP_WORKDAY" && !isWeekend(ymd)) return "Ngày làm bù phải là Thứ 7 hoặc Chủ nhật"
-  if (kind === "COMPENSATORY_OFF" && isWeekend(ymd)) return "Ngày nghỉ bù phải là ngày từ Thứ 2 đến Thứ 6"
+  const six = ymd >= SATURDAY_WORK_FROM
+  if (kind === "MAKEUP_WORKDAY" && !isWeekend(ymd)) return six ? "Ngày làm bù phải là Chủ nhật" : "Ngày làm bù phải là Thứ 7 hoặc Chủ nhật"
+  if (kind === "COMPENSATORY_OFF" && isWeekend(ymd)) return six ? "Ngày nghỉ bù phải là ngày từ Thứ 2 đến Thứ 7" : "Ngày nghỉ bù phải là ngày từ Thứ 2 đến Thứ 6"
   return null
 }
 

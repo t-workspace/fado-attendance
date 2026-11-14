@@ -3,6 +3,8 @@ import type { AuthenticationResponseJSON, PublicKeyCredentialRequestOptionsJSON 
 import { findActiveDeviceException } from "@/features/devices/review"
 import { dayRewards, openBox, settleDay, type DayRewards } from "@/features/rewards/daily"
 import { greetingFor } from "@/features/rewards/greetings"
+import { approvedDayParts, approvedWfhPart } from "@/features/requests/requests"
+import { coversSession, sessionOf } from "@/features/requests/engine/requests"
 import { streakView, type StreakView } from "@/features/rewards/streak"
 import type { db } from "@/lib/db"
 import { verifyDeviceSignature } from "@/lib/device-key"
@@ -20,7 +22,7 @@ import {
 } from "@/lib/webauthn"
 import { calendarEntry } from "./calendar"
 import { computeDay, type DayEvent, type DayStatus } from "./engine/compute-day"
-import { formatDuration } from "./engine/work-minutes"
+import { formatDuration, minuteOfDay } from "./engine/work-minutes"
 import { isWorkday } from "./engine/workday"
 import { matchNetwork } from "./networks"
 
@@ -70,9 +72,27 @@ export async function todayEvents(client: Client, userId: string, timeZone: stri
 const toDayEvents = (rows: { kind: CheckKind; occurred_at: Date; source: string }[]): DayEvent[] =>
   rows.map((r) => ({ kind: r.kind, occurredAt: r.occurred_at, source: r.source as DayEvent["source"] }))
 
-/** BR-005 — IP văn phòng (ALLOW, không BLOCK). */
-async function assertOfficeNetwork(client: Client, ip: string | null) {
-  if ((await matchNetwork(client, ip)) !== "ALLOW") throw E.network()
+/** Đơn nghỉ / WFH đã duyệt của người này ngày `date` → tham số `computeDay` (FR-033, BR-033). */
+async function dayRequestFlags(client: Client, userId: string, date: string) {
+  const parts = await approvedDayParts(client, [userId], date, date)
+  const key = `${userId}|${date}`
+  const leave = parts.leave.get(key)
+  return { leave: leave ? (leave === "FULL" ? ("FULL" as const) : ("HALF" as const)) : null, wfh: parts.wfh.get(key) ?? null }
+}
+
+/**
+ * BR-005 — IP văn phòng (ALLOW, không BLOCK). BR-033: buổi đang có đơn WFH đã duyệt (sáng trước 12:00, chiều từ 12:00)
+ * thì không cần Wi-Fi văn phòng — vẫn Passkey / khóa thiết bị / selfie như thường. Danh sách BLOCK vẫn chặn.
+ */
+async function assertCheckNetwork(client: Client, ctx: Pick<CheckContext, "userId" | "ip" | "timeZone">) {
+  const match = await matchNetwork(client, ctx.ip)
+  if (match === "ALLOW") return
+  if (match !== "BLOCK") {
+    const now = new Date()
+    const part = await approvedWfhPart(client, ctx.userId, localDate(now, ctx.timeZone))
+    if (part && coversSession(part, sessionOf(minuteOfDay(now, ctx.timeZone)))) return
+  }
+  throw E.network()
 }
 
 /** Thiết bị liên quan tới việc chấm (mới cập nhật trước) — dùng chung cho API-015 và SCR-002. */
@@ -132,7 +152,7 @@ export type StartCheckResult =
  */
 export async function startCheck(client: Client, ctx: CheckContext, kind: CheckKind): Promise<StartCheckResult> {
   await assertAttendanceUser(client, ctx.userId)
-  await assertOfficeNetwork(client, ctx.ip)
+  await assertCheckNetwork(client, ctx)
   const { mode, devices } = await resolveMode(client, ctx.userId)
   assertKindAllowed(kind, await todayEvents(client, ctx.userId, ctx.timeZone), ctx.timeZone)
 
@@ -215,7 +235,7 @@ async function receiptOf(client: Client, eventId: string, userId: string, timeZo
       select: { kind: true, occurredAt: true, source: true },
     })
     const events = [...ins, { kind: ev.kind, occurredAt: ev.occurredAt, source: ev.source }]
-    const day = computeDay({ date, today: date, timeZone, calendar, events, noSuitableDevice: !!user?.noSuitableDevice })
+    const day = computeDay({ date, today: date, timeZone, calendar, events, noSuitableDevice: !!user?.noSuitableDevice, ...(await dayRequestFlags(client, userId, date)) })
     if (day.inAt) {
       Object.assign(r, {
         inTime: localTime(day.inAt, timeZone), workMinutes: day.workMinutes ?? 0, after20h: day.after20h,
@@ -293,7 +313,7 @@ export async function submitCheck(tx: Tx, ctx: CheckContext, input: SubmitCheckI
       AND used_at IS NULL AND expires_at > now()`
   if (consumed !== 1) throw E.expired()
 
-  await assertOfficeNetwork(tx, ctx.ip) // kiểm lại IP (BR-005)
+  await assertCheckNetwork(tx, ctx) // kiểm lại IP (BR-005) / buổi WFH (BR-033)
   assertKindAllowed(input.kind, await todayEvents(tx, ctx.userId, ctx.timeZone), ctx.timeZone)
 
   // FR-022 — selfie chỉ cho lần chấm vào (AC-078: chấm ra không cần ảnh)
@@ -327,7 +347,7 @@ export function isOneInPerDayViolation(e: unknown) {
 /** API-017 getTodayStatus — dữ liệu cho SCR-002. */
 export async function getTodayStatus(client: typeof db, userId: string, timeZone: string) {
   const date = localDate(new Date(), timeZone) // ngày công theo giờ VN (BR-031)
-  const [today, user, devices, calendar, rewards, streak] = await Promise.all([
+  const [today, user, devices, calendar, rewards, streak, flags] = await Promise.all([
     todayEvents(client, userId, timeZone),
     client.user.findUnique({ where: { id: userId }, select: { attendanceExempt: true, noSuitableDevice: true } }),
     client.device.findMany({
@@ -339,12 +359,13 @@ export async function getTodayStatus(client: typeof db, userId: string, timeZone
     calendarEntry(client, date),
     dayRewards(client, userId, date),
     streakView(client, { userId, today: date, timeZone }),
+    dayRequestFlags(client, userId, date),
   ])
   const { state, exception } = await deviceState(client, userId, devices)
   const active = devices.find((d) => d.status === "ACTIVE")
   const pending = devices.find((d) => d.status === "PENDING")
   // FR-011 — trạng thái ngày hôm nay (Đang làm, Đúng giờ, Đi muộn…), tính khi đọc (ADR-007)
-  const day = computeDay({ date, today: date, timeZone, calendar, events: toDayEvents(today.rows), noSuitableDevice: !!user?.noSuitableDevice })
+  const day = computeDay({ date, today: date, timeZone, calendar, events: toDayEvents(today.rows), noSuitableDevice: !!user?.noSuitableDevice, ...flags })
   return {
     day,
     attendanceExempt: !!user?.attendanceExempt,
@@ -357,7 +378,9 @@ export async function getTodayStatus(client: typeof db, userId: string, timeZone
     /** Máy đang dùng / máy mới chờ duyệt — để báo người dùng khi máy đang cầm không ký được Passkey */
     activeDevice: active ? { label: active.label, registeredAt: active.createdAt } : null,
     pendingDevice: pending ? { label: pending.label, registeredAt: pending.createdAt } : null,
-    /** FR-014 — hộp / điểm hôm nay; FR-016 — chuỗi + dải T2–T6 */
+    /** BR-033 — phần ngày WFH đã duyệt hôm nay (null = không WFH) */
+    wfh: flags.wfh,
+    /** FR-014 — hộp / điểm hôm nay; FR-016 — chuỗi + dải T2–T7 */
     rewards,
     streak,
   }

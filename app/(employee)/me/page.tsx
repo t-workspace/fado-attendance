@@ -15,7 +15,7 @@ export default async function MePage() {
   const rows = [
     { href: "/me/device", icon: Smartphone, label: "Thiết bị của tôi", note: "" },
     { href: "/me/calendar", icon: CalendarDays, label: "Lịch công của tôi", note: "Sắp có" },
-    { href: "/policy", icon: FileCheck, label: "Nội quy & điều khoản dữ liệu", note: "Sắp có" },
+    { href: "/policy", icon: FileCheck, label: "Nội quy & điều khoản dữ liệu", note: "" },
   ]
   return (
     <>

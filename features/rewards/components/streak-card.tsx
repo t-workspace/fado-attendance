@@ -5,12 +5,12 @@ import { cn } from "@/lib/utils"
 import type { StreakView } from "../streak"
 import { formatPoints } from "../labels"
 
-const WEEKDAYS = ["T2", "T3", "T4", "T5", "T6"]
+const WEEKDAYS = ["T2", "T3", "T4", "T5", "T6", "T7"]
 
-const MARK_LABEL = { on: "Đúng giờ", hold: "Giữ chuỗi", break: "Đứt chuỗi", pending: "Hôm nay", future: "Chưa tới", none: "Chưa dùng app" } as const
+const MARK_LABEL = { on: "Đúng giờ", hold: "Giữ chuỗi", break: "Đứt chuỗi", pending: "Hôm nay", future: "Chưa tới", none: "Chưa dùng app", off: "Ngày nghỉ" } as const
 
 /**
- * FR-016 — thẻ 🔥 chuỗi đúng giờ (SCR-002, SCR-006): số ngày lớn, mốc tiếp theo + thanh tiến, dải T2–T6 hai tuần
+ * FR-016 — thẻ 🔥 chuỗi đúng giờ (SCR-002, SCR-006): số ngày lớn, mốc tiếp theo + thanh tiến, dải T2–T7 hai tuần
  * (STYLE_DESIGN §6: ✓ đúng giờ, ● giữ chuỗi, ✕ đứt, trống tương lai). Màu `--reward`, không dùng đỏ cho đứt chuỗi (§9).
  */
 export function StreakCard({ streak, today }: { streak: Pick<StreakView, "current" | "prevLevel" | "next" | "strip">; today: string }) {
@@ -47,7 +47,7 @@ export function StreakCard({ streak, today }: { streak: Pick<StreakView, "curren
             </div>
           </>
         )}
-        <div className="grid grid-cols-[auto_repeat(5,1fr)] items-center gap-x-2 gap-y-1.5 text-center text-xs">
+        <div className="grid grid-cols-[auto_repeat(6,1fr)] items-center gap-x-2 gap-y-1.5 text-center text-xs">
           <span />
           {WEEKDAYS.map((d) => (
             <span key={d} className="text-muted-foreground">
@@ -77,12 +77,14 @@ function WeekRow({ label, week, today }: { label: string; week: StreakView["stri
             c.mark === "hold" && "border-reward/50 text-reward",
             c.mark === "break" && "border-border text-muted-foreground",
             (c.mark === "future" || c.mark === "none") && "border-dashed border-border",
+            c.mark === "off" && "border-transparent bg-muted text-muted-foreground",
             c.date === today && "ring-2 ring-ring/40",
           )}
         >
           {c.mark === "on" && <Check className="size-4" aria-hidden />}
           {c.mark === "hold" && <span aria-hidden>●</span>}
           {c.mark === "break" && <X className="size-4" aria-hidden />}
+          {c.mark === "off" && <span aria-hidden>–</span>}
           <span className="sr-only">{MARK_LABEL[c.mark]}</span>
         </span>
       ))}

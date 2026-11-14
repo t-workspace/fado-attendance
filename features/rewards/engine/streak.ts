@@ -12,7 +12,7 @@ import type { RewardConfig } from "./rules"
  */
 export type StreakEffect = "PLUS" | "HOLD" | "QUOTA_HOLD" | "BREAK" | "PENDING"
 
-export type StreakDayInput = Pick<DayResult, "date" | "workday" | "status" | "credit" | "suffixes">
+export type StreakDayInput = Pick<DayResult, "date" | "workday" | "status" | "credit" | "suffixes"> & { wfh?: boolean }
 
 /** Số lần bù công / chấm hộ được giữ chuỗi mỗi tháng (BR-013). */
 export const QUOTA_HOLDS_PER_MONTH = 2
@@ -21,7 +21,8 @@ export function streakEffect(d: StreakDayInput): StreakEffect {
   if (!d.workday) return "HOLD" // Thứ 7, Chủ nhật, lễ, nghỉ bù
   switch (d.status) {
     case "ON_TIME":
-      return "PLUS"
+      // Ngày WFH (BR-033): đúng giờ ở nhà không xác minh được → giữ chuỗi, không cộng
+      return d.wfh ? "HOLD" : "PLUS"
     case "LEAVE":
     case "TRIP":
     case "HOLIDAY":
@@ -68,7 +69,7 @@ export type StreakResult = {
   startDate: string | null
   /** Các mức mốc chuỗi hiện tại đã chạm, kèm ngày chạm */
   reached: { level: number; date: string; points: number }[]
-  /** Tác động từng ngày (cho dải T2–T6) */
+  /** Tác động từng ngày (cho dải T2–T7) */
   marks: Map<string, StreakMark>
   /** Hôm nay làm đứt chuỗi (để biên nhận dùng giọng an ủi) */
   brokeToday: boolean

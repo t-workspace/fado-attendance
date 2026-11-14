@@ -1,5 +1,5 @@
 import { headers } from "next/headers"
-import { Wifi, WifiOff } from "lucide-react"
+import { House, Wifi, WifiOff } from "lucide-react"
 import { Avatar, AvatarFallback } from "@/components/ui/avatar"
 import { Badge } from "@/components/ui/badge"
 import { Card, CardContent } from "@/components/ui/card"
@@ -10,6 +10,7 @@ import { formatDuration } from "@/features/attendance/engine/work-minutes"
 import { DAY_STATUS, MSG_NOT_WORKDAY } from "@/features/attendance/labels"
 import { matchNetwork } from "@/features/attendance/networks"
 import { PolicyRequiredCard } from "@/features/policy/components/policy-required-card"
+import { WFH_PART_LABEL } from "@/features/requests/labels"
 import { policyStatus } from "@/features/policy/policy"
 import { StreakCard } from "@/features/rewards/components/streak-card"
 import { TodayBox } from "@/features/rewards/components/today-box"
@@ -34,7 +35,7 @@ function greetingFor(hour: number) {
 
 /**
  * SCR-002 — Chấm công (trang chủ). Nút Chấm vào/ra (FR-008, FR-009, M2-02/03); trạng thái ngày (FR-011, M3-02) và
- * ngày không làm việc (FR-012, BR-009); hộp điểm hôm nay (FR-014) và chuỗi 🔥 + dải T2–T6 (FR-016, M4).
+ * ngày không làm việc (FR-012, BR-009); hộp điểm hôm nay (FR-014) và chuỗi 🔥 + dải T2–T7 (FR-016, M4); WFH (BR-033).
  */
 export default async function HomePage() {
   const user = await requireUser()
@@ -87,6 +88,11 @@ export default async function HomePage() {
           <Badge variant="success" className="gap-1.5">
             <Wifi aria-hidden /> Đang ở Wi-Fi văn phòng
           </Badge>
+        ) : today.wfh ? (
+          // BR-033 — buổi có đơn WFH đã duyệt chấm được ngoài Wi-Fi văn phòng (server kiểm buổi lúc bấm Chấm)
+          <Badge variant="info" className="gap-1.5" title="Buổi làm việc tại nhà đã duyệt không cần Wi-Fi văn phòng">
+            <House aria-hidden /> WFH {WFH_PART_LABEL[today.wfh]}
+          </Badge>
         ) : (
           <Badge variant="warning" className="gap-1.5" title="Chấm công chỉ được khi dùng Wi-Fi Fado (tắt 4G, VPN)">
             <WifiOff aria-hidden /> Chưa ở Wi-Fi Fado
@@ -117,6 +123,11 @@ export default async function HomePage() {
           )}
           {today.day.workday && today.day.calendarName && (
             <p className="col-span-3 text-sm text-muted-foreground">Hôm nay là ngày làm bù ({today.day.calendarName}).</p>
+          )}
+          {today.day.workday && today.wfh && (
+            <p className="col-span-3 text-sm text-muted-foreground">
+              Hôm nay làm việc tại nhà ({WFH_PART_LABEL[today.wfh]}) — buổi này chấm được ngoài Wi-Fi văn phòng; chuỗi 🔥 được giữ, không cộng.
+            </p>
           )}
           {today.after20h && <p className="col-span-3 text-sm text-muted-foreground">Ra sau 20:00 — công chỉ tính đến 20:00.</p>}
           {box && (

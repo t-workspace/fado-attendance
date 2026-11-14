@@ -11,12 +11,12 @@ const hasDb = !!process.env.DATABASE_URL
 const TZ = "Asia/Ho_Chi_Minh"
 const NOV = "2026-11-01"
 
-/** Ngày làm việc tháng 11/2026 từ `from` (bỏ Thứ 7, Chủ nhật và lễ 24/11 trong seed lịch). */
+/** Ngày làm việc tháng 11/2026 từ `from` (BR-009 sửa 14/11: bỏ Chủ nhật, Thứ 7 trước 16/11 và lễ 24/11 trong seed lịch). */
 function workdays(from: string, to = "2026-11-30"): string[] {
   const out: string[] = []
   for (let d = new Date(`${from}T00:00:00Z`); d <= new Date(`${to}T00:00:00Z`); d.setUTCDate(d.getUTCDate() + 1)) {
     const ymd = d.toISOString().slice(0, 10)
-    if (d.getUTCDay() !== 0 && d.getUTCDay() !== 6 && ymd !== "2026-11-24") out.push(ymd)
+    if (d.getUTCDay() !== 0 && !(d.getUTCDay() === 6 && ymd < "2026-11-16") && ymd !== "2026-11-24") out.push(ymd)
   }
   return out
 }
@@ -57,36 +57,36 @@ describe.skipIf(!hasDb)("Epic M5 — hạng chuyên cần (database)", async () 
 
   // ===== FR-017 =====
 
-  it("AC-061 đến nay 10/10 ngày Đúng giờ → \"💎 Kim cương (tạm tính)\"; tháng 11 dự kiến 20 ngày phải đi làm", () =>
+  it("AC-061 đến nay 10/10 ngày Đúng giờ → \"💎 Kim cương (tạm tính)\"; tháng 11 dự kiến 22 ngày phải đi làm (T2–T7 từ 16/11)", () =>
     inRollback(async (tx) => {
       const c = await newUser(tx, "C", "2026-11-02")
       await chamCong(tx, c.id, onTime(workdays("2026-11-02", "2026-11-13")))
       const v = await tier.tierView(tx, { userId: c.id, today: "2026-11-16", timeZone: TZ })
-      expect(v.preview).toMatchObject({ tier: "DIAMOND", projectedDays: 20, stats: { requiredDays: 10, onTimeDays: 10, remainingDays: 10 } })
+      expect(v.preview).toMatchObject({ tier: "DIAMOND", projectedDays: 22, stats: { requiredDays: 10, onTimeDays: 10, remainingDays: 12 } })
       expect(v.lastMonth).toBeNull()
     }))
 
-  it("AC-062 9/10 ngày Đúng giờ → \"🥈 Bạc (tạm tính)\" và còn 10 ngày Đúng giờ để đạt Vàng (19/20)", () =>
+  it("AC-062 9/10 ngày Đúng giờ → \"🥈 Bạc (tạm tính)\" và còn 12 ngày Đúng giờ để đạt Vàng (21/22)", () =>
     inRollback(async (tx) => {
       const c = await newUser(tx, "C", "2026-11-02")
       const days = workdays("2026-11-02", "2026-11-13")
       await chamCong(tx, c.id, [...onTime(days.slice(0, 9)), { date: days[9]!, in: "09:10", out: "18:30" }])
       const { preview } = await tier.tierView(tx, { userId: c.id, today: "2026-11-16", timeZone: TZ })
-      expect(preview).toMatchObject({ tier: "SILVER", next: { tier: "GOLD", need: 10 } })
+      expect(preview).toMatchObject({ tier: "SILVER", next: { tier: "GOLD", need: 12 } })
     }))
 
   it("BR-015 ngày bắt đầu = ngày chấm đầu tiên: đăng nhập 13/11 (chờ duyệt thiết bị, chưa chấm) không bị tính vắng", () =>
     inRollback(async (tx) => {
-      // Chưa chấm lần nào: chưa có hạng, mục tiêu Kim cương cho 10 ngày làm việc còn lại từ hôm nay (16/11)
+      // Chưa chấm lần nào: chưa có hạng, mục tiêu Kim cương cho 12 ngày làm việc còn lại từ hôm nay (16/11)
       const h = await newUser(tx, "H mới", "2026-11-13")
       expect((await tier.tierView(tx, { userId: h.id, today: "2026-11-16", timeZone: TZ })).preview).toMatchObject({
-        tier: "NONE", projectedDays: 10, stats: { requiredDays: 0, absences: 0 }, next: { tier: "DIAMOND", need: 10 },
+        tier: "NONE", projectedDays: 12, stats: { requiredDays: 0, absences: 0 }, next: { tier: "DIAMOND", need: 12 },
       })
-      // Chấm từ 16/11 tới hết tháng, đúng giờ cả 10 ngày → chốt Kim cương (13/11 không phải "vắng")
+      // Chấm từ 16/11 tới hết tháng, đúng giờ cả 12 ngày → chốt Kim cương (13/11 không phải "vắng")
       await chamCong(tx, h.id, onTime(workdays("2026-11-16")))
       const r = await tier.closeMonthIn(tx, { month: NOV, today: "2026-12-01", timeZone: TZ })
       expect(r.users.find((u) => u.userId === h.id)).toMatchObject({
-        decision: { tier: "DIAMOND", points: 200 }, stats: { requiredDays: 10, onTimeDays: 10, absences: 0 },
+        decision: { tier: "DIAMOND", points: 200 }, stats: { requiredDays: 12, onTimeDays: 12, absences: 0 },
       })
       // Người chưa từng chấm không có hạng tháng (không có dòng monthly_tiers)
       const never = await newUser(tx, "Chưa chấm", "2026-11-13")
@@ -95,15 +95,15 @@ describe.skipIf(!hasDb)("Epic M5 — hạng chuyên cần (database)", async () 
 
   // ===== FR-018 =====
 
-  it("AC-063 → AC-066 chốt tháng 11 một lần: Kim cương +200 (9/9), không xét (7 ngày), Vàng +120 (19/20 + 1 bù công)", () =>
+  it("AC-063 → AC-066 chốt tháng 11 một lần: Kim cương +200 (9/9), không xét (7 ngày), Vàng +120 (21/22 + 1 bù công)", () =>
     inRollback(async (tx) => {
-      const d = await newUser(tx, "D 9 ngày", "2026-11-17")
-      const e = await newUser(tx, "E 7 ngày", "2026-11-19")
+      const d = await newUser(tx, "D 9 ngày", "2026-11-19")
+      const e = await newUser(tx, "E 7 ngày", "2026-11-21")
       const g = await newUser(tx, "G Vàng", "2026-11-02")
-      await chamCong(tx, d.id, onTime(workdays("2026-11-17")))
-      await chamCong(tx, e.id, onTime(workdays("2026-11-19")))
+      await chamCong(tx, d.id, onTime(workdays("2026-11-19")))
+      await chamCong(tx, e.id, onTime(workdays("2026-11-21")))
       const gDays = workdays("2026-11-02")
-      expect(gDays).toHaveLength(20)
+      expect(gDays).toHaveLength(22)
       await chamCong(tx, g.id, [...onTime(gDays.slice(1)), { date: gDays[0]!, in: "08:30", out: "17:30", outSource: "CORRECTION" }])
 
       const r = await tier.closeMonthIn(tx, { month: NOV, today: "2026-12-01", timeZone: TZ })
@@ -111,10 +111,10 @@ describe.skipIf(!hasDb)("Epic M5 — hạng chuyên cần (database)", async () 
       const byUser = new Map(r.users.map((u) => [u.userId, u]))
       expect(byUser.get(d.id)).toMatchObject({ decision: { tier: "DIAMOND", points: 200 }, stats: { requiredDays: 9, onTimeDays: 9 }, awarded: 200 })
       expect(byUser.get(e.id)).toMatchObject({ decision: { tier: "NONE", points: 0, reason: "NOT_ENOUGH_DAYS" }, stats: { requiredDays: 7 }, awarded: 0 })
-      expect(byUser.get(g.id)).toMatchObject({ decision: { tier: "GOLD", points: 120 }, stats: { requiredDays: 20, onTimeDays: 19, corrections: 1 }, awarded: 120 })
+      expect(byUser.get(g.id)).toMatchObject({ decision: { tier: "GOLD", points: 120 }, stats: { requiredDays: 22, onTimeDays: 21, corrections: 1 }, awarded: 120 })
 
       const tiers = await tx.monthlyTier.findMany({ where: { userId: { in: [d.id, e.id, g.id] } }, orderBy: { requiredDays: "asc" } })
-      expect(tiers.map((t) => [t.tier, t.onTimeDays, t.requiredDays])).toEqual([["NONE", 7, 7], ["DIAMOND", 9, 9], ["GOLD", 19, 20]])
+      expect(tiers.map((t) => [t.tier, t.onTimeDays, t.requiredDays])).toEqual([["NONE", 7, 7], ["DIAMOND", 9, 9], ["GOLD", 21, 22]])
       const txs = await tx.pointTransaction.findMany({ where: { userId: { in: [d.id, e.id, g.id] }, source: "TIER" } })
       expect(txs.map((t) => t.amount).sort()).toEqual([120, 200])
       expect(txs.every((t) => t.periodMonth?.toISOString().slice(0, 10) === NOV)).toBe(true)

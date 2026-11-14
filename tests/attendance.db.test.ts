@@ -196,6 +196,36 @@ describe.skipIf(!hasDb)("FR-008 / FR-009 / FR-010 chấm vào, chấm ra (databa
       expect(await tx.attendanceEvent.count({ where: { userId: c.id } })).toBe(0)
     }))
 
+  it("BR-033 buổi có đơn WFH đã duyệt → chấm bằng 4G được (vẫn Passkey); đơn chờ duyệt / buổi khác → vẫn chặn", () =>
+    inRollback(async (tx) => {
+      await setupNetworks(tx)
+      const hr = await newUser(tx, "HR")
+      const c = await newUser(tx, "C")
+      const { cred } = await newDevice(tx, c.id, "ACTIVE", hr.id)
+      const [row] = await tx.$queryRaw<{ today: Date; minute: number }[]>`
+        SELECT (now() AT TIME ZONE ${TZ})::date AS today,
+               (EXTRACT(HOUR FROM now() AT TIME ZONE ${TZ}) * 60 + EXTRACT(MINUTE FROM now() AT TIME ZONE ${TZ}))::int AS minute`
+      const today = row!.today
+      const other = row!.minute < 12 * 60 ? "PM" : "AM"
+      const wfh = (part: "FULL" | "AM" | "PM", status: "PENDING" | "APPROVED") =>
+        tx.wfhRequest.create({
+          data: {
+            userId: c.id, fromDate: today, toDate: today, part, reason: "Ở nhà", status,
+            ...(status === "APPROVED" ? { reviewedById: hr.id, reviewedAt: new Date() } : {}),
+          },
+        })
+      const pending = await wfh("FULL", "PENDING")
+      await expect(check.startCheck(tx, ctx(c.id, MOBILE_IP), "IN")).rejects.toMatchObject({ code: "NOT_OFFICE_NETWORK" })
+      await tx.wfhRequest.update({ where: { id: pending.id }, data: { status: "CANCELLED" } })
+      const half = await wfh(other, "APPROVED")
+      await expect(check.startCheck(tx, ctx(c.id, MOBILE_IP), "IN")).rejects.toMatchObject({ code: "NOT_OFFICE_NETWORK" })
+      await tx.wfhRequest.update({ where: { id: half.id }, data: { status: "CANCELLED" } })
+      await wfh("FULL", "APPROVED")
+      const { receipt } = await passkeyCheck(tx, c.id, cred, "IN", { ip: MOBILE_IP })
+      expect(receipt).toMatchObject({ kind: "IN", source: "PASSKEY" })
+      expect((await check.getTodayStatus(tx as never, c.id, TZ)).wfh).toBe("FULL")
+    }))
+
   it("AC-024 IP của VPN công ty nằm trong danh sách chặn → từ chối như AC-023", () =>
     inRollback(async (tx) => {
       await setupNetworks(tx)
