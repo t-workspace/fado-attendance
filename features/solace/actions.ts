@@ -1,0 +1,161 @@
+"use server"
+
+import { revalidatePath } from "next/cache"
+import { z } from "zod"
+import { writeAudit } from "@/lib/audit"
+import { requireRole, requireUser } from "@/lib/auth"
+import { db } from "@/lib/db"
+import { env } from "@/lib/env"
+import { AppError, FieldError, toActionError, type ActionResult } from "@/lib/errors"
+import { localDate } from "@/lib/time"
+import { withTransaction } from "@/lib/transaction"
+import { setAvailability as setAvail, upsertItem as upsert } from "./catalog"
+import { upsertMonthlyBudget as saveBudget } from "./budget"
+import { cancelRedemption as cancel, confirmRedemption as confirm, createRedemption as create, lookupRedemption as lookup, type CounterView, type Voucher } from "./redemptions"
+
+/**
+ * MOD-07 Solace — server action (API-047 → API-053). Quyền kiểm ở server: Admin quản lý món (PER-017), Admin / Quầy
+ * cập nhật Còn / Tạm hết, mọi người tạo phiếu của mình (PER-018), Quầy xác nhận (PER-018), Admin đặt ngân sách (PER-015).
+ */
+
+const uuid = z.string().uuid()
+const today = () => localDate(new Date(), env.APP_TIMEZONE)
+type FieldResult<T> = ActionResult<T> & { field?: string }
+
+const invalid = (e: z.ZodError): FieldResult<never> => ({
+  ok: false, error: { code: "VALIDATION_ERROR", message: e.issues[0]?.message ?? "Dữ liệu không hợp lệ" }, field: String(e.issues[0]?.path[0] ?? ""),
+})
+const fail = (e: unknown): FieldResult<never> =>
+  e instanceof FieldError ? { ok: false, error: { code: e.code, message: e.message }, field: e.field } : toActionError(e)
+
+function revalidateSolace() {
+  for (const p of ["/rewards/solace", "/rewards", "/solace/counter", "/admin/solace", "/hr/rewards-report"]) revalidatePath(p)
+}
+
+// ===== FR-039 danh mục =====
+
+const itemSchema = z.object({
+  id: uuid.optional(),
+  name: z.string().max(200),
+  priceVnd: z.number().int("Giá bán phải là số nguyên"),
+  isAddon: z.boolean(),
+  active: z.boolean(),
+})
+
+/** API-047 upsertSolaceItem — Admin. */
+export async function upsertSolaceItem(input: z.input<typeof itemSchema>): Promise<FieldResult<{ id: string }>> {
+  const actor = await requireRole("ADMIN")
+  const v = itemSchema.safeParse(input)
+  if (!v.success) return invalid(v.error)
+  try {
+    const row = await withTransaction((tx) => upsert(tx, actor, v.data))
+    revalidateSolace()
+    return { ok: true, data: { id: row.id } }
+  } catch (e) {
+    return fail(e)
+  }
+}
+
+const availSchema = z.object({ id: uuid, availability: z.enum(["AVAILABLE", "OUT_OF_STOCK"]) })
+
+/** API-048 setItemAvailability — Admin hoặc Quầy Solace. */
+export async function setItemAvailability(input: z.input<typeof availSchema>): Promise<ActionResult<{ id: string }>> {
+  const actor = await requireRole("ADMIN", "SOLACE_STAFF")
+  const v = availSchema.safeParse(input)
+  if (!v.success) return invalid(v.error)
+  try {
+    const row = await withTransaction((tx) => setAvail(tx, actor, v.data))
+    revalidateSolace()
+    return { ok: true, data: { id: row.id } }
+  } catch (e) {
+    return toActionError(e)
+  }
+}
+
+// ===== FR-040 phiếu =====
+
+const createSchema = z.object({ itemId: uuid, idempotencyKey: z.string().uuid() })
+
+/** API-049 createRedemption — phiếu của chính mình. */
+export async function createRedemption(input: z.input<typeof createSchema>): Promise<ActionResult<Voucher>> {
+  const user = await requireUser()
+  const v = createSchema.safeParse(input)
+  if (!v.success) return invalid(v.error)
+  try {
+    const data = await withTransaction((tx) => create(tx, user, v.data, today()))
+    revalidatePath("/rewards/solace")
+    revalidatePath("/rewards")
+    return { ok: true, data }
+  } catch (e) {
+    return toActionError(e)
+  }
+}
+
+/** Huỷ phiếu đang giữ của chính mình → trả điểm ngay. */
+export async function cancelRedemption(input: { id: string }): Promise<ActionResult<{ ok: true }>> {
+  const user = await requireUser()
+  const id = uuid.safeParse(input?.id)
+  if (!id.success) return invalid(id.error)
+  try {
+    const data = await withTransaction((tx) => cancel(tx, user, id.data))
+    revalidatePath("/rewards/solace")
+    revalidatePath("/rewards")
+    return { ok: true, data }
+  } catch (e) {
+    return toActionError(e)
+  }
+}
+
+const codeSchema = z.string().trim().min(1, "Vui lòng nhập mã phiếu").max(64)
+
+/** Quầy quét / gõ mã → xem phiếu (chưa trừ điểm). */
+export async function lookupRedemption(input: { code: string }): Promise<ActionResult<CounterView>> {
+  await requireRole("SOLACE_STAFF")
+  const v = codeSchema.safeParse(input?.code)
+  if (!v.success) return invalid(v.error)
+  try {
+    return { ok: true, data: await lookup(db, v.data) }
+  } catch (e) {
+    return toActionError(e)
+  }
+}
+
+/** API-050 confirmRedemption — Quầy Solace. Tự xác nhận phiếu của mình → chặn + nhật ký `.denied` (BR-001). */
+export async function confirmRedemption(input: { id: string }): Promise<ActionResult<CounterView>> {
+  const actor = await requireRole("SOLACE_STAFF")
+  const id = uuid.safeParse(input?.id)
+  if (!id.success) return invalid(id.error)
+  try {
+    const data = await withTransaction((tx) => confirm(tx, actor, id.data))
+    revalidateSolace()
+    return { ok: true, data }
+  } catch (e) {
+    if (e instanceof AppError && e.code === "SELF_ACTION_FORBIDDEN") {
+      await writeAudit(db, { actorId: actor.id, action: "redemption.confirm.denied", targetType: "redemption", targetId: id.data }).catch(() => {})
+    }
+    return toActionError(e)
+  }
+}
+
+// ===== FR-041 ngân sách =====
+
+const budgetSchema = z.object({
+  month: z.string().regex(/^\d{4}-\d{2}$/, "Vui lòng chọn tháng"),
+  budgetVnd: z.number().int("Ngân sách phải là số nguyên"),
+  onExceed: z.enum(["WARN", "PAUSE_BOX"]),
+})
+
+/** API-053 upsertMonthlyBudget — Admin. */
+export async function upsertMonthlyBudget(input: z.input<typeof budgetSchema>): Promise<FieldResult<{ month: string }>> {
+  const actor = await requireRole("ADMIN")
+  const v = budgetSchema.safeParse(input)
+  if (!v.success) return invalid(v.error)
+  try {
+    const r = await withTransaction((tx) => saveBudget(tx, actor, { ...v.data, month: `${v.data.month}-01` }))
+    revalidatePath("/hr/rewards-report")
+    revalidatePath("/admin/settings")
+    return { ok: true, data: { month: r.month } }
+  } catch (e) {
+    return fail(e)
+  }
+}

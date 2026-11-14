@@ -5,11 +5,12 @@ import type { db } from "@/lib/db"
 import { AppError } from "@/lib/errors"
 import { hasRole, type SessionUser } from "@/lib/rbac"
 import { lockUser, type Tx } from "@/lib/transaction"
+import { heldPoints } from "@/features/solace/redemptions"
 import { balanceOf } from "./ledger"
 
 /**
  * FR-019 — ví điểm (API-036 đọc, API-040 HR điều chỉnh tay). Số dư = tổng sổ cái (ADR-007); khả dụng = số dư − điểm đang giữ
- * cho phiếu đổi quà còn hạn (M10-02 — trong hạn chưa có phiếu nên bằng số dư).
+ * cho phiếu đổi quà còn hạn (M10-02, BR-029).
  */
 
 type Client = Tx | typeof db
@@ -24,8 +25,9 @@ export function assertCanViewWallet(actor: Pick<SessionUser, "id" | "roles">, us
 export async function getWallet(client: Client, actor: Pick<SessionUser, "id" | "roles">, input: { userId: string; page: number }) {
   assertCanViewWallet(actor, input.userId)
   const page = Math.max(1, Math.floor(input.page) || 1)
-  const [balance, total, history] = await Promise.all([
+  const [balance, held, total, history] = await Promise.all([
     balanceOf(client, input.userId),
+    heldPoints(client, input.userId),
     client.pointTransaction.count({ where: { userId: input.userId } }),
     client.pointTransaction.findMany({
       where: { userId: input.userId },
@@ -40,7 +42,8 @@ export async function getWallet(client: Client, actor: Pick<SessionUser, "id" | 
   ])
   return {
     balance,
-    available: balance,
+    available: balance - held,
+    held,
     total,
     page,
     pages: Math.max(1, Math.ceil(total / WALLET_PAGE_SIZE)),
@@ -79,8 +82,11 @@ export async function adjustPoints(
   await lockUser(tx, input.userId)
   const target = await tx.user.findUnique({ where: { id: input.userId }, select: { id: true } })
   if (!target) throw new AppError("NOT_FOUND", "Không tìm thấy người dùng")
-  const before = await balanceOf(tx, input.userId)
-  if (before + input.amount < 0) throw new AppError("INSUFFICIENT_POINTS", `Số dư hiện có ${before} điểm — không trừ được ${-input.amount} điểm`)
+  const [before, held] = await Promise.all([balanceOf(tx, input.userId), heldPoints(tx, input.userId)])
+  // Không trừ vào phần đang giữ cho phiếu đổi quà (M10-02) — quầy xác nhận sau đó không làm số dư âm
+  if (before - held + input.amount < 0) {
+    throw new AppError("INSUFFICIENT_POINTS", `Khả dụng hiện có ${before - held} điểm — không trừ được ${-input.amount} điểm`)
+  }
 
   const row = await tx.pointTransaction.create({
     data: {

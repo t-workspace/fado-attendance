@@ -11,6 +11,7 @@ import type { BoxTierValue } from "./engine/rules"
 import { award, dayTotal, monthEarned } from "./ledger"
 import { ruleSetFor } from "./rules"
 import { payMilestones } from "./streak"
+import { boxPaused } from "@/features/solace/budget"
 
 /**
  * MOD-04 trong transaction chấm của API-016 (đã `lockUser`): FR-014 hộp điểm + điểm treo, FR-015 dư công, FR-016 mốc chuỗi.
@@ -70,6 +71,8 @@ export async function openBox(
     noSuitableDevice: !!user?.noSuitableDevice, selfieMissing: !!input.selfieMissing,
   })
   if (skip) return null
+  // BR-030 — tháng đã vượt ngân sách và Admin chọn "tạm dừng hộp điểm": không quay hộp (chấm công vẫn ghi bình thường)
+  if (await boxPaused(tx, input.date)) return null
 
   const rules = await ruleSetFor(tx, input.date)
   const month = monthRange(input.date)

@@ -37,7 +37,7 @@ export default async function WorkSchedulePage() {
         </p>
       </div>
 
-      <div className="grid gap-4 xl:grid-cols-[1fr_380px]">
+      <div className="grid grid-cols-[minmax(0,1fr)] gap-4 xl:grid-cols-[minmax(0,1fr)_380px]">
         <Card>
           <CardHeader>
             <CardTitle>Đặt giờ làm việc</CardTitle>

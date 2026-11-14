@@ -65,6 +65,9 @@ model User {
   reviewedCorrections  CorrectionRequest[]   @relation("CorrectionReviewer")
   createdIncidents     Incident[]            @relation("IncidentCreator")
   createdWorkSchedules WorkSchedule[]        @relation("WorkScheduleCreator")
+  redemptions          Redemption[]          @relation("RedemptionOwner")
+  confirmedRedemptions Redemption[]          @relation("RedemptionConfirmer")
+  updatedBudgets       MonthlyBudget[]       @relation("BudgetUpdater")
   incidentUsers        IncidentUser[]
   errorReports         ErrorReport[]         @relation("ErrorReporter")
   handledErrorReports  ErrorReport[]         @relation("ErrorHandler")
@@ -326,25 +329,28 @@ enum PointSource {
 /// Sổ cái điểm — FR-019, BR-017, ADR-008: chỉ thêm (trigger chặn UPDATE/DELETE — ADR-014); số dư = tổng (ADR-007).
 /// CHECK / unique một phần viết SQL trong migration (§4.7).
 model PointTransaction {
-  id          String      @id @default(uuid()) @db.Uuid
-  userId      String      @map("user_id") @db.Uuid
-  user        User        @relation("PointOwner", fields: [userId], references: [id], onDelete: Restrict)
-  amount      Int
-  source      PointSource
+  id           String      @id @default(uuid()) @db.Uuid
+  userId       String      @map("user_id") @db.Uuid
+  user         User        @relation("PointOwner", fields: [userId], references: [id], onDelete: Restrict)
+  amount       Int
+  source       PointSource
   /// Ngày công liên quan (BOX, OVERTIME, STREAK; ADJUSTMENT nếu có) — cũng là tháng tính trần (BR-016)
-  workDate    DateTime?   @map("work_date") @db.Date
+  workDate     DateTime?   @map("work_date") @db.Date
   /// Mức chuỗi của mốc (chỉ khi STREAK — BR-014)
-  streakLevel Int?        @map("streak_level")
+  streakLevel  Int?        @map("streak_level")
   /// Tháng của điểm hạng (ngày 1, chỉ khi TIER — FR-018)
-  periodMonth DateTime?   @map("period_month") @db.Date
-  rewardBoxId String?     @unique @map("reward_box_id") @db.Uuid
-  rewardBox   RewardBox?  @relation(fields: [rewardBoxId], references: [id], onDelete: Restrict)
+  periodMonth  DateTime?   @map("period_month") @db.Date
+  rewardBoxId  String?     @unique @map("reward_box_id") @db.Uuid
+  rewardBox    RewardBox?  @relation(fields: [rewardBoxId], references: [id], onDelete: Restrict)
+  /// Phiếu đổi quà đã giao (chỉ khi REDEMPTION — FR-040); một phiếu một giao dịch trừ
+  redemptionId String?     @unique @map("redemption_id") @db.Uuid
+  redemption   Redemption? @relation(fields: [redemptionId], references: [id], onDelete: Restrict)
   /// Bắt buộc khi ADJUSTMENT; "Chạm trần tổng tháng" khi bị cắt (BR-016)
-  reason      String?
+  reason       String?
   /// NULL = hệ thống; HR khi điều chỉnh tay
-  createdById String?     @map("created_by_id") @db.Uuid
-  createdBy   User?       @relation("PointCreator", fields: [createdById], references: [id], onDelete: Restrict)
-  createdAt   DateTime    @default(now()) @map("created_at") @db.Timestamptz(6)
+  createdById  String?     @map("created_by_id") @db.Uuid
+  createdBy    User?       @relation("PointCreator", fields: [createdById], references: [id], onDelete: Restrict)
+  createdAt    DateTime    @default(now()) @map("created_at") @db.Timestamptz(6)
 
   @@index([userId, createdAt(sort: Desc)])
   @@index([userId, source, workDate])
@@ -708,4 +714,95 @@ model ErrorReport {
 
   @@index([handledAt, createdAt])
   @@map("error_reports")
+}
+
+/// Còn / Tạm hết của món Solace — FR-039 (quầy cập nhật, REQ-25).
+enum SolaceAvailability {
+  AVAILABLE
+  OUT_OF_STOCK
+
+  @@map("solace_availability")
+}
+
+/// Trạng thái phiếu đổi quà — FR-040, BR-029. CANCELLED: nhân viên tự huỷ phiếu đang giữ (trả điểm ngay) [Giả định].
+enum RedemptionStatus {
+  HELD
+  DELIVERED
+  EXPIRED
+  CANCELLED
+
+  @@map("redemption_status")
+}
+
+/// Khi điểm đã đổi trong tháng đạt 100% ngân sách — BR-030.
+enum BudgetOnExceed {
+  WARN
+  PAUSE_BOX
+
+  @@map("budget_on_exceed")
+}
+
+/// Danh mục quầy Solace — FR-039. Giá điểm KHÔNG lưu: tính khi đọc từ giá bán và hệ số đ/điểm của quy tắc hiệu lực (BR-029).
+model SolaceItem {
+  id           String             @id @default(uuid()) @db.Uuid
+  name         String             @unique
+  priceVnd     Int                @map("price_vnd")
+  /// Món phụ thu (VD tẩy đá) — không đổi riêng
+  isAddon      Boolean            @default(false) @map("is_addon")
+  availability SolaceAvailability @default(AVAILABLE)
+  /// Ẩn khỏi danh mục (không xoá để giữ lịch sử phiếu)
+  active       Boolean            @default(true)
+  createdAt    DateTime           @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt    DateTime           @updatedAt @map("updated_at") @db.Timestamptz(6)
+  redemptions  Redemption[]
+
+  @@map("solace_items")
+}
+
+/// Phiếu đổi quà — FR-040, BR-029: giữ điểm 15 phút, quầy xác nhận mới trừ (giao dịch REDEMPTION âm), hết hạn trả điểm.
+model Redemption {
+  id               String            @id @default(uuid()) @db.Uuid
+  userId           String            @map("user_id") @db.Uuid
+  user             User              @relation("RedemptionOwner", fields: [userId], references: [id], onDelete: Restrict)
+  itemId           String            @map("item_id") @db.Uuid
+  item             SolaceItem        @relation(fields: [itemId], references: [id], onDelete: Restrict)
+  /// Snapshot lúc tạo phiếu (giá có thể đổi sau)
+  itemName         String            @map("item_name")
+  priceVndSnapshot Int               @map("price_vnd_snapshot")
+  pointsSnapshot   Int               @map("points_snapshot")
+  status           RedemptionStatus  @default(HELD)
+  /// Mã trong QR (ngẫu nhiên, khó đoán)
+  qrToken          String            @unique @map("qr_token")
+  /// 6 chữ số để quầy gõ tay khi không quét được — duy nhất trong các phiếu đang giữ
+  shortCode        String            @map("short_code")
+  expiresAt        DateTime          @map("expires_at") @db.Timestamptz(6)
+  confirmedById    String?           @map("confirmed_by_id") @db.Uuid
+  confirmedBy      User?             @relation("RedemptionConfirmer", fields: [confirmedById], references: [id], onDelete: Restrict)
+  confirmedAt      DateTime?         @map("confirmed_at") @db.Timestamptz(6)
+  closedAt         DateTime?         @map("closed_at") @db.Timestamptz(6)
+  idempotencyKey   String            @unique @map("idempotency_key")
+  /// Generated column — ngày VN tạo phiếu (hạn mức 2 món/ngày); KHÔNG truyền khi tạo
+  localDate        DateTime?         @default(dbgenerated("((created_at AT TIME ZONE 'Asia/Ho_Chi_Minh'::text))::date")) @map("local_date") @db.Date
+  createdAt        DateTime          @default(now()) @map("created_at") @db.Timestamptz(6)
+  pointTransaction PointTransaction?
+
+  @@index([userId, localDate])
+  @@index([status, expiresAt])
+  @@index([itemId])
+  @@index([confirmedById])
+  @@map("redemptions")
+}
+
+/// Ngân sách điểm tháng — FR-041, BR-030 (Admin — PER-015). Chi phí = điểm đã đổi × hệ số đ/điểm.
+model MonthlyBudget {
+  /// Ngày 1 của tháng
+  month       DateTime       @id @db.Date
+  budgetVnd   BigInt         @map("budget_vnd")
+  onExceed    BudgetOnExceed @default(WARN) @map("on_exceed")
+  updatedById String?        @map("updated_by_id") @db.Uuid
+  updatedBy   User?          @relation("BudgetUpdater", fields: [updatedById], references: [id], onDelete: Restrict)
+  updatedAt   DateTime       @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@index([updatedById])
+  @@map("monthly_budgets")
 }
