@@ -62,6 +62,7 @@ AI đọc file này **trước mọi thay đổi giao diện**. Muốn đổi ph
 | SCR-020 | Admin — Nhật ký | `/admin/audit` | Admin | UC-009 · FR-004 | Lọc |
 | SCR-021 | Admin — Danh mục Solace | `/admin/solace` | Admin | UC-018 · FR-039 | Thêm món |
 | SCR-022 | Quầy Solace — Xác nhận phiếu | `/solace/counter` | Quầy Solace | UC-018 · FR-039 (còn/hết), FR-040 | Quét phiếu |
+| SCR-023 | HR — Giờ làm việc (M12-02) | `/hr/work-schedule` | HR | UC-008 · FR-011, FR-008 | Lưu giờ làm việc |
 
 **Main user flows**
 
@@ -264,6 +265,7 @@ Thư viện: shadcn/ui (Base UI). Chỉ thêm component khi màn hình cần; co
 
 | Item | Convention |
 |---|---|
+| SCR-023 | Form 7 ô giờ (`type="time"`, bước 5 phút) 2 cột ở desktop; gợi ý "Nửa buổi sáng là …" dưới ô Hạn vào muộn; khối "Xem trước một ngày công" (dải giờ màu + chú giải chữ — màu không đứng một mình) cập nhật khi gõ; lỗi tại ô; cột phải lịch sử bộ giờ (Đang áp dụng / Sắp áp dụng + Xoá / Đã thay). Cùng dải giờ dùng ở SCR-005 tab Quy tắc chấm công (thẻ giờ làm nền primary, bảng ký hiệu, ví dụ tính bằng engine, tình huống dạng `details` mở/đóng) |
 | SCR-022 | Màn hình lớn, chữ ≥ 20px; vùng quét QR chiếm nửa trên; kết quả quét hiện tên người, món, giá điểm, nút "Đã giao" to; danh sách món có công tắc Còn / Tạm hết |
 | Phiếu của nhân viên (SCR-010) | Mã QR lớn, độ sáng tối đa nếu được, đếm ngược 15 phút; hết hạn → nút "Tạo lại" |
 

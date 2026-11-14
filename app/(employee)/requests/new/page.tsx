@@ -1,18 +1,22 @@
 import type { Metadata } from "next"
 import Link from "next/link"
 import { ChevronLeft } from "lucide-react"
-import { RequestForm } from "@/features/requests/components/request-form"
+import { isYmd } from "@/features/attendance/engine/workday"
+import { RequestForm, type FormKind } from "@/features/requests/components/request-form"
 import { requireUser } from "@/lib/auth"
 import { env } from "@/lib/env"
 import { localDate } from "@/lib/time"
 
 export const metadata: Metadata = { title: "Tạo đơn" }
 
-/** SCR-008 — tạo đơn nghỉ phép / làm việc tại nhà (FR-033, BR-033). */
+const KINDS: FormKind[] = ["LEAVE", "WFH", "TRIP", "CORRECTION"]
+
+/** SCR-008 — tạo đơn nghỉ phép / làm việc tại nhà / công tác / bù công (FR-025, FR-033, FR-034, BR-033). `?kind=&date=` */
 export default async function NewRequestPage({ searchParams }: PageProps<"/requests/new">) {
   await requireUser()
   const sp = await searchParams
-  const kind = sp.kind === "LEAVE" ? "LEAVE" : "WFH"
+  const kind = KINDS.find((k) => k === sp.kind) ?? "LEAVE"
+  const date = typeof sp.date === "string" && isYmd(sp.date) ? sp.date : undefined
   return (
     <>
       <div className="flex items-center gap-2">
@@ -21,7 +25,7 @@ export default async function NewRequestPage({ searchParams }: PageProps<"/reque
         </Link>
         <h1 className="text-2xl font-semibold tracking-tight">Tạo đơn</h1>
       </div>
-      <RequestForm today={localDate(new Date(), env.APP_TIMEZONE)} initialKind={kind} />
+      <RequestForm today={localDate(new Date(), env.APP_TIMEZONE)} initialKind={kind} initialDate={date} />
     </>
   )
 }

@@ -9,7 +9,10 @@ export const REQUEST_STATUS: Record<"PENDING" | "APPROVED" | "REJECTED" | "CANCE
   CANCELLED: { label: "Đã hủy", variant: "secondary" },
 }
 
-export const REQUEST_KIND_LABEL = { LEAVE: "Nghỉ phép", WFH: "Làm việc tại nhà" } as const
+export const REQUEST_KIND_LABEL = { LEAVE: "Nghỉ phép", WFH: "Làm việc tại nhà", TRIP: "Công tác", CORRECTION: "Bù công" } as const
+
+/** Nhãn ngắn cho nút chọn loại đơn trên điện thoại. */
+export const REQUEST_KIND_SHORT = { LEAVE: "Nghỉ phép", WFH: "WFH", TRIP: "Công tác", CORRECTION: "Bù công" } as const
 
 export const PART_LABEL = { FULL: "Cả ngày", AM: "Buổi sáng", PM: "Buổi chiều" } as const
 

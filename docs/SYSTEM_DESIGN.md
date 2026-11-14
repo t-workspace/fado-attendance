@@ -608,6 +608,7 @@ Mọi bảng có `id uuid PK` (trừ khi ghi khác), `created_at`, `updated_at t
 | `devices` | `user_id FK NOT NULL` · `label text` · `status enum DeviceStatus default PENDING` · `credential_id bytea UNIQUE NOT NULL` · `credential_public_key bytea NOT NULL` · `sign_count bigint NOT NULL` · `transports text[]` (danh sách chỉ đọc nguyên khối, xem §4.6) · `backup_eligible bool`, `backup_state bool` · `device_public_key jsonb NULL` (JWK, Phase 2) · `user_agent text` (snapshot lúc đăng ký) · `reviewed_by_id FK users NULL` · `reviewed_at`, `review_note` | FR-005, FR-006, FR-021 |
 | `webauthn_challenges` | `user_id FK` · `purpose enum (REGISTER, CHECK_IN, CHECK_OUT)` · `challenge text UNIQUE NOT NULL` · `expires_at timestamptz NOT NULL` · `used_at NULL` | FR-005, FR-008, FR-009 |
 | `device_exceptions` | `user_id FK` · `granted_by_id FK users` · `valid_from`, `valid_to timestamptz` · `reason text NOT NULL` · `revoked_at NULL` | FR-007 |
+| `work_schedules` (M12-02) | `effective_from date UNIQUE` · `check_open`, `work_start`, `late_limit`, `lunch_start`, `lunch_end`, `work_end`, `check_close` smallint (phút trong ngày, giờ VN) · `note` · `created_by_id FK users NULL` · CHECK thứ tự mốc giờ, `work_end − work_start − nghỉ trưa = 480`. Ngày D dùng dòng có `effective_from` lớn nhất ≤ D (ADR-007: đổi giờ không tính lại ngày cũ). Seed 01/01/2026 (đúng giờ ≤ 09:00) + 14/11/2026 (08:30–17:30, hạn muộn 10:15) | FR-011, FR-008 |
 | `policy_versions` | `version int UNIQUE NOT NULL` · `content_md text NOT NULL` · `effective_from date NOT NULL` | FR-024 |
 | `policy_acceptances` | `user_id FK` · `policy_version_id FK` · `accepted_at` · UNIQUE `(user_id, policy_version_id)` | FR-024 |
 
@@ -843,6 +844,8 @@ Server Actions cho thao tác ghi và truy vấn từ giao diện; Route Handlers
 | API-052 | `getCostReport` | Server Action | Báo cáo tháng | `{ month }` | `{ issuedBySource, redeemed, costVnd, topItems, budgetPct }` | PER-019 | FR-041 |
 | API-053 | `upsertMonthlyBudget` | Server Action | Ngân sách tháng | `{ month, budgetVnd, onExceed }` | `{ item }` | PER-015 | FR-041 |
 | API-054 | `GET /api/health` | GET | Healthcheck Coolify | — | `{ status }` | Public | — |
+| API-055 | `saveWorkSchedule` | Server Action | HR đặt giờ làm việc từ một ngày (M12-02) | `{ effectiveFrom, checkOpen, workStart, lateLimit, lunchStart, lunchEnd, workEnd, checkClose, note? }` ("HH:mm") | `{ id, effectiveFrom }` hoặc lỗi kèm `field` | PER-011 | FR-011, FR-008 |
+| API-056 | `deleteWorkSchedule` | Server Action | Xoá bộ giờ chưa tới ngày áp dụng | `{ id }` | `{ ok }` | PER-011 | FR-011 |
 
 ### 5.4 API Validation Rules
 
@@ -1182,6 +1185,8 @@ Không áp dụng — theo chuẩn §5 (Server Actions + Route Handlers cho webh
 | 1.0 | 2026-11-12 | M4 (Epic 4 tiêu chí vui): migration `reward_rules_ledger` (`reward_rule_sets` + seed v1 = `DEFAULT_RULES` theo PROPOSAL Phụ lục A, `point_transactions` + CHECK + unique một phần STREAK/TIER + trigger chỉ thêm; `reward_rule_sets` cũng chỉ thêm), `greetings` (+ seed 11 câu), `reward_boxes` (thêm cột **`points`** = điểm giữ lại sau trần hộp tháng, `points_drawn` = số quay được). Bảng xác suất lưu trọng số theo 0,01% (tổng 10.000). Jackpot: đếm người trước, chỉ khi quay ra Jackpot mới khoá advisory `jackpot:YYYY-MM` và đếm công ty; không được thì quay lại trong bảng bỏ Jackpot (cùng phân phối với chia lại xác suất). Trần tổng 1.500 (`ledger.award`): tháng của giao dịch = tháng `work_date` / `period_month`; **[Giả định]** điều chỉnh tay (ADJUSTMENT) không tính và không bị cắt trần, trừ tay không làm số dư âm, mỗi lần ≤ 1.500. Mốc chuỗi chốt ở mỗi lần chấm ra (`settleDay` — dùng lại cho duyệt đơn M7); chuỗi đếm từ `min(first_seen_on, ngày chấm đầu)`, duyệt ngược tối đa 400 ngày. Lời chúc chọn theo id lần chấm (bấm lặp ra cùng câu); câu không có `{chuoi}` / `{diem}` / `{gio_lam}` thì tự thêm số liệu. API-037 chạy qua `pnpm rules:save` (không có UI trong hạn). SCR-016 tối thiểu (chi tiết ngày, ví, điều chỉnh điểm) để có chỗ cho API-040; SCR-015 liệt kê người để mở SCR-016 | M4-01 → M4-06 |
 | 1.0 | 2026-11-12 | M0-07, M2: API-005 lọc "người" = người làm **hoặc** người bị tác động (AC-007 lọc theo C); bảng `office_networks` (cột `cidr` qua SQL vì Prisma không hỗ trợ kiểu cidr), `attendance_events` (`work_date` generated theo giờ VN, khai `@default(dbgenerated)` trong schema); API-015 trả `allowCredentials` gồm cả Passkey đã thu hồi / chờ duyệt để báo đúng lý do (AC-012); có ngoại lệ thiết bị mà vẫn có máy Đang dùng thì chấm bằng Passkey; API-015/016 thêm `FORBIDDEN` khi `attendance_exempt`; `lib/time.ts`, `engine/work-minutes.ts` (BR-007) — `computeDay` đầy đủ ở M3-02 | M0-07, M2 |
 
+| 1.0 | 2026-11-14 | **M12 (PO góp ý sau dùng thử 14/11):** BR-006 mỗi ngày một lần ra (unique một phần `attendance_events_one_out_per_day`, dữ liệu cũ giữ lần ra cuối); BR-007 / BR-008 tách khung chấm (07:30–20:00, chấm ngoài khung → `OUTSIDE_CHECK_WINDOW`) khỏi giờ làm theo quy định (08:30–17:30 — đúng giờ ≤ giờ vào), vào sau hạn vào muộn (10:15 = nửa buổi sáng) tối đa ½ công; bảng `work_schedules` + API-055 / API-056 + SCR-023 cho HR (PER-011); CHECK giờ đơn bù công chỉ còn "đúng ngày công", khung giờ kiểm ở server theo `work_schedules`; BR-009 Thứ 7 từ 14/11/2026; FR-022 selfie cả lần ra (camera `getUserMedia` trong app, dự phòng chọn ảnh); SCR-005 tab Quy tắc chấm công sinh từ `work_schedules` | AI agent |
+
 ### 9.2 Open Issues & Pending Decisions
 
 | ID | Description | Affects | Owner | Status |
@@ -1197,7 +1202,7 @@ Không áp dụng — theo chuẩn §5 (Server Actions + Route Handlers cho webh
 | A-55 | `LeaveType` tạm: ANNUAL, SICK, UNPAID, OTHER | §4.3 `leave_requests` | HR | Open |
 | A-56 | Giới hạn tần suất API chấm 10 lần/phút/người | §3.5 | Supporter | Open |
 | A-57 | Object selfie mồ côi được cron dọn; challenge, mã liên kết xoá sau 7 ngày | §2.8, §4.9 | Supporter | Open |
-| TBL-30 | 29 bảng — gần ngưỡng tách `DATABASE_DESIGN.md` (30); xem lại khi thêm bảng sau hạn | §4 | Supporter | Open |
+| TBL-30 | 26 bảng sau M9 / M7 / M12 (`work_schedules`) — dưới ngưỡng tách `DATABASE_DESIGN.md` (30); xem lại khi thêm bảng sau hạn | §4 | Supporter | Open |
 | GEN-01 | Generated column `work_date` theo múi giờ có được PostgreSQL chấp nhận không | §4.6 | init-project | Open |
 
 ---

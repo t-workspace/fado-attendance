@@ -37,3 +37,25 @@ export const MSG_NOT_WORKDAY = "Hôm nay không phải ngày làm việc"
 export function formatCredit(credit: number): string {
   return `${String(credit).replace(".", ",")} công`
 }
+
+/** Nền ô ký hiệu trong lịch / bảng công theo màu trạng thái (STYLE_DESIGN §3.1, §9.4). */
+export const CELL_TONE: Record<Variant, string> = {
+  success: "bg-success/15",
+  warning: "bg-warning/15",
+  info: "bg-info/10",
+  destructive: "bg-destructive/10 text-destructive",
+  secondary: "text-muted-foreground",
+  outline: "",
+}
+
+/** Chú giải ký hiệu PROPOSAL Phụ lục A.13. */
+export const SYMBOL_LEGEND = [
+  ["X", "Đủ công"],
+  ["M", "Đi muộn, đủ 8 tiếng"],
+  ["½", "Nửa ngày"],
+  ["P / P½", "Nghỉ phép cả / nửa ngày"],
+  ["CT", "Công tác"],
+  ["L", "Lễ, nghỉ bù"],
+  ["V", "Vắng / thiếu công"],
+  ["·BC ·CH ·SC", "Bù công · chấm hộ · sự cố"],
+] as const

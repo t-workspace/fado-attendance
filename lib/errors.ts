@@ -19,3 +19,13 @@ export function toActionError(e: unknown): ActionResult<never> {
   console.error(e)
   return { ok: false, error: { code: "INTERNAL_ERROR", message: "Có lỗi, vui lòng thử lại" } }
 }
+
+/** Lỗi nhập liệu gắn với một ô của form (hiện ngay dưới ô — STYLE_DESIGN §6). */
+export class FieldError extends AppError {
+  constructor(
+    public readonly field: string,
+    message: string,
+  ) {
+    super("VALIDATION_ERROR", message)
+  }
+}

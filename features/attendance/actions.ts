@@ -13,7 +13,7 @@ import { localDate, localTime } from "@/lib/time"
 import { assertPolicyAccepted } from "@/features/policy/policy"
 import { withTransaction } from "@/lib/transaction"
 import { deleteCalendarDay as deleteDay, upsertCalendarDay as upsertDay, type CalendarDayRow } from "./calendar"
-import { isOneInPerDayViolation, startCheck as start, submitCheck as submit, todayEvents, type CheckContext, type CheckReceipt, type StartCheckResult } from "./check"
+import { isOneInPerDayViolation, isOneOutPerDayViolation, startCheck as start, submitCheck as submit, todayEvents, type CheckContext, type CheckReceipt, type StartCheckResult } from "./check"
 import { decodeSelfie, SELFIE_MAX_BYTES, selfieUrlForEvent, uploadSelfie } from "./selfie"
 import { deleteOfficeNetwork as deleteNetwork, normalizeCidr, upsertOfficeNetwork as upsertNetwork, type OfficeNetworkRow } from "./networks"
 
@@ -70,10 +70,10 @@ export async function submitCheck(input: unknown): Promise<ActionResult<CheckRec
     const parsed = submitSchema.parse(input)
     await assertPolicyAccepted(db, user.id, localDate(new Date(), env.APP_TIMEZONE)) // BR-021
     const ctx = await contextFor(user.id)
-    // FR-022 — chấm vào khi bật selfie: kiểm + upload ảnh TRƯỚC transaction (không gọi storage trong tx — §4.8);
-    // giao dịch lỗi sau đó → object mồ côi, cron API-024 dọn
+    // FR-022 — chấm vào / ra khi bật selfie (M12-05): kiểm + upload ảnh lên RustFS TRƯỚC transaction (không gọi storage
+    // trong tx — §4.8); giao dịch lỗi sau đó → object mồ côi, cron API-024 dọn
     let selfie: { key: string; sizeBytes: number } | "missing" | undefined
-    if (parsed.kind === "IN" && selfieEnabled()) {
+    if (selfieEnabled()) {
       selfie = parsed.selfie && parsed.selfie !== "missing" ? await uploadSelfie(decodeSelfie(parsed.selfie.base64)) : "missing"
     }
     const receipt = await withTransaction((tx) =>
@@ -88,6 +88,11 @@ export async function submitCheck(input: unknown): Promise<ActionResult<CheckRec
       const t = await todayEvents(db, user.id, env.APP_TIMEZONE)
       const at = t.firstIn ? localTime(t.firstIn.occurred_at, env.APP_TIMEZONE) : ""
       return { ok: false, error: { code: "ALREADY_CHECKED_IN", message: `Bạn đã chấm vào lúc ${at}` } }
+    }
+    if (isOneOutPerDayViolation(e)) {
+      const t = await todayEvents(db, user.id, env.APP_TIMEZONE)
+      const at = t.lastOut ? localTime(t.lastOut.occurred_at, env.APP_TIMEZONE) : ""
+      return { ok: false, error: { code: "ALREADY_CHECKED_OUT", message: `Bạn đã chấm ra lúc ${at} — chấm nhầm thì tạo đơn bù công` } }
     }
     return toActionError(e)
   }

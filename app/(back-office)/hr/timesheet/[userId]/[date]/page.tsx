@@ -32,7 +32,7 @@ const SOURCE_LABEL: Record<string, string> = {
 
 /**
  * SCR-016 — HR xem chi tiết ngày công của một người (UC-013, UC-017): giờ vào/ra, nguồn, trạng thái, điểm của ngày;
- * ví + điều chỉnh điểm tay (FR-019, API-040 — M4-06); selfie lần chấm vào (FR-023, M6-04). Bảng công (FR-036) ở M9-04.
+ * ví + điều chỉnh điểm tay (FR-019, API-040 — M4-06); selfie lần chấm vào / ra (FR-023, M6-04, M12-05). Bảng công (FR-036) ở M9-04.
  */
 export default async function DayDetailPage({ params, searchParams }: PageProps<"/hr/timesheet/[userId]/[date]">) {
   const actor = await requireRole("HR")
@@ -106,7 +106,7 @@ export default async function DayDetailPage({ params, searchParams }: PageProps<
                   <Badge variant="outline">{SOURCE_LABEL[e.source] ?? e.source}</Badge>
                   {e.voidedAt && <Badge variant="secondary">Đã thay thế</Badge>}
                   {e.reason && <span className="text-muted-foreground">{e.reason}</span>}
-                  {/* FR-023 — selfie của lần chấm vào (chỉ HR) */}
+                  {/* FR-023 — selfie của lần chấm vào / ra (chỉ HR — M12-05) */}
                   {e.selfieMissing && <Badge variant="warning">Thiếu selfie</Badge>}
                   {e.selfie && (
                     <span className="basis-full sm:basis-auto">

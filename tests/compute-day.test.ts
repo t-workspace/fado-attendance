@@ -31,8 +31,9 @@ describe("FR-011 phân loại ngày (BR-007, BR-008)", () => {
     expect(day("08:00", "17:00")).toMatchObject({ workMinutes: 480, status: "ON_TIME", credit: 1, symbol: "X", onTime: true })
   })
 
-  it("AC-028 linh hoạt muộn: vào 09:00, ra 18:00 → 480 phút, Đúng giờ, 1 công", () => {
-    expect(day("09:00", "18:00")).toMatchObject({ workMinutes: 480, status: "ON_TIME", credit: 1, late: false })
+  it("AC-028 (sửa 14/11 — M12, giờ làm 08:30–17:30): vào 08:30, ra 17:30 → 480 phút, Đúng giờ; vào 09:00 → Đi muộn", () => {
+    expect(day("08:30", "17:30")).toMatchObject({ workMinutes: 480, status: "ON_TIME", credit: 1, late: false })
+    expect(day("09:00", "18:00")).toMatchObject({ workMinutes: 480, status: "LATE", credit: 1, late: true })
   })
 
   it("AC-029 đi muộn đủ giờ: vào 09:05, ra 18:10 → 485 phút, Đi muộn, 1 công", () => {
@@ -157,22 +158,25 @@ describe("FR-012 lịch làm việc (BR-009)", () => {
     expect(localTime(d.inAt!, TZ)).toBe("09:00") // giờ thật vẫn ghi nhận
   })
 
-  it("BR-009 (sửa 14/11) ngày làm việc: T2–T7 từ 16/11/2026 (trước đó T2–T6) trừ lễ / nghỉ bù, cộng làm bù", () => {
+  it("BR-009 (sửa 14/11, M12-01) ngày làm việc: T2–T7 từ 14/11/2026 (trước đó T2–T6) trừ lễ / nghỉ bù, cộng làm bù", () => {
     expect(isWorkday("2026-11-16")).toBe(true) // Thứ 2
-    expect(isWorkday("2026-11-14")).toBe(false) // Thứ 7 trước 16/11
+    expect(isWorkday("2026-11-14")).toBe(true) // Thứ 7 14/11 (M12-01)
+    expect(isWorkday("2026-11-07")).toBe(false) // Thứ 7 trước 14/11
     expect(isWorkday("2026-11-21")).toBe(true) // Thứ 7 từ 16/11
     expect(isWorkday("2026-11-22")).toBe(false) // Chủ nhật
     expect(isWorkday("2026-11-24", { kind: "HOLIDAY", name: "Ngày Văn hóa Việt Nam" })).toBe(false)
     expect(isWorkday("2027-02-10", { kind: "COMPENSATORY_OFF", name: "Nghỉ bù" })).toBe(false)
-    expect(isWorkday("2026-11-14", { kind: "MAKEUP_WORKDAY", name: "Làm bù" })).toBe(true)
+    expect(isWorkday("2026-11-07", { kind: "MAKEUP_WORKDAY", name: "Làm bù" })).toBe(true)
     expect(isWorkday("2026-11-21", { kind: "COMPENSATORY_OFF", name: "Nghỉ bù" })).toBe(false)
-    expect(workdaysPerWeek("2026-11-14")).toBe(5)
+    expect(workdaysPerWeek("2026-11-07")).toBe(5)
+    expect(workdaysPerWeek("2026-11-14")).toBe(6)
     expect(workdaysPerWeek("2026-11-16")).toBe(6)
   })
 
   it("loại ngày phải khớp thứ (giống CHECK của database); định dạng ngày", () => {
     expect(calendarKindError("2026-11-11", "MAKEUP_WORKDAY")).toMatch(/Thứ 7 hoặc Chủ nhật/) // trước 16/11
-    expect(calendarKindError("2026-11-14", "COMPENSATORY_OFF")).toMatch(/Thứ 2 đến Thứ 6/)
+    expect(calendarKindError("2026-11-07", "COMPENSATORY_OFF")).toMatch(/Thứ 2 đến Thứ 6/)
+    expect(calendarKindError("2026-11-14", "COMPENSATORY_OFF")).toBeNull() // Thứ 7 từ 14/11
     expect(calendarKindError("2026-11-21", "MAKEUP_WORKDAY")).toMatch(/phải là Chủ nhật/) // Thứ 7 từ 16/11
     expect(calendarKindError("2026-11-21", "COMPENSATORY_OFF")).toBeNull()
     expect(calendarKindError("2026-11-22", "COMPENSATORY_OFF")).toMatch(/Thứ 2 đến Thứ 7/)

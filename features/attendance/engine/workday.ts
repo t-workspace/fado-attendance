@@ -1,6 +1,6 @@
 /**
- * BR-009 — ngày làm việc (hàm thuần): Thứ 2 – Thứ 7 từ 16/11/2026 (trước đó Thứ 2 – Thứ 6), trừ ngày lễ / nghỉ bù trong lịch;
- * cộng ngày làm bù. PO đổi 14/11/2026 — BACKLOG Spec Changes.
+ * BR-009 — ngày làm việc (hàm thuần): Thứ 2 – Thứ 7 từ 14/11/2026 (trước đó Thứ 2 – Thứ 6), trừ ngày lễ / nghỉ bù trong lịch;
+ * cộng ngày làm bù. PO đổi 14/11/2026 (M3-03: từ 16/11; M12-01: Thứ 7 14/11 cũng là ngày làm việc) — BACKLOG Spec Changes.
  * Ngày là chuỗi "YYYY-MM-DD" theo giờ Việt Nam (BR-031) — không dùng `new Date()` để suy ra ngày.
  */
 
@@ -38,8 +38,8 @@ export const monthStart = (ymd: string) => `${ymd.slice(0, 7)}-01`
 /** Ngày cuối của tháng chứa `ymd`. */
 export const monthEnd = (ymd: string) => addDays(monthStart(addDays(monthStart(ymd), 31)), -1)
 
-/** Ngày bắt đầu làm Thứ 7 (BR-009 sửa 14/11/2026). Trước ngày này Thứ 7 là ngày nghỉ — chuỗi / hạng cũ không tính lại. */
-export const SATURDAY_WORK_FROM = "2026-11-16"
+/** Ngày bắt đầu làm Thứ 7 (BR-009 sửa 14/11/2026 — M12-01). Trước ngày này Thứ 7 là ngày nghỉ — chuỗi / hạng cũ không tính lại. */
+export const SATURDAY_WORK_FROM = "2026-11-14"
 
 /** Ngày nghỉ hằng tuần: Chủ nhật; Thứ 7 trước `SATURDAY_WORK_FROM`. */
 export function isWeekend(ymd: string): boolean {
@@ -47,7 +47,7 @@ export function isWeekend(ymd: string): boolean {
   return dow === 7 || (dow === 6 && ymd < SATURDAY_WORK_FROM)
 }
 
-/** Số ngày làm việc thường trong tuần chứa `ymd` (5 trước 16/11/2026, 6 từ đó) — cho dải 🔥. */
+/** Số ngày làm việc thường trong tuần chứa `ymd` (5 trước tuần 14/11/2026, 6 từ đó) — cho dải 🔥. */
 export const workdaysPerWeek = (ymd: string) => (addDays(ymd, 6 - isoWeekday(ymd)) < SATURDAY_WORK_FROM ? 5 : 6)
 
 /** Có tính công ngày này không (BR-009). */

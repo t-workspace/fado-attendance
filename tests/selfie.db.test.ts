@@ -40,7 +40,7 @@ describe.skipIf(!hasDb || !hasStorage)("M6-03 / M6-04 selfie (database + storage
     const t = randomUUID().slice(0, 8)
     return tx.user.create({ data: { ssoSubject: `vitest-${t}`, email: `vitest-${t}@example.test`, fullName: name } })
   }
-  const ctx = (userId: string) => ({ userId, ip: OFFICE_IP, timeZone: TZ, rp: { rpID: "localhost", origin: "http://localhost:3000" } })
+  const ctx = (userId: string) => ({ userId, ip: OFFICE_IP, timeZone: TZ, rp: { rpID: "localhost", origin: "http://localhost:3000" }, enforceWindow: false })
   /** Văn phòng + người có ngoại lệ thiết bị (chấm không cần Passkey). */
   async function setup(tx: Tx) {
     await tx.$executeRaw`INSERT INTO office_networks (id, cidr, kind, label) VALUES (gen_random_uuid(), '198.51.100.0/24', 'ALLOW', 'vitest')`
@@ -74,7 +74,7 @@ describe.skipIf(!hasDb || !hasStorage)("M6-03 / M6-04 selfie (database + storage
       expect(new Uint8Array(await res.arrayBuffer()).byteLength).toBe(up.sizeBytes)
     }))
 
-  it("AC-077 không chụp / không cho camera → vẫn ghi lần chấm, cờ \"Thiếu selfie\", không có hộp; AC-078 chấm ra không gắn ảnh", () =>
+  it("AC-077 không chụp / không cho camera → vẫn ghi lần chấm, cờ \"Thiếu selfie\", không có hộp; M12-05 (thay AC-078) chấm ra cũng lưu ảnh lên RustFS", () =>
     inRollback(async (tx) => {
       const { c } = await setup(tx)
       const r = await chamCong(tx, c.id, "IN", "missing")
@@ -82,10 +82,13 @@ describe.skipIf(!hasDb || !hasStorage)("M6-03 / M6-04 selfie (database + storage
       expect(r.rewards.box).toBeNull()
       expect(await tx.attendanceEvent.findUniqueOrThrow({ where: { id: r.eventId } })).toMatchObject({ selfieMissing: true })
 
-      // Chấm ra có gửi ảnh cũng bị bỏ qua (không lưu, không gắn cờ)
-      const out = await chamCong(tx, c.id, "OUT", { key: `selfies/khong-co/${randomUUID()}.jpg`, sizeBytes: 3000 })
-      expect(out.selfie).toBeUndefined()
-      expect(await tx.selfie.count({ where: { attendanceEvent: { userId: c.id } } })).toBe(0)
+      // M12-05 (PO 14/11) — chấm ra kèm ảnh: ảnh lên RustFS, gắn với lần ra, HR mở được
+      const up = await selfie.uploadSelfie(selfie.decodeSelfie(Buffer.from(fakeJpeg()).toString("base64")))
+      keys.push(up.key)
+      const out = await chamCong(tx, c.id, "OUT", up)
+      expect(out).toMatchObject({ kind: "OUT", selfie: "SAVED" })
+      expect(await tx.selfie.findUniqueOrThrow({ where: { attendanceEventId: out.eventId } })).toMatchObject({ objectKey: up.key })
+      expect((await fetch(await selfie.selfieUrlForEvent(tx, out.eventId))).status).toBe(200)
     }))
 
   it("AC-080 ảnh quá 60 ngày → \"Ảnh đã hết hạn lưu\"; cron xoá object trên storage và đánh dấu deleted_at", () =>

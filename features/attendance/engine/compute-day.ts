@@ -5,12 +5,12 @@
  */
 
 import { isWorkday, type CalendarEntry } from "./workday"
-import { minuteOfDay, workMinutesBetween } from "./work-minutes"
+import { DEFAULT_WORK_RULES, defaultRulesFor, FULL_DAY, HALF_DAY, minuteOfDay, workMinutesBetween, type WorkRules } from "./work-minutes"
 
-export const FULL_DAY_MINUTES = 480
-export const HALF_DAY_MINUTES = 240
-/** Vào ≤ 09:00 là đúng giờ (Q-01) — so theo phút, bỏ giây [Giả định]. */
-export const ON_TIME_LIMIT = 9 * 60
+export const FULL_DAY_MINUTES = FULL_DAY
+export const HALF_DAY_MINUTES = HALF_DAY
+/** Vào ≤ giờ vào theo quy định (08:30 từ 14/11; 09:00 trước đó — Q-01) là đúng giờ; so theo phút, bỏ giây [Giả định]. HR đổi ở SCR-023 (M12-02). */
+export const ON_TIME_LIMIT = DEFAULT_WORK_RULES.workStart
 
 export type EventSourceKind = "PASSKEY" | "DEVICE_EXCEPTION" | "PROXY" | "CORRECTION" | "INCIDENT"
 export type DayEvent = { kind: "IN" | "OUT"; occurredAt: Date; source: EventSourceKind }
@@ -18,8 +18,8 @@ export type DayEvent = { kind: "IN" | "OUT"; occurredAt: Date; source: EventSour
 export type DayStatus =
   | "ON_TIME" // Đúng giờ — X
   | "FULL" // Đủ công (vào ≤ 09:00, ≥ 480 phút nhưng qua bù công / chấm hộ / sự cố) — X
-  | "LATE" // Đi muộn (vào sau 09:00, ≥ 480 phút) — M
-  | "HALF" // Nửa ngày (240–479 phút) — ½
+  | "LATE" // Đi muộn (vào sau giờ vào theo quy định, ≥ 480 phút) — M
+  | "HALF" // Nửa ngày (240–479 phút, hoặc vào sau hạn vào muộn — M12-03) — ½
   | "SHORT" // Thiếu công (< 240 phút) — V, 0 công
   | "MISSING_OUT" // Thiếu chấm ra (có vào, hết ngày không có ra)
   | "ABSENT" // Vắng — V
@@ -30,7 +30,7 @@ export type DayStatus =
   | "NEEDS_REVIEW" // Cần HR kiểm tra (giờ ra trước giờ vào — UC-005 E1)
   | "IN_PROGRESS" // Đang làm (hôm nay, đã vào, chưa ra)
   | "NOT_CHECKED_IN" // Chưa chấm (hôm nay, chưa vào)
-  | "DAY_OFF" // Ngày nghỉ hằng tuần (Chủ nhật; Thứ 7 trước 16/11/2026) không phải ngày làm bù
+  | "DAY_OFF" // Ngày nghỉ hằng tuần (Chủ nhật; Thứ 7 trước 14/11/2026) không phải ngày làm bù
   | "UPCOMING" // Ngày chưa tới
 
 export type DaySuffix = "BC" | "CH" | "SC"
@@ -52,6 +52,8 @@ export type DayInput = {
   trip?: boolean
   /** Đơn làm việc tại nhà đã duyệt (BR-033, M9-07): công tính theo giờ chấm như thường; chuỗi giữ, không cộng */
   wfh?: "FULL" | "AM" | "PM" | null
+  /** Mốc giờ của ngày đó (HR cấu hình — M12-02); thiếu → mặc định theo ngày (`defaultRulesFor`) */
+  rules?: WorkRules
 }
 
 export type DayResult = {
@@ -71,12 +73,17 @@ export type DayResult = {
   /** Phút còn thiếu để đủ 480 (khi có vào + ra) */
   missingMinutes: number
   late: boolean
+  /** Vào sau hạn vào muộn (mặc định 10:15 — nửa buổi sáng 08:30–12:00): mất buổi sáng, tối đa ½ công (M12-03) */
+  tooLate: boolean
   after20h: boolean
   /** Ngày tính là "Đúng giờ" cho chuỗi (FR-016) */
   onTime: boolean
   calendarName: string | null
   /** Có đơn WFH đã duyệt (cả ngày hoặc một buổi) — BR-033 */
   wfh: boolean
+  /** Nguồn của lần vào / lần ra được dùng (sheet "Chi tiết" — A.13) */
+  inSource: EventSourceKind | null
+  outSource: EventSourceKind | null
 }
 
 const SUFFIX: Partial<Record<EventSourceKind, DaySuffix>> = { CORRECTION: "BC", PROXY: "CH", INCIDENT: "SC" }
@@ -88,6 +95,7 @@ function selfValid(e: DayEvent, noSuitableDevice: boolean) {
 
 export function computeDay(input: DayInput): DayResult {
   const { date, today, timeZone, calendar = null } = input
+  const rules = input.rules ?? defaultRulesFor(date)
   const ins = input.events.filter((e) => e.kind === "IN").sort((a, b) => +a.occurredAt - +b.occurredAt)
   const outs = input.events.filter((e) => e.kind === "OUT").sort((a, b) => +a.occurredAt - +b.occurredAt)
   const firstIn = ins[0] ?? null
@@ -100,18 +108,24 @@ export function computeDay(input: DayInput): DayResult {
   let workMinutes: number | null = null
   let after20h = false
   let late = false
+  let tooLate = false
   const contradictory = !!(firstIn && lastOut && lastOut.occurredAt < firstIn.occurredAt)
   if (firstIn && lastOut && !contradictory) {
-    const w = workMinutesBetween(minuteOfDay(firstIn.occurredAt, timeZone), minuteOfDay(lastOut.occurredAt, timeZone))
+    const w = workMinutesBetween(minuteOfDay(firstIn.occurredAt, timeZone), minuteOfDay(lastOut.occurredAt, timeZone), rules)
     workMinutes = w.minutes
     after20h = w.after20h
   }
-  if (firstIn) late = minuteOfDay(firstIn.occurredAt, timeZone) > ON_TIME_LIMIT
+  if (firstIn) {
+    const inMin = minuteOfDay(firstIn.occurredAt, timeZone)
+    late = inMin > rules.workStart
+    tooLate = inMin > rules.lateLimit
+  }
 
   const base = {
     date, workday, suffixes, inAt: firstIn?.occurredAt ?? null, outAt: lastOut?.occurredAt ?? null,
     workMinutes, missingMinutes: workMinutes === null ? 0 : Math.max(0, FULL_DAY_MINUTES - workMinutes),
-    late, after20h, onTime: false, calendarName: calendar?.name ?? null, wfh: !!input.wfh,
+    late, tooLate, after20h, onTime: false, calendarName: calendar?.name ?? null, wfh: !!input.wfh,
+    inSource: firstIn?.source ?? null, outSource: lastOut?.source ?? null,
   }
   const r = (status: DayStatus, credit: DayResult["credit"], symbol: string): DayResult => ({ ...base, status, credit, symbol })
 
@@ -135,6 +149,8 @@ export function computeDay(input: DayInput): DayResult {
 
   const minutes = workMinutes ?? 0
   if (input.leave === "HALF") return r("LEAVE_HALF", minutes >= HALF_DAY_MINUTES ? 0.5 : 0, "P½")
+  // M12-03 — vào sau hạn vào muộn: mất buổi sáng, ở lại muộn không bù được; đủ 4 tiếng → ½ công
+  if (tooLate) return minutes >= HALF_DAY_MINUTES ? r("HALF", 0.5, "½") : r("SHORT", 0, "V")
   if (minutes >= FULL_DAY_MINUTES) {
     if (late) return r("LATE", 1, "M")
     const ok = used.every((e) => selfValid(e, !!input.noSuitableDevice))

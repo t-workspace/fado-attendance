@@ -1,4 +1,5 @@
 import { headers } from "next/headers"
+import Link from "next/link"
 import { House, Wifi, WifiOff } from "lucide-react"
 import { Avatar, AvatarFallback } from "@/components/ui/avatar"
 import { Badge } from "@/components/ui/badge"
@@ -129,7 +130,24 @@ export default async function HomePage() {
               Hôm nay làm việc tại nhà ({WFH_PART_LABEL[today.wfh]}) — buổi này chấm được ngoài Wi-Fi văn phòng; chuỗi 🔥 được giữ, không cộng.
             </p>
           )}
-          {today.after20h && <p className="col-span-3 text-sm text-muted-foreground">Ra sau 20:00 — công chỉ tính đến 20:00.</p>}
+          {today.after20h && (
+            <p className="col-span-3 text-sm text-muted-foreground">
+              Ra sau {today.rules.checkClose} — công chỉ tính đến {today.rules.checkClose}.
+            </p>
+          )}
+          {today.day.tooLate && today.day.workday && (
+            <p className="col-span-3 text-sm text-warning">Vào sau {today.rules.lateLimit} — hôm nay mất buổi sáng, tối đa ½ công.</p>
+          )}
+          {/* M12 — giờ làm theo quy định + khung chấm hôm nay (HR cấu hình ở SCR-023) */}
+          {today.day.workday && (
+            <p className="col-span-3 border-t pt-2 text-xs text-muted-foreground">
+              Giờ làm {today.rules.workStart}–{today.rules.workEnd} · nghỉ trưa {today.rules.lunch} · chấm từ {today.rules.checkOpen} đến{" "}
+              {today.rules.checkClose} ·{" "}
+              <Link href="/policy?tab=rules" className="font-medium text-primary underline-offset-2 hover:underline">
+                Quy tắc chấm công
+              </Link>
+            </p>
+          )}
           {box && (
             <div className="col-span-3 empty:hidden">
               <TodayBox box={box} boxKey={boxKey} />
@@ -149,6 +167,10 @@ export default async function HomePage() {
               kind={today.inTime ? "OUT" : "IN"}
               boxKey={boxKey}
               selfie={selfieEnabled()}
+              checkedOut={today.checkedOut}
+              outTime={today.outTime}
+              times={today.rules}
+              timeZone={env.APP_TIMEZONE}
               activeDevice={today.activeDevice && devicePart(today.activeDevice)}
               pendingDevice={today.pendingDevice && devicePart(today.pendingDevice)}
             />

@@ -17,7 +17,7 @@ import { Label } from "@/components/ui/label"
 import { Textarea } from "@/components/ui/textarea"
 import { cancelRequest, reviewRequest } from "../actions"
 
-type Kind = "LEAVE" | "WFH"
+type Kind = "LEAVE" | "WFH" | "TRIP" | "CORRECTION"
 
 /** SCR-008 — người tạo hủy đơn đang chờ (API-032). */
 export function CancelRequestButton({ kind, id }: { kind: Kind; id: string }) {

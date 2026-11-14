@@ -21,16 +21,19 @@ import {
   type RpConfig,
 } from "@/lib/webauthn"
 import { calendarEntry } from "./calendar"
+import { requestFlags } from "./days"
 import { computeDay, type DayEvent, type DayStatus } from "./engine/compute-day"
-import { formatDuration, minuteOfDay } from "./engine/work-minutes"
+import { checkWindowError, formatDuration, formatHm, minuteOfDay, type WorkRules } from "./engine/work-minutes"
 import { isWorkday } from "./engine/workday"
 import { matchNetwork } from "./networks"
+import { rulesFor } from "./work-rules"
 
 /**
  * MOD-02 — chấm vào / ra (FR-008, FR-009, FR-010). SYSTEM_DESIGN §2.4 UC-003/UC-004, §4.8 "Chấm vào", "Chấm ra".
  * Trạng thái ngày: `engine/compute-day.ts` (FR-011, M3-02) + lịch `calendar_days` (FR-012, M3-01).
  * Điểm (MOD-04, M4): chấm vào mở hộp (FR-014); chấm ra cập nhật điểm treo, dư công, mốc chuỗi (FR-014 → FR-016) — cùng transaction.
- * Chưa có: selfie / nội quy / khóa thiết bị (Phase 2).
+ * M12 (PO 14/11): chỉ chấm trong khung giờ HR cấu hình (mặc định 07:30–20:00); mỗi ngày một lần vào, một lần ra;
+ * selfie cả lúc vào và lúc ra (khi bật storage).
  */
 
 export type CheckKind = "IN" | "OUT"
@@ -41,6 +44,8 @@ export type CheckContext = {
   rp: RpConfig
   /** BR-019 — bắt buộc chữ ký khóa thiết bị khi chấm bằng Passkey (cờ REQUIRE_DEVICE_KEY) */
   requireDeviceKey?: boolean
+  /** M12-04 — chặn chấm ngoài khung giờ (mặc định bật; test tắt để chạy được mọi giờ trong ngày) */
+  enforceWindow?: boolean
 }
 type Client = Tx | typeof db
 
@@ -55,6 +60,8 @@ const E = {
   exempt: () => new AppError("FORBIDDEN", "Tài khoản của bạn không cần chấm công"),
   already: (at: Date, tz: string) => new AppError("ALREADY_CHECKED_IN", `Bạn đã chấm vào lúc ${localTime(at, tz)}`),
   notIn: () => new AppError("NOT_CHECKED_IN", "Bạn chưa chấm vào hôm nay — tạo đơn bù công"),
+  // M12-04 (BR-006 sửa 14/11) — mỗi ngày một lần ra; chấm nhầm thì sửa bằng đơn bù công
+  alreadyOut: (at: Date, tz: string) => new AppError("ALREADY_CHECKED_OUT", `Bạn đã chấm ra lúc ${localTime(at, tz)} — chấm nhầm thì tạo đơn bù công`),
   expired: () => new AppError("CHALLENGE_EXPIRED", "Xác thực thất bại, vui lòng thử lại"),
 }
 
@@ -72,12 +79,9 @@ export async function todayEvents(client: Client, userId: string, timeZone: stri
 const toDayEvents = (rows: { kind: CheckKind; occurred_at: Date; source: string }[]): DayEvent[] =>
   rows.map((r) => ({ kind: r.kind, occurredAt: r.occurred_at, source: r.source as DayEvent["source"] }))
 
-/** Đơn nghỉ / WFH đã duyệt của người này ngày `date` → tham số `computeDay` (FR-033, BR-033). */
+/** Đơn nghỉ / WFH / công tác đã duyệt của người này ngày `date` → tham số `computeDay` (FR-033, FR-034, BR-033). */
 async function dayRequestFlags(client: Client, userId: string, date: string) {
-  const parts = await approvedDayParts(client, [userId], date, date)
-  const key = `${userId}|${date}`
-  const leave = parts.leave.get(key)
-  return { leave: leave ? (leave === "FULL" ? ("FULL" as const) : ("HALF" as const)) : null, wfh: parts.wfh.get(key) ?? null }
+  return requestFlags(await approvedDayParts(client, [userId], date, date), `${userId}|${date}`)
 }
 
 /**
@@ -130,16 +134,26 @@ async function resolveMode(client: Client, userId: string) {
   throw state === "EXCEPTION_EXPIRED" ? E.exceptionExpired() : E.notRegistered()
 }
 
-async function assertAttendanceUser(client: Client, userId: string) {
+export async function assertAttendanceUser(client: Client, userId: string) {
   const u = await client.user.findUnique({ where: { id: userId }, select: { attendanceExempt: true } })
   if (!u) throw new AppError("NOT_FOUND", "Không tìm thấy người dùng")
   if (u.attendanceExempt) throw E.exempt()
 }
 
-/** Kiểm vào / ra theo trạng thái hôm nay (BR-006; UC-004 E1). */
-function assertKindAllowed(kind: CheckKind, today: Awaited<ReturnType<typeof todayEvents>>, timeZone: string) {
+/** Kiểm vào / ra theo trạng thái hôm nay (BR-006 sửa 14/11: một lần vào, một lần ra; UC-004 E1). */
+export function assertKindAllowed(kind: CheckKind, today: Awaited<ReturnType<typeof todayEvents>>, timeZone: string) {
   if (kind === "IN" && today.firstIn) throw E.already(today.firstIn.occurred_at, timeZone)
   if (kind === "OUT" && !today.firstIn) throw E.notIn()
+  if (kind === "OUT" && today.lastOut) throw E.alreadyOut(today.lastOut.occurred_at, timeZone)
+}
+
+/** M12-04 — chấm chỉ trong khung giờ của hôm nay (mặc định 07:30–20:00). */
+async function assertCheckWindow(client: Client, ctx: Pick<CheckContext, "timeZone" | "enforceWindow">) {
+  if (ctx.enforceWindow === false) return
+  const now = new Date()
+  const rules = await rulesFor(client, localDate(now, ctx.timeZone))
+  const err = checkWindowError(minuteOfDay(now, ctx.timeZone), rules)
+  if (err) throw new AppError("OUTSIDE_CHECK_WINDOW", err)
 }
 
 export type StartCheckResult =
@@ -152,9 +166,10 @@ export type StartCheckResult =
  */
 export async function startCheck(client: Client, ctx: CheckContext, kind: CheckKind): Promise<StartCheckResult> {
   await assertAttendanceUser(client, ctx.userId)
+  assertKindAllowed(kind, await todayEvents(client, ctx.userId, ctx.timeZone), ctx.timeZone)
+  await assertCheckWindow(client, ctx)
   await assertCheckNetwork(client, ctx)
   const { mode, devices } = await resolveMode(client, ctx.userId)
-  assertKindAllowed(kind, await todayEvents(client, ctx.userId, ctx.timeZone), ctx.timeZone)
 
   const purpose = kind === "IN" ? "CHECK_IN" : "CHECK_OUT"
   const options = mode === "PASSKEY" ? await buildAuthenticationOptions(ctx.rp, devices) : null
@@ -175,8 +190,8 @@ export type SubmitCheckInput = {
   deviceSignature?: string
   idempotencyKey: string
   /**
-   * FR-022 (chỉ chấm vào, khi bật selfie) — ảnh đã upload trước transaction, hoặc `missing` (không cho quyền camera / không
-   * chụp → ghi lần chấm, gắn cờ "Thiếu selfie", không có hộp — A-45). `undefined` = selfie chưa bật.
+   * FR-022 (chấm vào và chấm ra — M12-05, khi bật selfie) — ảnh đã upload trước transaction, hoặc `missing` (không cho quyền
+   * camera / không chụp → ghi lần chấm, gắn cờ "Thiếu selfie"; lần vào thiếu ảnh không có hộp — A-45). `undefined` = chưa bật.
    */
   selfie?: { key: string; sizeBytes: number } | "missing"
 }
@@ -205,8 +220,14 @@ export type CheckReceipt = {
   streak: Pick<StreakView, "current" | "next" | "brokeToday">
   /** true = bấm lặp, trả lại kết quả cũ (idempotency) */
   replay?: boolean
-  /** FR-022 — chấm vào: "Đã lưu ảnh" (AC-076) / "Thiếu selfie" (AC-077); không có = chưa bật selfie hoặc chấm ra */
+  /** FR-022 — "Đã lưu ảnh" (AC-076) / "Thiếu selfie" (AC-077); không có = chưa bật selfie */
   selfie?: "SAVED" | "MISSING"
+  /** M12-03 — chấm vào ngày làm việc: sau giờ vào (đi muộn) / sau hạn vào muộn (tối đa ½ công) */
+  late?: boolean
+  tooLate?: boolean
+  /** "08:30", "10:15" — để biên nhận nói rõ mốc */
+  workStart?: string
+  lateLimit?: string
 }
 
 async function receiptOf(client: Client, eventId: string, userId: string, timeZone: string, replay = false): Promise<CheckReceipt> {
@@ -215,11 +236,12 @@ async function receiptOf(client: Client, eventId: string, userId: string, timeZo
     select: { kind: true, occurredAt: true, source: true, workDate: true, selfieMissing: true, selfie: { select: { id: true } } },
   })
   const date = ev.workDate ? ev.workDate.toISOString().slice(0, 10) : localDate(ev.occurredAt, timeZone)
-  const [calendar, rewards, streak, user] = await Promise.all([
+  const [calendar, rewards, streak, user, rules] = await Promise.all([
     calendarEntry(client, date),
     dayRewards(client, userId, date),
     streakView(client, { userId, today: date, timeZone }),
     client.user.findUnique({ where: { id: userId }, select: { noSuitableDevice: true, fullName: true } }),
+    rulesFor(client, date),
   ])
   const r: CheckReceipt = {
     eventId, kind: ev.kind, at: ev.occurredAt.toISOString(), time: localTime(ev.occurredAt, timeZone),
@@ -228,6 +250,10 @@ async function receiptOf(client: Client, eventId: string, userId: string, timeZo
     ...(calendar ? { calendarName: calendar.name } : {}), ...(replay ? { replay } : {}),
     ...(ev.selfie ? { selfie: "SAVED" as const } : ev.selfieMissing ? { selfie: "MISSING" as const } : {}),
   }
+  if (ev.kind === "IN" && r.workday) {
+    const inMin = minuteOfDay(ev.occurredAt, timeZone)
+    Object.assign(r, { late: inMin > rules.workStart, tooLate: inMin > rules.lateLimit, workStart: formatHm(rules.workStart), lateLimit: formatHm(rules.lateLimit) })
+  }
   if (ev.kind === "OUT") {
     // Trạng thái ngày tính với lần ra này là lần ra cuối (FR-011, BR-006). Không lọc theo giờ: Postgres lưu micro-giây, Date chỉ mili-giây
     const ins = await client.attendanceEvent.findMany({
@@ -235,7 +261,7 @@ async function receiptOf(client: Client, eventId: string, userId: string, timeZo
       select: { kind: true, occurredAt: true, source: true },
     })
     const events = [...ins, { kind: ev.kind, occurredAt: ev.occurredAt, source: ev.source }]
-    const day = computeDay({ date, today: date, timeZone, calendar, events, noSuitableDevice: !!user?.noSuitableDevice, ...(await dayRequestFlags(client, userId, date)) })
+    const day = computeDay({ date, today: date, timeZone, calendar, events, rules, noSuitableDevice: !!user?.noSuitableDevice, ...(await dayRequestFlags(client, userId, date)) })
     if (day.inAt) {
       Object.assign(r, {
         inTime: localTime(day.inAt, timeZone), workMinutes: day.workMinutes ?? 0, after20h: day.after20h,
@@ -315,9 +341,10 @@ export async function submitCheck(tx: Tx, ctx: CheckContext, input: SubmitCheckI
 
   await assertCheckNetwork(tx, ctx) // kiểm lại IP (BR-005) / buổi WFH (BR-033)
   assertKindAllowed(input.kind, await todayEvents(tx, ctx.userId, ctx.timeZone), ctx.timeZone)
+  await assertCheckWindow(tx, ctx) // M12-04 — kiểm lại khung giờ lúc ghi
 
-  // FR-022 — selfie chỉ cho lần chấm vào (AC-078: chấm ra không cần ảnh)
-  const selfie = input.kind === "IN" ? input.selfie : undefined
+  // FR-022 — selfie cả lần vào và lần ra (M12-05, PO 14/11 — thay AC-078)
+  const selfie = input.selfie
   const selfieMissing = selfie === "missing"
   const [ev] = await tx.$queryRaw<{ id: string; occurred_at: Date; work_date: Date }[]>`
     INSERT INTO attendance_events (id, user_id, kind, occurred_at, source, device_id, ip, created_by_id, idempotency_key, selfie_missing)
@@ -344,10 +371,25 @@ export function isOneInPerDayViolation(e: unknown) {
   )
 }
 
+/** Vi phạm unique một-OUT-mỗi-ngày (M12-04 — hai lần bấm Chấm ra gần như cùng lúc). */
+export function isOneOutPerDayViolation(e: unknown) {
+  return (
+    (e instanceof Prisma.PrismaClientKnownRequestError && /one_out_per_day/.test(JSON.stringify(e.meta ?? {}))) ||
+    (e instanceof Error && /attendance_events_one_out_per_day/.test(e.message))
+  )
+}
+
+/** Mốc giờ hôm nay cho SCR-002 (gợi ý trước khi bấm; server vẫn kiểm lại). */
+export type TodayRules = { checkOpen: string; checkClose: string; workStart: string; workEnd: string; lateLimit: string; lunch: string }
+const todayRulesView = (r: WorkRules): TodayRules => ({
+  checkOpen: formatHm(r.checkOpen), checkClose: formatHm(r.checkClose), workStart: formatHm(r.workStart), workEnd: formatHm(r.workEnd),
+  lateLimit: formatHm(r.lateLimit), lunch: `${formatHm(r.lunchStart)}–${formatHm(r.lunchEnd)}`,
+})
+
 /** API-017 getTodayStatus — dữ liệu cho SCR-002. */
 export async function getTodayStatus(client: typeof db, userId: string, timeZone: string) {
   const date = localDate(new Date(), timeZone) // ngày công theo giờ VN (BR-031)
-  const [today, user, devices, calendar, rewards, streak, flags] = await Promise.all([
+  const [today, user, devices, calendar, rewards, streak, flags, rules] = await Promise.all([
     todayEvents(client, userId, timeZone),
     client.user.findUnique({ where: { id: userId }, select: { attendanceExempt: true, noSuitableDevice: true } }),
     client.device.findMany({
@@ -360,17 +402,22 @@ export async function getTodayStatus(client: typeof db, userId: string, timeZone
     dayRewards(client, userId, date),
     streakView(client, { userId, today: date, timeZone }),
     dayRequestFlags(client, userId, date),
+    rulesFor(client, date),
   ])
   const { state, exception } = await deviceState(client, userId, devices)
   const active = devices.find((d) => d.status === "ACTIVE")
   const pending = devices.find((d) => d.status === "PENDING")
   // FR-011 — trạng thái ngày hôm nay (Đang làm, Đúng giờ, Đi muộn…), tính khi đọc (ADR-007)
-  const day = computeDay({ date, today: date, timeZone, calendar, events: toDayEvents(today.rows), noSuitableDevice: !!user?.noSuitableDevice, ...flags })
+  const day = computeDay({ date, today: date, timeZone, calendar, events: toDayEvents(today.rows), rules, noSuitableDevice: !!user?.noSuitableDevice, ...flags })
   return {
     day,
     attendanceExempt: !!user?.attendanceExempt,
     inTime: today.firstIn ? localTime(today.firstIn.occurred_at, timeZone) : null,
     outTime: today.lastOut ? localTime(today.lastOut.occurred_at, timeZone) : null,
+    /** M12-04 — đã chấm ra: hết lượt chấm hôm nay */
+    checkedOut: !!today.lastOut,
+    /** M12 — mốc giờ hôm nay (khung chấm, giờ làm, hạn vào muộn) */
+    rules: todayRulesView(rules),
     workMinutes: day.workMinutes,
     after20h: day.after20h,
     device: state,

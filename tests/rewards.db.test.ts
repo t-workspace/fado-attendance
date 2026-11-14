@@ -39,9 +39,15 @@ describe.skipIf(!hasDb)("Epic M4 — điểm thưởng (database)", async () => 
     return tx.user.create({ data: { ssoSubject: `vitest-${t}`, email: `vitest-${t}@example.test`, fullName: name, firstSeenOn: D(firstSeenOn) } })
   }
   /** Chèn lần chấm giờ VN (nguồn mặc định: ngoại lệ thiết bị — tự chấm hợp lệ). */
-  const ev = (tx: Tx, userId: string, kind: "IN" | "OUT", date: string, time: string, source = "DEVICE_EXCEPTION") =>
-    tx.$executeRaw`INSERT INTO attendance_events (id, user_id, kind, occurred_at, source, created_by_id)
+  // M12-04 (BR-006 sửa 14/11) — mỗi ngày một lần ra còn hiệu lực: lần ra mới thay lần cũ (như duyệt đơn bù công)
+  const ev = async (tx: Tx, userId: string, kind: "IN" | "OUT", date: string, time: string, source = "DEVICE_EXCEPTION") => {
+    if (kind === "OUT") {
+      await tx.$executeRaw`UPDATE attendance_events SET voided_at = now(), voided_by_id = ${userId}::uuid
+        WHERE user_id = ${userId}::uuid AND kind = 'OUT' AND voided_at IS NULL AND work_date = ${date}::date`
+    }
+    return tx.$executeRaw`INSERT INTO attendance_events (id, user_id, kind, occurred_at, source, created_by_id)
       VALUES (gen_random_uuid(), ${userId}::uuid, ${kind}::attendance_kind, ${new Date(`${date}T${time}:00+07:00`)}, ${source}::event_source, ${userId}::uuid)`
+  }
   /** rand theo kịch bản: lần gọi với n = tổng trọng số trả `tierRoll`, lần sau (điểm trong khoảng) trả `pointRoll`. */
   const rigged = (tierRoll: number, pointRoll = 0) => (n: number) => (n >= 1000 ? Math.min(tierRoll, n - 1) : Math.min(pointRoll, n - 1))
   /** Vào lúc `inT`, mở hộp, ra lúc `outT`, chốt ngày (như API-016). */
@@ -209,7 +215,7 @@ describe.skipIf(!hasDb)("Epic M4 — điểm thưởng (database)", async () => 
 
   // ===== FR-015 dư công =====
 
-  it("AC-049 → AC-051 dư công theo bậc; ra lần 2 ghi giao dịch chênh lệch (17:41 → +2, 18:45 → +6 = 8, 20:30 → +4 = 12)", () =>
+  it("AC-049 → AC-051 dư công theo bậc; giờ ra đổi (bù công — M12-04) ghi giao dịch chênh lệch (17:41 → +2, 18:45 → +6 = 8, 20:30 → +4 = 12)", () =>
     inRollback(async (tx) => {
       const c = await newUser(tx, "C")
       await workDay(tx, c.id, "2026-11-16", "08:30", "17:41")
@@ -374,7 +380,7 @@ describe.skipIf(!hasDb)("Epic M4 — điểm thưởng (database)", async () => 
           signCount: BigInt(0), transports: ["internal"], backupEligible: false, backupState: false, reviewedAt: new Date(),
         },
       })
-      const ctx = { userId: c.id, ip: "198.51.100.20", timeZone: TZ, rp }
+      const ctx = { userId: c.id, ip: "198.51.100.20", timeZone: TZ, rp, enforceWindow: false }
       const s = await check.startCheck(tx, ctx, "IN")
       if (s.mode !== "PASSKEY") throw new Error("expected PASSKEY")
       const key = randomUUID()

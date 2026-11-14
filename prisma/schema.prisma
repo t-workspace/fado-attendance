@@ -23,44 +23,53 @@ enum Role {
 
 /// Người dùng — FR-001, FR-002. Hồ sơ tạo ở lần đăng nhập Fado SSO đầu tiên (A-44).
 model User {
-  id                 String              @id @default(uuid()) @db.Uuid
+  id                   String                @id @default(uuid()) @db.Uuid
   /// "sub" từ Fado SSO — khoá nghiệp vụ
-  ssoSubject         String              @unique @map("sso_subject")
+  ssoSubject           String                @unique @map("sso_subject")
   /// Luôn lưu chữ thường (so trùng không phân biệt hoa thường)
-  email              String              @unique
-  fullName           String              @map("full_name")
+  email                String                @unique
+  fullName             String                @map("full_name")
   /// Mã nhân viên cho Excel bảng công — Q-25
-  employeeCode       String?             @unique @map("employee_code")
+  employeeCode         String?               @unique @map("employee_code")
   /// Cờ "Không có máy phù hợp" — chấm hộ vẫn được điểm (BR-023)
-  noSuitableDevice   Boolean             @default(false) @map("no_suitable_device")
+  noSuitableDevice     Boolean               @default(false) @map("no_suitable_device")
   /// Không chấm công (không hiện nút chấm, không vào bảng công)
-  attendanceExempt   Boolean             @default(false) @map("attendance_exempt")
+  attendanceExempt     Boolean               @default(false) @map("attendance_exempt")
   /// Ngày đăng nhập lần đầu (giờ VN). Chuỗi / hạng tính từ ngày chấm đầu tiên, không từ cột này (BR-015, PO chốt 13/11)
-  firstSeenOn        DateTime            @default(now()) @map("first_seen_on") @db.Date
-  roles              UserRole[]          @relation("UserRoles")
-  devices            Device[]            @relation("DeviceOwner")
-  reviewedDevices    Device[]            @relation("DeviceReviewer")
-  webauthnChallenges WebauthnChallenge[]
-  deviceExceptions   DeviceException[]   @relation("ExceptionUser")
-  grantedExceptions  DeviceException[]   @relation("ExceptionGrantor")
-  revokedExceptions  DeviceException[]   @relation("ExceptionRevoker")
-  auditLogs          AuditLog[]
-  attendanceEvents   AttendanceEvent[]   @relation("EventUser")
-  createdEvents      AttendanceEvent[]   @relation("EventCreator")
-  voidedEvents       AttendanceEvent[]   @relation("EventVoider")
-  createdRuleSets    RewardRuleSet[]
-  rewardBoxes        RewardBox[]
-  pointTransactions  PointTransaction[]  @relation("PointOwner")
-  createdPoints      PointTransaction[]  @relation("PointCreator")
-  monthlyTiers       MonthlyTier[]
-  createdPolicies    PolicyVersion[]     @relation("PolicyCreator")
-  policyAcceptances  PolicyAcceptance[]
-  leaveRequests      LeaveRequest[]      @relation("LeaveOwner")
-  reviewedLeaves     LeaveRequest[]      @relation("LeaveReviewer")
-  wfhRequests        WfhRequest[]        @relation("WfhOwner")
-  reviewedWfh        WfhRequest[]        @relation("WfhReviewer")
-  createdAt          DateTime            @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt          DateTime            @updatedAt @map("updated_at") @db.Timestamptz(6)
+  firstSeenOn          DateTime              @default(now()) @map("first_seen_on") @db.Date
+  roles                UserRole[]            @relation("UserRoles")
+  devices              Device[]              @relation("DeviceOwner")
+  reviewedDevices      Device[]              @relation("DeviceReviewer")
+  webauthnChallenges   WebauthnChallenge[]
+  deviceExceptions     DeviceException[]     @relation("ExceptionUser")
+  grantedExceptions    DeviceException[]     @relation("ExceptionGrantor")
+  revokedExceptions    DeviceException[]     @relation("ExceptionRevoker")
+  auditLogs            AuditLog[]
+  attendanceEvents     AttendanceEvent[]     @relation("EventUser")
+  createdEvents        AttendanceEvent[]     @relation("EventCreator")
+  voidedEvents         AttendanceEvent[]     @relation("EventVoider")
+  createdRuleSets      RewardRuleSet[]
+  rewardBoxes          RewardBox[]
+  pointTransactions    PointTransaction[]    @relation("PointOwner")
+  createdPoints        PointTransaction[]    @relation("PointCreator")
+  monthlyTiers         MonthlyTier[]
+  createdPolicies      PolicyVersion[]       @relation("PolicyCreator")
+  policyAcceptances    PolicyAcceptance[]
+  leaveRequests        LeaveRequest[]        @relation("LeaveOwner")
+  reviewedLeaves       LeaveRequest[]        @relation("LeaveReviewer")
+  wfhRequests          WfhRequest[]          @relation("WfhOwner")
+  reviewedWfh          WfhRequest[]          @relation("WfhReviewer")
+  tripRequests         BusinessTripRequest[] @relation("TripOwner")
+  reviewedTrips        BusinessTripRequest[] @relation("TripReviewer")
+  correctionRequests   CorrectionRequest[]   @relation("CorrectionOwner")
+  reviewedCorrections  CorrectionRequest[]   @relation("CorrectionReviewer")
+  createdIncidents     Incident[]            @relation("IncidentCreator")
+  createdWorkSchedules WorkSchedule[]        @relation("WorkScheduleCreator")
+  incidentUsers        IncidentUser[]
+  errorReports         ErrorReport[]         @relation("ErrorReporter")
+  handledErrorReports  ErrorReport[]         @relation("ErrorHandler")
+  createdAt            DateTime              @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt            DateTime              @updatedAt @map("updated_at") @db.Timestamptz(6)
 
   @@map("users")
 }
@@ -227,28 +236,35 @@ enum EventSource {
 /// `work_date` là generated column (ngày VN của occurred_at, BR-031) — viết SQL trong migration, ứng dụng chỉ đọc.
 /// Unique một phần một IN/ngày (BR-006) + CHECK nguồn viết SQL trong migration.
 model AttendanceEvent {
-  id              String         @id @default(uuid()) @db.Uuid
-  userId          String         @map("user_id") @db.Uuid
-  user            User           @relation("EventUser", fields: [userId], references: [id], onDelete: Restrict)
-  kind            AttendanceKind
-  occurredAt      DateTime       @map("occurred_at") @db.Timestamptz(6)
+  id                  String             @id @default(uuid()) @db.Uuid
+  userId              String             @map("user_id") @db.Uuid
+  user                User               @relation("EventUser", fields: [userId], references: [id], onDelete: Restrict)
+  kind                AttendanceKind
+  occurredAt          DateTime           @map("occurred_at") @db.Timestamptz(6)
   /// Generated column — Prisma đọc như default; KHÔNG truyền giá trị khi tạo
-  workDate        DateTime?      @default(dbgenerated("((occurred_at AT TIME ZONE 'Asia/Ho_Chi_Minh'::text))::date")) @map("work_date") @db.Date
-  source          EventSource
-  deviceId        String?        @map("device_id") @db.Uuid
-  device          Device?        @relation(fields: [deviceId], references: [id], onDelete: Restrict)
-  ip              String?        @db.Inet
-  selfieMissing   Boolean        @default(false) @map("selfie_missing")
-  notMeReportedAt DateTime?      @map("not_me_reported_at") @db.Timestamptz(6)
-  createdById     String         @map("created_by_id") @db.Uuid
-  createdBy       User           @relation("EventCreator", fields: [createdById], references: [id], onDelete: Restrict)
-  reason          String?
-  voidedAt        DateTime?      @map("voided_at") @db.Timestamptz(6)
-  voidedById      String?        @map("voided_by_id") @db.Uuid
-  voidedBy        User?          @relation("EventVoider", fields: [voidedById], references: [id], onDelete: Restrict)
-  idempotencyKey  String?        @unique @map("idempotency_key")
-  selfie          Selfie?
-  createdAt       DateTime       @default(now()) @map("created_at") @db.Timestamptz(6)
+  workDate            DateTime?          @default(dbgenerated("((occurred_at AT TIME ZONE 'Asia/Ho_Chi_Minh'::text))::date")) @map("work_date") @db.Date
+  source              EventSource
+  deviceId            String?            @map("device_id") @db.Uuid
+  device              Device?            @relation(fields: [deviceId], references: [id], onDelete: Restrict)
+  ip                  String?            @db.Inet
+  selfieMissing       Boolean            @default(false) @map("selfie_missing")
+  notMeReportedAt     DateTime?          @map("not_me_reported_at") @db.Timestamptz(6)
+  createdById         String             @map("created_by_id") @db.Uuid
+  createdBy           User               @relation("EventCreator", fields: [createdById], references: [id], onDelete: Restrict)
+  reason              String?
+  voidedAt            DateTime?          @map("voided_at") @db.Timestamptz(6)
+  voidedById          String?            @map("voided_by_id") @db.Uuid
+  voidedBy            User?              @relation("EventVoider", fields: [voidedById], references: [id], onDelete: Restrict)
+  idempotencyKey      String?            @unique @map("idempotency_key")
+  /// Đơn bù công đã duyệt sinh ra sự kiện này (FR-026, M7-01)
+  correctionRequestId String?            @map("correction_request_id") @db.Uuid
+  correctionRequest   CorrectionRequest? @relation(fields: [correctionRequestId], references: [id], onDelete: Restrict)
+  /// Sự cố sinh ra sự kiện này (FR-028, M7-03)
+  incidentId          String?            @map("incident_id") @db.Uuid
+  incident            Incident?          @relation(fields: [incidentId], references: [id], onDelete: Restrict)
+  errorReports        ErrorReport[]
+  selfie              Selfie?
+  createdAt           DateTime           @default(now()) @map("created_at") @db.Timestamptz(6)
 
   @@index([userId, workDate])
   @@index([workDate])
@@ -435,6 +451,33 @@ model MonthlyTier {
   @@map("monthly_tiers")
 }
 
+/// Giờ làm việc do HR cấu hình (M12-02, BR-007 / BR-008 sửa 14/11): mốc giờ tính bằng phút trong ngày (giờ VN).
+/// Bộ áp dụng cho ngày D = dòng có effective_from lớn nhất ≤ D (đổi giờ không tính lại ngày cũ). CHECK thứ tự viết SQL.
+model WorkSchedule {
+  id            String   @id @default(uuid()) @db.Uuid
+  effectiveFrom DateTime @unique @map("effective_from") @db.Date
+  /// Mở chấm (chấm sớm hơn bị chặn; phút làm tính từ đây)
+  checkOpen     Int      @map("check_open") @db.SmallInt
+  /// Giờ vào theo quy định (vào ≤ mốc này là Đúng giờ)
+  workStart     Int      @map("work_start") @db.SmallInt
+  /// Hạn vào muộn (sau mốc này tối đa ½ công)
+  lateLimit     Int      @map("late_limit") @db.SmallInt
+  lunchStart    Int      @map("lunch_start") @db.SmallInt
+  lunchEnd      Int      @map("lunch_end") @db.SmallInt
+  /// Giờ về theo quy định
+  workEnd       Int      @map("work_end") @db.SmallInt
+  /// Đóng chấm (chấm muộn hơn bị chặn; phút làm tính tới đây)
+  checkClose    Int      @map("check_close") @db.SmallInt
+  note          String?
+  createdById   String?  @map("created_by_id") @db.Uuid
+  createdBy     User?    @relation("WorkScheduleCreator", fields: [createdById], references: [id], onDelete: Restrict)
+  createdAt     DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt     DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@index([createdById])
+  @@map("work_schedules")
+}
+
 /// Nội quy chấm công + điều khoản dữ liệu — FR-024, BR-021. Mỗi lần đổi nội dung là một phiên bản mới (chỉ thêm — trigger);
 /// phiên bản hiệu lực = phiên bản mới nhất có effective_from ≤ hôm nay. CHECK viết SQL trong migration.
 model PolicyVersion {
@@ -558,4 +601,111 @@ model WfhRequest {
   @@index([status, createdAt])
   @@index([userId, status])
   @@map("wfh_requests")
+}
+
+/// Đơn công tác — FR-034, BR-026 (M9-02). Mỗi ngày làm việc trong khoảng đã duyệt = CT 1 công, giữ chuỗi, không điểm.
+/// CHECK + EXCLUDE (không trùng ngày giữa các đơn công tác đang chờ / đã duyệt) viết SQL trong migration.
+model BusinessTripRequest {
+  id             String        @id @default(uuid()) @db.Uuid
+  userId         String        @map("user_id") @db.Uuid
+  user           User          @relation("TripOwner", fields: [userId], references: [id], onDelete: Restrict)
+  fromDate       DateTime      @map("from_date") @db.Date
+  toDate         DateTime      @map("to_date") @db.Date
+  destination    String
+  purpose        String
+  status         RequestStatus @default(PENDING)
+  reviewedById   String?       @map("reviewed_by_id") @db.Uuid
+  reviewedBy     User?         @relation("TripReviewer", fields: [reviewedById], references: [id], onDelete: Restrict)
+  reviewedAt     DateTime?     @map("reviewed_at") @db.Timestamptz(6)
+  reviewNote     String?       @map("review_note")
+  idempotencyKey String?       @unique @map("idempotency_key")
+  createdAt      DateTime      @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt      DateTime      @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@index([status, createdAt])
+  @@index([userId, status])
+  @@map("business_trip_requests")
+}
+
+/// Đơn bù công — FR-025, BR-022 (M7-01). Duyệt → sự kiện CORRECTION (thay sự kiện sai bằng voided_at).
+/// CHECK (ít nhất một giờ, vào < ra) + unique một phần (một đơn chờ mỗi ngày) viết SQL trong migration.
+model CorrectionRequest {
+  id             String            @id @default(uuid()) @db.Uuid
+  userId         String            @map("user_id") @db.Uuid
+  user           User              @relation("CorrectionOwner", fields: [userId], references: [id], onDelete: Restrict)
+  workDate       DateTime          @map("work_date") @db.Date
+  requestedInAt  DateTime?         @map("requested_in_at") @db.Timestamptz(6)
+  requestedOutAt DateTime?         @map("requested_out_at") @db.Timestamptz(6)
+  reason         String
+  status         RequestStatus     @default(PENDING)
+  reviewedById   String?           @map("reviewed_by_id") @db.Uuid
+  reviewedBy     User?             @relation("CorrectionReviewer", fields: [reviewedById], references: [id], onDelete: Restrict)
+  reviewedAt     DateTime?         @map("reviewed_at") @db.Timestamptz(6)
+  reviewNote     String?           @map("review_note")
+  idempotencyKey String?           @unique @map("idempotency_key")
+  events         AttendanceEvent[]
+  createdAt      DateTime          @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt      DateTime          @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@index([status, createdAt])
+  @@index([userId, status])
+  @@map("correction_requests")
+}
+
+/// Phạm vi sự cố — FR-028.
+enum IncidentScope {
+  /// Toàn công ty (mọi người phải chấm công)
+  ALL
+  /// Danh sách người (incident_users)
+  LIST
+
+  @@map("incident_scope")
+}
+
+/// Sự cố chấm công — FR-028, BR-024 (M7-03). Bù hàng loạt = sự kiện INCIDENT; không tính hạn mức bù công, giữ chuỗi.
+model Incident {
+  id          String            @id @default(uuid()) @db.Uuid
+  startsAt    DateTime          @map("starts_at") @db.Timestamptz(6)
+  endsAt      DateTime          @map("ends_at") @db.Timestamptz(6)
+  scope       IncidentScope
+  description String
+  createdById String            @map("created_by_id") @db.Uuid
+  createdBy   User              @relation("IncidentCreator", fields: [createdById], references: [id], onDelete: Restrict)
+  users       IncidentUser[]
+  events      AttendanceEvent[]
+  createdAt   DateTime          @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@index([startsAt])
+  @@map("incidents")
+}
+
+/// Người bị ảnh hưởng của sự cố phạm vi LIST — FR-028.
+model IncidentUser {
+  incidentId String   @map("incident_id") @db.Uuid
+  incident   Incident @relation(fields: [incidentId], references: [id], onDelete: Cascade)
+  userId     String   @map("user_id") @db.Uuid
+  user       User     @relation(fields: [userId], references: [id], onDelete: Restrict)
+
+  @@id([incidentId, userId])
+  @@map("incident_users")
+}
+
+/// Báo lỗi chấm công — FR-029 (M7-04). `client_info` là ảnh chụp thông tin thiết bị lúc gửi.
+model ErrorReport {
+  id                String           @id @default(uuid()) @db.Uuid
+  userId            String           @map("user_id") @db.Uuid
+  user              User             @relation("ErrorReporter", fields: [userId], references: [id], onDelete: Restrict)
+  message           String
+  clientInfo        Json?            @map("client_info")
+  lastErrorCode     String?          @map("last_error_code")
+  /// Khi gửi từ nút "Không phải tôi" trên Telegram (FR-031, M8)
+  attendanceEventId String?          @map("attendance_event_id") @db.Uuid
+  attendanceEvent   AttendanceEvent? @relation(fields: [attendanceEventId], references: [id], onDelete: Restrict)
+  handledAt         DateTime?        @map("handled_at") @db.Timestamptz(6)
+  handledById       String?          @map("handled_by_id") @db.Uuid
+  handledBy         User?            @relation("ErrorHandler", fields: [handledById], references: [id], onDelete: Restrict)
+  createdAt         DateTime         @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@index([handledAt, createdAt])
+  @@map("error_reports")
 }

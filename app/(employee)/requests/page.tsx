@@ -1,6 +1,6 @@
 import type { Metadata } from "next"
 import Link from "next/link"
-import { CalendarOff, House, Inbox } from "lucide-react"
+import { CalendarOff, ClockAlert, House, Inbox, Plane } from "lucide-react"
 import { buttonVariants } from "@/components/ui/button"
 import { Card, CardContent } from "@/components/ui/card"
 import { CancelRequestButton } from "@/features/requests/components/request-actions"
@@ -13,7 +13,14 @@ import { cn } from "@/lib/utils"
 
 export const metadata: Metadata = { title: "Đơn của tôi" }
 
-/** SCR-008 — Đơn của tôi (UC-015 · FR-033, FR-026; BR-033 WFH). Đơn bù công (M7-01), công tác (M9-02) thêm sau. */
+const NEW_BUTTONS = [
+  { kind: "LEAVE", label: "Xin nghỉ phép", icon: CalendarOff },
+  { kind: "WFH", label: "Làm tại nhà", icon: House },
+  { kind: "TRIP", label: "Công tác", icon: Plane },
+  { kind: "CORRECTION", label: "Bù công", icon: ClockAlert },
+] as const
+
+/** SCR-008 — Đơn của tôi (UC-010, UC-015, UC-016 · FR-025, FR-026, FR-033, FR-034; BR-033 WFH). */
 export default async function MyRequestsPage() {
   const user = await requireUser()
   const items = await listMyRequests(db, user.id)
@@ -22,16 +29,15 @@ export default async function MyRequestsPage() {
     <>
       <div>
         <h1 className="text-2xl font-semibold tracking-tight">Đơn của tôi</h1>
-        <p className="text-sm text-muted-foreground">Nghỉ phép, làm việc tại nhà — cả ngày hoặc theo buổi. HR duyệt trước khi tính công.</p>
+        <p className="text-sm text-muted-foreground">Nghỉ phép, làm việc tại nhà, công tác, bù công khi quên chấm. HR duyệt trước khi tính công.</p>
       </div>
 
       <div className="grid grid-cols-2 gap-3">
-        <Link href="/requests/new?kind=LEAVE" className={cn(buttonVariants({ variant: "outline" }), "h-12 gap-2")}>
-          <CalendarOff aria-hidden /> Xin nghỉ phép
-        </Link>
-        <Link href="/requests/new?kind=WFH" className={cn(buttonVariants(), "h-12 gap-2")}>
-          <House aria-hidden /> Làm việc tại nhà
-        </Link>
+        {NEW_BUTTONS.map((b) => (
+          <Link key={b.kind} href={`/requests/new?kind=${b.kind}`} className={cn(buttonVariants({ variant: "outline" }), "h-12 gap-2")}>
+            <b.icon aria-hidden /> {b.label}
+          </Link>
+        ))}
       </div>
 
       {items.length === 0 ? (

@@ -78,10 +78,11 @@ describe("BR-033 — ngày WFH", () => {
 })
 
 describe("BR-009 sửa 14/11 — dải 🔥 T2–T7", () => {
-  it("tuần trước 16/11: Thứ 7 là ngày nghỉ; tuần từ 16/11: Thứ 7 là ngày làm việc", () => {
+  it("tuần trước 14/11: Thứ 7 là ngày nghỉ; từ Thứ 7 14/11 (M12-01): Thứ 7 là ngày làm việc", () => {
     const strip = weekStrip({ marks: new Map([["2026-11-21", "on"]]) }, "2026-11-21")
     expect(strip.map((w) => w.length)).toEqual([6, 6])
-    expect(strip[0]![5]).toEqual({ date: "2026-11-14", mark: "off" })
+    expect(strip[0]![5]).toEqual({ date: "2026-11-14", mark: "none" })
+    expect(weekStrip({ marks: new Map() }, "2026-11-12")[0]![5]).toEqual({ date: "2026-11-07", mark: "off" })
     expect(strip[1]![5]).toEqual({ date: "2026-11-21", mark: "on" })
   })
 })

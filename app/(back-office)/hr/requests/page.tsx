@@ -18,7 +18,7 @@ const TABS = [
   { key: "reviewed", label: "Đã xử lý" },
 ] as const
 
-/** SCR-012 — HR: Đơn chờ duyệt (UC-015 · FR-026; BR-001, BR-027; WFH BR-033). */
+/** SCR-012 — HR: Đơn chờ duyệt (UC-010, UC-015, UC-016 · FR-026; BR-001, BR-027; WFH BR-033). */
 export default async function HrRequestsPage({ searchParams }: PageProps<"/hr/requests">) {
   const me = await requireRole("HR")
   const sp = await searchParams
@@ -33,7 +33,8 @@ export default async function HrRequestsPage({ searchParams }: PageProps<"/hr/re
       <div>
         <h1 className="text-2xl font-semibold tracking-tight">Đơn chờ duyệt</h1>
         <p className="text-muted-foreground">
-          Nghỉ phép và làm việc tại nhà. Buổi WFH đã duyệt, nhân viên chấm công được ngoài Wi-Fi văn phòng (vẫn xác thực vân tay / FaceID và selfie).
+          Nghỉ phép, làm việc tại nhà, công tác, bù công. Duyệt xong công và chuỗi 🔥 tính lại ngay; bù công thay giờ chấm của ngày đó. Buổi WFH đã
+          duyệt, nhân viên chấm công được ngoài Wi-Fi văn phòng (vẫn xác thực vân tay / FaceID và selfie).
         </p>
       </div>
 

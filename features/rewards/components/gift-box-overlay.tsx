@@ -41,7 +41,8 @@ export function GiftBoxOverlay({
   box: Box
   boxKey: string
   /** Ngay sau khi chấm vào: giờ chấm + lời chúc ở đầu popup (thay biên nhận) */
-  intro?: { time: string; greeting: string; selfieSaved?: boolean }
+  /** `note` — cảnh báo đi muộn / vào quá muộn (M12-03) */
+  intro?: { time: string; greeting: string; selfieSaved?: boolean; note?: string | null }
   open: boolean
   onClose: () => void
 }) {
@@ -174,6 +175,7 @@ export function GiftBoxOverlay({
                   {intro.selfieSaved && " · 📷 Đã lưu ảnh"}
                 </span>
                 <p className="text-base text-white/85">{intro.greeting}</p>
+                {intro.note && <p className="rounded-lg bg-warning/25 px-3 py-1 text-sm font-medium text-white">{intro.note}</p>}
               </div>
             )}
             <div className="min-h-16">

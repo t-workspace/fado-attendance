@@ -17,6 +17,7 @@ describe.skipIf(!hasDb)("FR-012 lịch làm việc, FR-011 trạng thái ngày (
   const cal = await import("@/features/attendance/calendar")
   const check = await import("@/features/attendance/check")
   const { localDate } = await import("@/lib/time")
+  const { isWeekend } = await import("@/features/attendance/engine/workday")
 
   class Rollback extends Error {}
   const inRollback = (fn: (tx: Tx) => Promise<void>) =>
@@ -31,7 +32,7 @@ describe.skipIf(!hasDb)("FR-012 lịch làm việc, FR-011 trạng thái ngày (
     const t = randomUUID().slice(0, 8)
     return tx.user.create({ data: { ssoSubject: `vitest-${t}`, email: `vitest-${t}@example.test`, fullName: name } })
   }
-  const ctx = (userId: string) => ({ userId, ip: OFFICE_IP, timeZone: TZ, rp })
+  const ctx = (userId: string) => ({ userId, ip: OFFICE_IP, timeZone: TZ, rp, enforceWindow: false })
 
   /** C có thiết bị đang dùng + mạng văn phòng; chấm bằng Passkey giả lập. */
   async function setupChecker(tx: Tx) {
@@ -96,7 +97,7 @@ describe.skipIf(!hasDb)("FR-012 lịch làm việc, FR-011 trạng thái ngày (
   it("AC-038 hôm nay không phải ngày làm việc → chấm vẫn ghi nhận, biên nhận báo \"Hôm nay không phải ngày làm việc\", 0 công", () =>
     inRollback(async (tx) => {
       const today = localDate(new Date(), TZ)
-      const weekend = [6, 0].includes(new Date(`${today}T00:00:00Z`).getUTCDay())
+      const weekend = isWeekend(today) // ngày nghỉ hằng tuần theo BR-009 (Thứ 7 là ngày làm việc từ 14/11)
       await tx.calendarDay.deleteMany({ where: { date: new Date(`${today}T00:00:00Z`) } })
       // Ngày thường: khai nghỉ bù; cuối tuần: để trống (đúng AC-038)
       if (!weekend) await tx.calendarDay.create({ data: { date: new Date(`${today}T00:00:00Z`), kind: "COMPENSATORY_OFF", name: "vitest nghỉ bù" } })
@@ -113,7 +114,7 @@ describe.skipIf(!hasDb)("FR-012 lịch làm việc, FR-011 trạng thái ngày (
   it("FR-011 SCR-002 hôm nay: chưa chấm → Chưa chấm; đã vào → Đang làm; ra → trạng thái ngày + công trên biên nhận", () =>
     inRollback(async (tx) => {
       const today = localDate(new Date(), TZ)
-      const weekend = [6, 0].includes(new Date(`${today}T00:00:00Z`).getUTCDay())
+      const weekend = isWeekend(today) // ngày nghỉ hằng tuần theo BR-009 (Thứ 7 là ngày làm việc từ 14/11)
       await tx.calendarDay.deleteMany({ where: { date: new Date(`${today}T00:00:00Z`) } })
       // Cuối tuần: khai làm bù để hôm nay là ngày làm việc (AC-037)
       if (weekend) await tx.calendarDay.create({ data: { date: new Date(`${today}T00:00:00Z`), kind: "MAKEUP_WORKDAY", name: "vitest làm bù" } })

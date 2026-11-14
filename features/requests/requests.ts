@@ -1,23 +1,37 @@
 import "server-only"
 import { calendarMap } from "@/features/attendance/calendar"
-import { addDays, isWorkday } from "@/features/attendance/engine/workday"
+import { minuteOfDay } from "@/features/attendance/engine/work-minutes"
+import { addDays, isWorkday, isYmd } from "@/features/attendance/engine/workday"
+import { rulesFor } from "@/features/attendance/work-rules"
 import { writeAudit } from "@/lib/audit"
 import type { db } from "@/lib/db"
 import { AppError } from "@/lib/errors"
 import type { LeaveType, RequestStatus } from "@/lib/generated/prisma/client"
 import { assertNotSelf } from "@/lib/rbac"
+import { localDate, startOfLocalDay } from "@/lib/time"
 import { lockUser, type Tx } from "@/lib/transaction"
-import { rangeError, requestsOverlap, type DayPart, type RequestKind } from "./engine/requests"
+import {
+  correctionError,
+  parseHm,
+  rangeError,
+  requestsOverlap,
+  type DayPart,
+  type RangeKind,
+  type RequestKind,
+} from "./engine/requests"
 
 /**
- * MOD-03 — đơn nghỉ phép (FR-033, BR-025, M9-01) và đơn làm việc tại nhà (BR-033, M9-07) + khung chung:
- * hủy (API-032), HR duyệt / từ chối (API-033, BR-001, BR-027), hàng chờ (API-034), đơn của tôi (API-035).
- * Mỗi hàm ghi chạy trong transaction do action mở; công / chuỗi tự tính lại khi đọc (ADR-007).
+ * MOD-03 — đơn nghỉ phép (FR-033, BR-025, M9-01), làm việc tại nhà (BR-033, M9-07), công tác (FR-034, BR-026, M9-02),
+ * bù công (FR-025, BR-022, M7-01) + khung chung: hủy (API-032), HR duyệt / từ chối (API-033, BR-001, BR-027),
+ * hàng chờ (API-034), đơn của tôi (API-035). Mỗi hàm ghi chạy trong transaction do action mở; công / chuỗi tự tính lại
+ * khi đọc (ADR-007), mốc chuỗi trả ngay khi duyệt (FR-016).
  */
 
 type Client = Tx | typeof db
 type Actor = { id: string }
 
+/** Múi giờ mặc định khi không truyền (action luôn truyền `env.APP_TIMEZONE`) — BR-031. */
+const DEFAULT_TZ = "Asia/Ho_Chi_Minh"
 const toDate = (ymd: string) => new Date(`${ymd}T00:00:00.000Z`)
 const toYmd = (d: Date) => d.toISOString().slice(0, 10)
 const ACTIVE: RequestStatus[] = ["PENDING", "APPROVED"]
@@ -28,85 +42,158 @@ function dateRange(from: string, to: string): string[] {
   return out
 }
 
-export const KIND_LABEL: Record<RequestKind, string> = { LEAVE: "Nghỉ phép", WFH: "Làm việc tại nhà" }
-const AUDIT_TYPE: Record<RequestKind, string> = { LEAVE: "leave_request", WFH: "wfh_request" }
+export const KIND_LABEL: Record<RequestKind, string> = { LEAVE: "Nghỉ phép", WFH: "Làm việc tại nhà", TRIP: "Công tác", CORRECTION: "Bù công" }
+const AUDIT_TYPE: Record<RequestKind, string> = {
+  LEAVE: "leave_request", WFH: "wfh_request", TRIP: "business_trip_request", CORRECTION: "correction_request",
+}
+export const auditTypeOf = (kind: RequestKind) => AUDIT_TYPE[kind]
+
+/** Phần chung của 4 bảng đơn — để hủy / duyệt / idempotency không phải viết 4 lần. */
+type StatusRow = { id: string; userId: string; status: RequestStatus }
+type Delegate = {
+  findUnique(a: { where: { id: string } | { idempotencyKey: string }; select: { id: true; userId: true; status: true } }): Promise<StatusRow | null>
+  updateMany(a: { where: object; data: object }): Promise<{ count: number }>
+  count(a: { where: object }): Promise<number>
+}
+const model = (c: Client, kind: RequestKind) =>
+  ({ LEAVE: c.leaveRequest, WFH: c.wfhRequest, TRIP: c.businessTripRequest, CORRECTION: c.correctionRequest })[kind] as unknown as Delegate
+const STATUS_SELECT = { id: true, userId: true, status: true } as const
 
 export type SubmitInput = {
   kind: RequestKind
-  fromDate: string
-  toDate: string
-  part: DayPart
+  /** Đơn theo khoảng (LEAVE, WFH, TRIP) */
+  fromDate?: string
+  toDate?: string
+  part?: DayPart
   leaveType?: LeaveType
-  reason: string
+  reason?: string
+  /** Công tác */
+  destination?: string
+  purpose?: string
+  /** Bù công: ngày cần bù + giờ "HH:mm" giờ VN */
+  workDate?: string
+  inTime?: string | null
+  outTime?: string | null
   idempotencyKey?: string
 }
 
+type Options = { now?: Date; timeZone?: string }
+
 const overlapError = (other: RequestKind) =>
   new AppError("REQUEST_OVERLAP", `Trùng ngày với một đơn ${KIND_LABEL[other].toLowerCase()} đang chờ hoặc đã duyệt`)
+const invalid = (message: string) => new AppError("VALIDATION_ERROR", message)
 
-/** Đơn đang chờ / đã duyệt của người này giao với [from, to] — cả hai loại. */
+/** Đơn đang chờ / đã duyệt (nghỉ, WFH, công tác) của người này giao với [from, to]. Công tác luôn là cả ngày. */
 async function activeRequests(client: Client, userId: string, from: string, to: string) {
   const where = { userId, status: { in: ACTIVE }, fromDate: { lte: toDate(to) }, toDate: { gte: toDate(from) } }
   const select = { id: true, fromDate: true, toDate: true, part: true } as const
-  const [leaves, wfhs] = await Promise.all([client.leaveRequest.findMany({ where, select }), client.wfhRequest.findMany({ where, select })])
-  const map = (kind: RequestKind) => (r: { id: string; fromDate: Date; toDate: Date; part: DayPart }) => ({
-    kind, id: r.id, from: toYmd(r.fromDate), to: toYmd(r.toDate), part: r.part,
+  const [leaves, wfhs, trips] = await Promise.all([
+    client.leaveRequest.findMany({ where, select }),
+    client.wfhRequest.findMany({ where, select }),
+    client.businessTripRequest.findMany({ where, select: { id: true, fromDate: true, toDate: true } }),
+  ])
+  const map = (kind: RangeKind) => (r: { id: string; fromDate: Date; toDate: Date; part?: DayPart }) => ({
+    kind, id: r.id, from: toYmd(r.fromDate), to: toYmd(r.toDate), part: r.part ?? ("FULL" as DayPart),
   })
-  return [...leaves.map(map("LEAVE")), ...wfhs.map(map("WFH"))]
+  return [...leaves.map(map("LEAVE")), ...wfhs.map(map("WFH")), ...trips.map(map("TRIP"))]
+}
+
+/** "YYYY-MM-DD" + "HH:mm" giờ VN → thời điểm UTC. */
+function atLocal(ymd: string, hm: string, timeZone: string): Date {
+  const start = startOfLocalDay(ymd, timeZone)!
+  return new Date(start.getTime() + parseHm(hm)! * 60_000)
+}
+
+/** Kiểm dữ liệu theo loại đơn (trước khi khoá). Trả dữ liệu đã chuẩn hoá. */
+async function validate(tx: Tx, input: SubmitInput, today: string, opts: Required<Options>) {
+  const reason = (input.reason ?? "").trim()
+  if (input.kind === "CORRECTION") {
+    if (!reason) throw invalid("Vui lòng nhập lý do")
+    const workDate = input.workDate ?? ""
+    const from = workDate && workDate < today ? workDate : today
+    const calendar = /^\d{4}-\d{2}-\d{2}$/.test(workDate) ? await calendarMap(tx, from, today) : new Map()
+    const rules = await rulesFor(tx, isYmd(workDate) ? workDate : today) // M12-02 — khung chấm của ngày cần bù
+    const err = correctionError({
+      workDate, inTime: input.inTime || null, outTime: input.outTime || null, today,
+      nowMinute: minuteOfDay(opts.now, opts.timeZone), isWorkday: (d) => isWorkday(d, calendar.get(d) ?? null),
+      window: { open: rules.checkOpen, close: rules.checkClose },
+    })
+    if (err) throw invalid(err)
+    return {
+      kind: "CORRECTION" as const, reason, workDate,
+      inAt: input.inTime ? atLocal(workDate, input.inTime, opts.timeZone) : null,
+      outAt: input.outTime ? atLocal(workDate, input.outTime, opts.timeZone) : null,
+    }
+  }
+  const kind = input.kind
+  const part: DayPart = kind === "TRIP" ? "FULL" : (input.part ?? "FULL")
+  const fromDate = input.fromDate ?? "", toDateStr = input.toDate ?? ""
+  if (kind === "TRIP") {
+    if (!input.destination?.trim()) throw invalid("Vui lòng nhập nơi đến")
+    if (!input.purpose?.trim()) throw invalid("Vui lòng nhập mục đích công tác")
+  } else if (!reason) throw invalid("Vui lòng nhập lý do")
+  const err = rangeError({ kind, from: fromDate, to: toDateStr, part, today })
+  if (err) throw invalid(err)
+  if (kind === "LEAVE" && !input.leaveType) throw invalid("Vui lòng chọn loại phép")
+  return { kind, part, fromDate, toDate: toDateStr, reason, destination: input.destination?.trim() ?? "", purpose: input.purpose?.trim() ?? "" }
 }
 
 /**
- * API-030 submitLeaveRequest / submitWfhRequest — tạo đơn "Chờ duyệt".
- * Khoá `users` của người tạo (§4.8) rồi kiểm trùng buổi với mọi đơn khác; EXCLUDE trong migration chặn lần nữa (cùng bảng).
+ * API-029 / API-030 / API-031 (+ WFH) — tạo đơn "Chờ duyệt".
+ * Khoá `users` của người tạo (§4.8) rồi kiểm trùng buổi với mọi đơn khác; EXCLUDE / unique một phần trong migration chặn lần nữa.
  */
-export async function submitRequest(tx: Tx, actor: Actor, input: SubmitInput, today: string) {
-  const reason = input.reason.trim()
-  if (!reason) throw new AppError("VALIDATION_ERROR", "Vui lòng nhập lý do")
-  const err = rangeError({ kind: input.kind, from: input.fromDate, to: input.toDate, part: input.part, today })
-  if (err) throw new AppError("VALIDATION_ERROR", err)
-  if (input.kind === "LEAVE" && !input.leaveType) throw new AppError("VALIDATION_ERROR", "Vui lòng chọn loại phép")
+export async function submitRequest(tx: Tx, actor: Actor, input: SubmitInput, today: string, options: Options = {}) {
+  const opts = { now: options.now ?? new Date(), timeZone: options.timeZone ?? DEFAULT_TZ }
+  const v = await validate(tx, input, today, opts)
 
   await lockUser(tx, actor.id)
 
   if (input.idempotencyKey) {
-    const where = { idempotencyKey: input.idempotencyKey }
-    const old = input.kind === "LEAVE" ? await tx.leaveRequest.findUnique({ where }) : await tx.wfhRequest.findUnique({ where })
+    const old = await model(tx, input.kind).findUnique({ where: { idempotencyKey: input.idempotencyKey }, select: STATUS_SELECT })
     if (old) {
       if (old.userId !== actor.id) throw new AppError("CONFLICT", "Yêu cầu không hợp lệ, vui lòng thử lại")
       return { id: old.id, status: old.status }
     }
   }
+  const idempotencyKey = input.idempotencyKey ?? null
+  let row: { id: string; status: RequestStatus }
+  let after: Record<string, string | null>
 
-  const calendar = await calendarMap(tx, input.fromDate, input.toDate)
-  if (!dateRange(input.fromDate, input.toDate).some((d) => isWorkday(d, calendar.get(d) ?? null))) {
-    throw new AppError("VALIDATION_ERROR", "Khoảng ngày đã chọn không có ngày làm việc")
+  if (v.kind === "CORRECTION") {
+    const pending = await tx.correctionRequest.count({ where: { userId: actor.id, workDate: toDate(v.workDate), status: "PENDING" } })
+    if (pending) throw new AppError("REQUEST_OVERLAP", "Đã có đơn bù công đang chờ duyệt cho ngày này")
+    row = await tx.correctionRequest.create({
+      data: { userId: actor.id, workDate: toDate(v.workDate), requestedInAt: v.inAt, requestedOutAt: v.outAt, reason: v.reason, idempotencyKey },
+      select: { id: true, status: true },
+    })
+    after = { workDate: v.workDate, requestedInAt: v.inAt?.toISOString() ?? null, requestedOutAt: v.outAt?.toISOString() ?? null, status: "PENDING" }
+  } else {
+    const calendar = await calendarMap(tx, v.fromDate, v.toDate)
+    if (!dateRange(v.fromDate, v.toDate).some((d) => isWorkday(d, calendar.get(d) ?? null))) {
+      throw invalid("Khoảng ngày đã chọn không có ngày làm việc")
+    }
+    const mine = { from: v.fromDate, to: v.toDate, part: v.part }
+    for (const r of await activeRequests(tx, actor.id, v.fromDate, v.toDate)) {
+      // Cùng loại: EXCLUDE chặn mọi trùng ngày (kể cả sáng + chiều); khác loại: chỉ chặn khi trùng buổi (công tác = cả ngày)
+      if (r.kind === v.kind || requestsOverlap(mine, r)) throw overlapError(r.kind)
+    }
+    const base = { userId: actor.id, fromDate: toDate(v.fromDate), toDate: toDate(v.toDate), idempotencyKey }
+    const select = { id: true, status: true } as const
+    if (v.kind === "LEAVE") row = await tx.leaveRequest.create({ data: { ...base, part: v.part, reason: v.reason, leaveType: input.leaveType! }, select })
+    else if (v.kind === "WFH") row = await tx.wfhRequest.create({ data: { ...base, part: v.part, reason: v.reason }, select })
+    else row = await tx.businessTripRequest.create({ data: { ...base, destination: v.destination, purpose: v.purpose }, select })
+    after = {
+      fromDate: v.fromDate, toDate: v.toDate, part: v.part, status: "PENDING",
+      ...(v.kind === "LEAVE" ? { leaveType: input.leaveType ?? null } : {}), ...(v.kind === "TRIP" ? { destination: v.destination } : {}),
+    }
   }
 
-  const mine = { from: input.fromDate, to: input.toDate, part: input.part }
-  for (const r of await activeRequests(tx, actor.id, input.fromDate, input.toDate)) {
-    // Cùng loại: EXCLUDE chặn mọi trùng ngày (kể cả sáng + chiều); khác loại: chỉ chặn khi trùng buổi
-    if (r.kind === input.kind || requestsOverlap(mine, r)) throw overlapError(r.kind)
-  }
-
-  const data = {
-    userId: actor.id, fromDate: toDate(input.fromDate), toDate: toDate(input.toDate), part: input.part, reason,
-    idempotencyKey: input.idempotencyKey ?? null,
-  }
-  const row =
-    input.kind === "LEAVE"
-      ? await tx.leaveRequest.create({ data: { ...data, leaveType: input.leaveType! }, select: { id: true, status: true } })
-      : await tx.wfhRequest.create({ data, select: { id: true, status: true } })
-
-  await writeAudit(tx, {
-    actorId: actor.id, action: `${AUDIT_TYPE[input.kind]}.create`, targetType: AUDIT_TYPE[input.kind], targetId: row.id,
-    after: { fromDate: input.fromDate, toDate: input.toDate, part: input.part, leaveType: input.leaveType ?? null, status: "PENDING" },
-  })
+  await writeAudit(tx, { actorId: actor.id, action: `${AUDIT_TYPE[v.kind]}.create`, targetType: AUDIT_TYPE[v.kind], targetId: row.id, after })
   return row
 }
 
-async function loadRequest(tx: Tx, kind: RequestKind, id: string) {
-  const select = { id: true, userId: true, status: true, fromDate: true, toDate: true, part: true } as const
-  const row = kind === "LEAVE" ? await tx.leaveRequest.findUnique({ where: { id }, select }) : await tx.wfhRequest.findUnique({ where: { id }, select })
+async function loadRequest(client: Client, kind: RequestKind, id: string) {
+  const row = await model(client, kind).findUnique({ where: { id }, select: STATUS_SELECT })
   if (!row) throw new AppError("NOT_FOUND", "Không tìm thấy đơn")
   return row
 }
@@ -114,8 +201,7 @@ async function loadRequest(tx: Tx, kind: RequestKind, id: string) {
 const notPending = () => new AppError("INVALID_STATE", "Đơn không còn ở trạng thái Chờ duyệt, vui lòng tải lại trang")
 
 async function setStatus(tx: Tx, kind: RequestKind, id: string, where: { userId?: string }, data: Record<string, unknown>) {
-  const w = { id, status: "PENDING" as const, ...where }
-  const { count } = kind === "LEAVE" ? await tx.leaveRequest.updateMany({ where: w, data }) : await tx.wfhRequest.updateMany({ where: w, data })
+  const { count } = await model(tx, kind).updateMany({ where: { id, status: "PENDING", ...where }, data })
   if (count !== 1) throw notPending()
 }
 
@@ -131,8 +217,31 @@ export async function cancelRequest(tx: Tx, actor: Actor, kind: RequestKind, id:
   return { status: "CANCELLED" as const }
 }
 
+/**
+ * FR-026 — đơn bù công được duyệt: chèn sự kiện `source = CORRECTION` theo giờ đề nghị, vô hiệu (`voided_at`) sự kiện
+ * cùng chiều của ngày đó (không UPDATE giờ — ADR-012). Ngày bù: ký hiệu ·BC, không điểm hộp / dư công, giữ chuỗi trong hạn mức.
+ */
+async function applyCorrection(tx: Tx, actor: Actor, id: string) {
+  const req = await tx.correctionRequest.findUniqueOrThrow({ where: { id } })
+  const now = new Date()
+  for (const [kind, at] of [["IN", req.requestedInAt], ["OUT", req.requestedOutAt]] as const) {
+    if (!at) continue
+    // Vô hiệu trước để giữ unique một-IN-mỗi-ngày (BR-006); OUT cũ bị thay để giờ ra đề nghị là lần ra cuối
+    await tx.attendanceEvent.updateMany({
+      where: { userId: req.userId, workDate: req.workDate, kind, voidedAt: null },
+      data: { voidedAt: now, voidedById: actor.id },
+    })
+    await tx.attendanceEvent.create({
+      data: { userId: req.userId, kind, occurredAt: at, source: "CORRECTION", createdById: actor.id, reason: req.reason, correctionRequestId: req.id },
+    })
+  }
+  return req
+}
+
 /** API-033 reviewRequest — HR duyệt / từ chối (BR-001 không tự duyệt, BR-027 từ chối phải có lý do). */
-export async function reviewRequest(tx: Tx, actor: Actor, kind: RequestKind, id: string, decision: "APPROVE" | "REJECT", note?: string) {
+export async function reviewRequest(
+  tx: Tx, actor: Actor, kind: RequestKind, id: string, decision: "APPROVE" | "REJECT", note?: string, options: Options & { today?: string } = {},
+) {
   const row = await loadRequest(tx, kind, id)
   assertNotSelf(actor, row.userId)
   const reviewNote = note?.trim() || null
@@ -141,28 +250,39 @@ export async function reviewRequest(tx: Tx, actor: Actor, kind: RequestKind, id:
   await lockUser(tx, row.userId)
   const status = decision === "APPROVE" ? "APPROVED" : "REJECTED"
   await setStatus(tx, kind, id, {}, { status, reviewedById: actor.id, reviewedAt: new Date(), reviewNote })
+  if (decision === "APPROVE" && kind === "CORRECTION") await applyCorrection(tx, actor, id)
   await writeAudit(tx, {
     actorId: actor.id, action: `${AUDIT_TYPE[kind]}.${decision === "APPROVE" ? "approve" : "reject"}`, targetType: AUDIT_TYPE[kind], targetId: id,
     before: { status: "PENDING" }, after: { status, userId: row.userId }, reason: reviewNote,
   })
+  if (decision === "APPROVE") {
+    // FR-016 — duyệt đơn ngày đã qua có thể nối lại chuỗi → trả mốc còn thiếu ngay (không chờ lần chấm ra kế tiếp)
+    const timeZone = options.timeZone ?? DEFAULT_TZ
+    const { payMilestones } = await import("@/features/rewards/streak")
+    await payMilestones(tx, { userId: row.userId, today: options.today ?? localDate(new Date(), timeZone), timeZone })
+  }
   return { status }
 }
 
-/** Đơn nghỉ / WFH đã duyệt của nhiều người trong [from, to] — cho tính công (FR-011). Key "userId|YYYY-MM-DD". */
+/** Đơn nghỉ / WFH / công tác đã duyệt của nhiều người trong [from, to] — cho tính công (FR-011). Key "userId|YYYY-MM-DD". */
 export async function approvedDayParts(client: Client, userIds: string[], from: string, to: string) {
   const where = { userId: { in: userIds }, status: "APPROVED" as const, fromDate: { lte: toDate(to) }, toDate: { gte: toDate(from) } }
   const select = { userId: true, fromDate: true, toDate: true, part: true } as const
-  const [leaves, wfhs] = await Promise.all([client.leaveRequest.findMany({ where, select }), client.wfhRequest.findMany({ where, select })])
-  const spread = (rows: typeof leaves) => {
+  const [leaves, wfhs, trips] = await Promise.all([
+    client.leaveRequest.findMany({ where, select }),
+    client.wfhRequest.findMany({ where, select }),
+    client.businessTripRequest.findMany({ where, select: { userId: true, fromDate: true, toDate: true } }),
+  ])
+  const spread = (rows: { userId: string; fromDate: Date; toDate: Date; part?: DayPart }[]) => {
     const m = new Map<string, DayPart>()
     for (const r of rows) {
       const a = toYmd(r.fromDate) < from ? from : toYmd(r.fromDate)
       const b = toYmd(r.toDate) > to ? to : toYmd(r.toDate)
-      for (const d of dateRange(a, b)) m.set(`${r.userId}|${d}`, r.part)
+      for (const d of dateRange(a, b)) m.set(`${r.userId}|${d}`, r.part ?? "FULL")
     }
     return m
   }
-  return { leave: spread(leaves), wfh: spread(wfhs) }
+  return { leave: spread(leaves), wfh: spread(wfhs), trip: new Set(spread(trips).keys()) }
 }
 
 /** Phần ngày WFH đã duyệt của một người vào một ngày (BR-033) — cho kiểm mạng khi chấm. */
@@ -182,7 +302,13 @@ export type RequestItem = {
   toDate: string
   part: DayPart
   leaveType: LeaveType | null
+  /** Lý do (công tác: mục đích) */
   reason: string
+  /** Công tác: nơi đến */
+  destination: string | null
+  /** Bù công: giờ đề nghị */
+  requestedInAt: Date | null
+  requestedOutAt: Date | null
   status: RequestStatus
   reviewNote: string | null
   reviewedAt: Date | null
@@ -190,45 +316,60 @@ export type RequestItem = {
   createdAt: Date
 }
 
-const ITEM_SELECT = {
-  id: true, fromDate: true, toDate: true, part: true, reason: true, status: true, reviewNote: true, reviewedAt: true, createdAt: true,
+const COMMON_SELECT = {
+  id: true, status: true, reviewNote: true, reviewedAt: true, createdAt: true,
   user: { select: { id: true, fullName: true, email: true } },
   reviewedBy: { select: { fullName: true } },
 } as const
 
-type Row = {
-  id: string; fromDate: Date; toDate: Date; part: DayPart; reason: string; status: RequestStatus; reviewNote: string | null
-  reviewedAt: Date | null; createdAt: Date; user: { id: string; fullName: string; email: string }; reviewedBy: { fullName: string } | null
-  leaveType?: LeaveType
+type Common = {
+  id: string; status: RequestStatus; reviewNote: string | null; reviewedAt: Date | null; createdAt: Date
+  user: { id: string; fullName: string; email: string }; reviewedBy: { fullName: string } | null
 }
 
-const toItem = (kind: RequestKind) => (r: Row): RequestItem => ({
-  kind, id: r.id, user: r.user, fromDate: toYmd(r.fromDate), toDate: toYmd(r.toDate), part: r.part, leaveType: r.leaveType ?? null,
-  reason: r.reason, status: r.status, reviewNote: r.reviewNote, reviewedAt: r.reviewedAt, reviewedBy: r.reviewedBy?.fullName ?? null,
-  createdAt: r.createdAt,
+const toItem = (kind: RequestKind, r: Common, extra: Partial<RequestItem> & Pick<RequestItem, "fromDate" | "toDate" | "reason">): RequestItem => ({
+  kind, id: r.id, user: r.user, part: "FULL", leaveType: null, destination: null, requestedInAt: null, requestedOutAt: null,
+  status: r.status, reviewNote: r.reviewNote, reviewedAt: r.reviewedAt, reviewedBy: r.reviewedBy?.fullName ?? null, createdAt: r.createdAt,
+  ...extra,
 })
 
-async function listBoth(client: Client, where: object, orderBy: "asc" | "desc", take: number) {
-  const [leaves, wfhs] = await Promise.all([
-    client.leaveRequest.findMany({ where, select: { ...ITEM_SELECT, leaveType: true }, orderBy: { createdAt: orderBy }, take }),
-    client.wfhRequest.findMany({ where, select: ITEM_SELECT, orderBy: { createdAt: orderBy }, take }),
+async function listAll(client: Client, where: object, orderBy: "asc" | "desc", take: number, kinds?: RequestKind[]) {
+  const want = (k: RequestKind) => !kinds || kinds.includes(k)
+  const args = { where, orderBy: { createdAt: orderBy }, take }
+  const [leaves, wfhs, trips, corrections] = await Promise.all([
+    want("LEAVE") ? client.leaveRequest.findMany({ ...args, select: { ...COMMON_SELECT, fromDate: true, toDate: true, part: true, reason: true, leaveType: true } }) : [],
+    want("WFH") ? client.wfhRequest.findMany({ ...args, select: { ...COMMON_SELECT, fromDate: true, toDate: true, part: true, reason: true } }) : [],
+    want("TRIP") ? client.businessTripRequest.findMany({ ...args, select: { ...COMMON_SELECT, fromDate: true, toDate: true, destination: true, purpose: true } }) : [],
+    want("CORRECTION")
+      ? client.correctionRequest.findMany({ ...args, select: { ...COMMON_SELECT, workDate: true, requestedInAt: true, requestedOutAt: true, reason: true } })
+      : [],
   ])
-  const all = [...leaves.map(toItem("LEAVE")), ...wfhs.map(toItem("WFH"))]
+  const all = [
+    ...leaves.map((r) => toItem("LEAVE", r, { fromDate: toYmd(r.fromDate), toDate: toYmd(r.toDate), part: r.part, reason: r.reason, leaveType: r.leaveType })),
+    ...wfhs.map((r) => toItem("WFH", r, { fromDate: toYmd(r.fromDate), toDate: toYmd(r.toDate), part: r.part, reason: r.reason })),
+    ...trips.map((r) => toItem("TRIP", r, { fromDate: toYmd(r.fromDate), toDate: toYmd(r.toDate), reason: r.purpose, destination: r.destination })),
+    ...corrections.map((r) =>
+      toItem("CORRECTION", r, {
+        fromDate: toYmd(r.workDate), toDate: toYmd(r.workDate), reason: r.reason, requestedInAt: r.requestedInAt, requestedOutAt: r.requestedOutAt,
+      }),
+    ),
+  ]
   all.sort((a, b) => (orderBy === "asc" ? +a.createdAt - +b.createdAt : +b.createdAt - +a.createdAt))
   return all.slice(0, take)
 }
 
 /** API-035 listMyRequests — 50 đơn mới nhất của tôi. */
-export const listMyRequests = (client: Client, userId: string) => listBoth(client, { userId }, "desc", 50)
+export const listMyRequests = (client: Client, userId: string) => listAll(client, { userId }, "desc", 50)
 
-/** API-034 listPendingRequests — hàng chờ HR, cũ trước. */
-export const listPendingRequests = (client: Client) => listBoth(client, { status: "PENDING" }, "asc", 100)
+/** API-034 listPendingRequests — hàng chờ HR, cũ trước; lọc theo loại. */
+export const listPendingRequests = (client: Client, kinds?: RequestKind[]) => listAll(client, { status: "PENDING" }, "asc", 100, kinds)
 
 /** Đơn HR xử lý gần đây (đã duyệt / từ chối). */
-export const listReviewedRequests = (client: Client) => listBoth(client, { status: { in: ["APPROVED", "REJECTED"] } }, "desc", 30)
+export const listReviewedRequests = (client: Client) => listAll(client, { status: { in: ["APPROVED", "REJECTED"] } }, "desc", 30)
 
 /** Số đơn chờ duyệt (menu HR). */
 export async function countPendingRequests(client: Client) {
-  const [a, b] = await Promise.all([client.leaveRequest.count({ where: { status: "PENDING" } }), client.wfhRequest.count({ where: { status: "PENDING" } })])
-  return a + b
+  const where = { status: "PENDING" as const }
+  const counts = await Promise.all((["LEAVE", "WFH", "TRIP", "CORRECTION"] as const).map((k) => model(client, k).count({ where })))
+  return counts.reduce((a, b) => a + b, 0)
 }

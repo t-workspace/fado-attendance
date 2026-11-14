@@ -49,7 +49,7 @@ export type StripCell = { date: string; mark: StreakMark | "future" | "none" | "
 
 /**
  * Dải T2–T7 của 2 tuần gần nhất (STYLE_DESIGN §6: ✓ đúng giờ, ● giữ chuỗi, ✕ đứt, trống tương lai).
- * Thứ 7 trước 16/11/2026 là ngày nghỉ (BR-009 sửa 14/11) → ô "off".
+ * Thứ 7 trước 14/11/2026 là ngày nghỉ (BR-009 sửa 14/11, M12-01) → ô "off".
  */
 export function weekStrip(streak: Pick<StreakResult, "marks">, today: string): StripCell[][] {
   const monday = addDays(today, -(isoWeekday(today) - 1))

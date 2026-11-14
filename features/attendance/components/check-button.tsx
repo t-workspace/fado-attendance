@@ -1,10 +1,11 @@
 "use client"
 
-import { useRef, useState } from "react"
+import { useEffect, useRef, useState } from "react"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
 import { startAuthentication } from "@simplewebauthn/browser"
-import { Camera, Fingerprint, Loader2, Smartphone } from "lucide-react"
+import { Camera, CircleCheck, Clock, Fingerprint, Loader2, Smartphone } from "lucide-react"
+import { toast } from "sonner"
 import { Badge } from "@/components/ui/badge"
 import { Button, buttonVariants } from "@/components/ui/button"
 import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from "@/components/ui/sheet"
@@ -12,11 +13,12 @@ import { cn } from "@/lib/utils"
 import { signWithDeviceKey } from "@/features/devices/device-key-client"
 import { GiftBoxOverlay } from "@/features/rewards/components/gift-box-overlay"
 import { ReceiptRewards } from "@/features/rewards/components/receipt-rewards"
-import { formatDuration } from "../engine/work-minutes"
-import { compressSelfie } from "../selfie-client"
+import { formatDuration, minuteOfDay, parseHm } from "../engine/work-minutes"
+import { rememberCheckError } from "../last-error"
 import { DAY_STATUS, formatCredit, MSG_NOT_WORKDAY } from "../labels"
 import { startCheck, submitCheck } from "../actions"
-import type { CheckReceipt } from "../check"
+import type { CheckReceipt, TodayRules } from "../check"
+import { SelfieCamera } from "./selfie-camera"
 
 type Phase = "idle" | "photo" | "network" | "sign" | "saving"
 const PHASE_LABEL: Record<Phase, string> = {
@@ -34,7 +36,17 @@ const ERROR_LINK: Record<string, { href: string; label: string }> = {
   DEVICE_KEY_INVALID: { href: "/me/device", label: "Đăng ký lại thiết bị" },
   POLICY_NOT_ACCEPTED: { href: "/policy", label: "Đọc nội quy" },
   DEVICE_EXCEPTION_EXPIRED: { href: "/me/device", label: "Đăng ký thiết bị" },
-  NOT_CHECKED_IN: { href: "/requests", label: "Tạo đơn bù công" },
+  NOT_CHECKED_IN: { href: "/requests/new?kind=CORRECTION", label: "Tạo đơn bù công" },
+  ALREADY_CHECKED_OUT: { href: "/requests/new?kind=CORRECTION", label: "Tạo đơn bù công" },
+  OUTSIDE_CHECK_WINDOW: { href: "/policy?tab=rules", label: "Xem quy tắc chấm công" },
+}
+
+/** M12-03 — câu nhắc khi chấm vào muộn (biên nhận / popup hộp quà). */
+function lateNote(r: CheckReceipt): string | null {
+  if (r.kind !== "IN" || !r.workday) return null
+  if (r.tooLate) return `Vào sau ${r.lateLimit} — hôm nay mất buổi sáng, tối đa ½ công`
+  if (r.late) return `Đi muộn (sau ${r.workStart}) — làm đủ 8 tiếng vẫn được 1 công`
+  return null
 }
 
 /**
@@ -49,12 +61,22 @@ export function CheckButton({
   selfie = false,
   activeDevice = null,
   pendingDevice = null,
+  checkedOut = false,
+  times = null,
+  outTime = null,
+  timeZone = "Asia/Ho_Chi_Minh",
 }: {
   kind: "IN" | "OUT"
   /** Khoá "đã mở hộp hôm nay" trên máy này (người + ngày công) */
   boxKey: string
-  /** FR-022 — chụp selfie trước khi chấm vào (đã cấu hình storage); chấm ra không cần (AC-078) */
+  /** FR-022 / M12-05 — chụp selfie trước khi chấm vào và chấm ra (đã cấu hình storage RustFS) */
   selfie?: boolean
+  /** M12-04 — đã chấm ra hôm nay: hết lượt chấm, không hiện nút */
+  checkedOut?: boolean
+  /** M12 — mốc giờ hôm nay để nhắc trước khi bấm (server vẫn kiểm lại) */
+  times?: TodayRules | null
+  outTime?: string | null
+  timeZone?: string
   /** Máy đang dùng / máy mới chờ duyệt (server) — hiện trong popup khi máy đang cầm không ký được Passkey */
   activeDevice?: DeviceInfo | null
   pendingDevice?: DeviceInfo | null
@@ -70,44 +92,61 @@ export function CheckButton({
     time: string
     greeting: string
     selfieSaved: boolean
+    note: string | null
   } | null>(null)
-  /** FR-022 — đã đóng camera mà chưa chụp: hỏi Chụp lại / Chấm không có ảnh */
-  const [selfiePrompt, setSelfiePrompt] = useState(false)
-  const camera = useRef<HTMLInputElement | null>(null)
+  /** FR-022 / M12-05 — khung camera chụp selfie trước khi chấm */
+  const [cameraOpen, setCameraOpen] = useState(false)
   const lastSelfie = useRef<{ base64: string } | "missing" | undefined>(undefined)
   const busy = phase !== "idle"
-  const needSelfie = kind === "IN" && selfie
+  // FR-029 — giữ lỗi gần nhất trên máy để gửi kèm "Báo lỗi chấm công"
+  useEffect(() => {
+    if (error) rememberCheckError(error)
+    else if (signFailed) rememberCheckError({ code: "PASSKEY_FAILED", message: "Không xác thực được vân tay / FaceID" })
+  }, [error, signFailed])
+  const needSelfie = selfie
+  // M12 — nhắc theo giờ hiện tại (giờ VN) trước khi bấm; tính lại mỗi 30 giây
+  const [nowMin, setNowMin] = useState<number | null>(null)
+  useEffect(() => {
+    const tick = () => setNowMin(minuteOfDay(new Date(), timeZone))
+    tick()
+    const id = setInterval(tick, 30_000)
+    return () => clearInterval(id)
+  }, [timeZone])
+  const open = times ? parseHm(times.checkOpen) : null
+  const close = times ? parseHm(times.checkClose) : null
+  const late = times ? parseHm(times.lateLimit) : null
+  const start = times ? parseHm(times.workStart) : null
+  const beforeOpen = nowMin !== null && open !== null && nowMin < open
+  const afterClose = nowMin !== null && close !== null && nowMin > close
+  const hint =
+    !times || nowMin === null
+      ? null
+      : beforeOpen
+        ? `Chưa tới giờ chấm — mở từ ${times.checkOpen}`
+        : afterClose
+          ? `Đã hết giờ chấm (${times.checkClose}) — quên chấm thì tạo đơn bù công`
+          : kind === "IN" && late !== null && nowMin > late
+            ? `Đã quá ${times.lateLimit} — chấm vào bây giờ hôm nay tối đa ½ công. Nghỉ buổi sáng thì tạo đơn nghỉ phép nửa ngày.`
+            : kind === "IN" && start !== null && nowMin > start
+              ? `Đã quá ${times.workStart} — chấm vào bây giờ là đi muộn.`
+              : null
 
   function closeReceipt() {
     setReceipt(null)
     router.refresh()
   }
 
-  /** Mở camera trước — phải gọi đồng bộ trong cú chạm (trình duyệt chặn mở camera ngoài thao tác người dùng) */
-  function openCamera() {
-    setSelfiePrompt(false)
+  function onPress() {
     setError(null)
-    if (!camera.current) return setSelfiePrompt(true)
-    camera.current.value = ""
-    camera.current.click()
-  }
-
-  async function onPhoto(file: File | undefined) {
-    if (!file) return setSelfiePrompt(true)
-    setPhase("photo")
-    try {
-      await check({ base64: await compressSelfie(file) })
-    } catch {
-      setPhase("idle")
-      setSelfiePrompt(true)
-    }
+    if (needSelfie) setCameraOpen(true)
+    else void check()
   }
 
   async function check(selfiePayload?: { base64: string } | "missing") {
     lastSelfie.current = selfiePayload // "Thử lại" sau lỗi Passkey dùng lại ảnh vừa chụp
+    setCameraOpen(false)
     setError(null)
     setSignFailed(false)
-    setSelfiePrompt(false)
     const idempotencyKey = crypto.randomUUID()
     try {
       setPhase("network")
@@ -136,8 +175,9 @@ export function CheckButton({
       if (!r.ok) return setError(r.error)
       // FR-014 (PO 13/11): hộp quà là quà của lần chấm vào → nhận ngay sau khi chấm thành công
       if (r.data.kind === "IN" && r.data.rewards.box) {
-        setGift({ box: r.data.rewards.box, time: r.data.time, greeting: r.data.greeting, selfieSaved: r.data.selfie === "SAVED" })
+        setGift({ box: r.data.rewards.box, time: r.data.time, greeting: r.data.greeting, selfieSaved: r.data.selfie === "SAVED", note: lateNote(r.data) })
       } else setReceipt(r.data)
+      if (r.data.selfie === "MISSING" && r.data.kind === "OUT") toast.warning("Đã chấm ra — thiếu selfie")
     } catch {
       setError({ code: "NETWORK", message: "Không có kết nối — chấm công cần Internet, vui lòng thử lại" })
     } finally {
@@ -147,13 +187,29 @@ export function CheckButton({
 
   const link = error ? ERROR_LINK[error.code] : undefined
 
+  // M12-04 — đã chấm ra: hết lượt chấm hôm nay (không chấm ra lần 2)
+  if (checkedOut && !receipt && !gift) {
+    return (
+      <div className="flex flex-col items-center gap-2 rounded-2xl border bg-card p-4 text-center">
+        <span className="flex size-11 items-center justify-center rounded-full bg-success/15 text-success">
+          <CircleCheck className="size-6" aria-hidden />
+        </span>
+        <p className="text-base font-semibold">Đã chấm xong hôm nay{outTime ? ` · ra ${outTime}` : ""}</p>
+        <p className="text-sm text-muted-foreground">Mỗi ngày chấm vào một lần, chấm ra một lần. Chấm nhầm giờ ra thì tạo đơn bù công để HR sửa.</p>
+        <Link href="/requests/new?kind=CORRECTION" className={buttonVariants({ variant: "outline", size: "sm" })}>
+          Tạo đơn bù công
+        </Link>
+      </div>
+    )
+  }
+
   return (
     <>
       <Button
         size="lg"
         className="h-16 w-full gap-3 rounded-2xl text-lg font-bold"
-        onClick={() => (needSelfie ? openCamera() : check())}
-        disabled={busy}
+        onClick={onPress}
+        disabled={busy || beforeOpen || afterClose}
         aria-busy={busy}
       >
         {busy ? (
@@ -165,62 +221,42 @@ export function CheckButton({
         )}
         {busy ? PHASE_LABEL[phase] : kind === "IN" ? "Chấm vào" : "Chấm ra"}
       </Button>
-      {needSelfie && (
-        // FR-022 — camera trước (`capture="user"`); đóng mà không chụp → sự kiện cancel → hỏi lại
-        <input
-          ref={(el) => {
-            camera.current = el
-            if (!el) return
-            const onCancel = () => setSelfiePrompt(true)
-            el.addEventListener("cancel", onCancel)
-            return () => el.removeEventListener("cancel", onCancel)
-          }}
-          type="file"
-          accept="image/*"
-          capture="user"
-          className="hidden"
-          aria-hidden
-          tabIndex={-1}
-          onChange={(e) => onPhoto(e.target.files?.[0])}
-        />
+      {hint && !busy && !error && (
+        <p className="-mt-2 flex items-start justify-center gap-1.5 text-center text-sm text-warning">
+          <Clock className="mt-0.5 size-4 shrink-0" aria-hidden /> {hint}
+        </p>
       )}
-      {needSelfie && !busy && !error && (
-        <p className="-mt-2 text-center text-xs text-muted-foreground">Chụp một ảnh selfie khi chấm vào — chỉ HR xem, tự xoá sau 60 ngày.</p>
+      {needSelfie && !busy && !error && !beforeOpen && !afterClose && (
+        <p className="-mt-2 text-center text-xs text-muted-foreground">
+          Chụp một ảnh selfie khi chấm {kind === "IN" ? "vào" : "ra"} — chỉ HR xem, tự xoá sau 60 ngày.
+        </p>
       )}
       {error && (
         <div role="alert" className="-mt-2 flex flex-col items-center gap-2 text-center text-sm text-destructive">
           <p>{error.message}</p>
-          {link && (
-            <Link href={link.href} className={buttonVariants({ variant: "outline", size: "sm" })}>
-              {link.label}
+          <div className="flex flex-wrap justify-center gap-2">
+            {link && (
+              <Link href={link.href} className={buttonVariants({ variant: "outline", size: "sm" })}>
+                {link.label}
+              </Link>
+            )}
+            <Link href="/me?report=1" className={buttonVariants({ variant: "ghost", size: "sm" })}>
+              Báo lỗi chấm công
             </Link>
-          )}
+          </div>
         </div>
       )}
 
-      {/* FR-022 — đóng camera mà chưa chụp (hoặc ảnh lỗi): Chụp lại / Chấm không có ảnh (A-45: không hộp quà) */}
-      <Sheet open={selfiePrompt} onOpenChange={setSelfiePrompt}>
-        <SheetContent side="bottom" className="mx-auto max-w-[480px] rounded-t-2xl pb-6">
-          <SheetHeader className="items-center text-center">
-            <span className="flex size-12 items-center justify-center rounded-full bg-primary/10 text-primary">
-              <Camera className="size-6" aria-hidden />
-            </span>
-            <SheetTitle className="text-lg">Chưa chụp ảnh selfie</SheetTitle>
-            <SheetDescription>
-              Ảnh lúc chấm vào giúp HR đối chiếu khi cần — chỉ HR xem, tự xoá sau 60 ngày. Chấm không có ảnh vẫn được ghi nhận
-              nhưng hôm nay sẽ không có hộp quà.
-            </SheetDescription>
-          </SheetHeader>
-          <SheetFooter className="px-4">
-            <Button className="h-12 w-full gap-2 text-base" onClick={openCamera}>
-              <Camera aria-hidden /> Chụp ảnh
-            </Button>
-            <Button variant="outline" className="h-12 w-full text-base" onClick={() => check("missing")}>
-              Chấm không có ảnh
-            </Button>
-          </SheetFooter>
-        </SheetContent>
-      </Sheet>
+      {/* FR-022 / M12-05 — camera trong app; không mở được → chọn ảnh từ máy / chấm không có ảnh (lần vào: không hộp quà — A-45) */}
+      {needSelfie && (
+        <SelfieCamera
+          open={cameraOpen}
+          kind={kind}
+          onCapture={(base64) => void check({ base64 })}
+          onSkip={() => void check("missing")}
+          onClose={() => setCameraOpen(false)}
+        />
+      )}
 
       {/* Máy đang cầm không ký được Passkey của thiết bị đã đăng ký (máy mới, trình duyệt khác, xoá dữ liệu, hoặc bấm hủy) */}
       <Sheet open={signFailed} onOpenChange={setSignFailed}>
@@ -294,11 +330,14 @@ export function CheckButton({
                   </Badge>
                 )}
                 {!receipt.workday && <p className="text-sm text-muted-foreground">Lần chấm đã được ghi nhận nhưng không tính công.</p>}
-                {receipt.after20h && <Badge variant="warning">Ra sau 20:00 — chỉ tính đến 20:00</Badge>}
+                {receipt.after20h && <Badge variant="warning">Ra sau {times?.checkClose ?? "20:00"} — chỉ tính đến {times?.checkClose ?? "20:00"}</Badge>}
                 {receipt.source === "DEVICE_EXCEPTION" && <Badge variant="secondary">Ngoại lệ thiết bị</Badge>}
                 {/* FR-022 — AC-076 / AC-077 */}
                 {receipt.selfie === "SAVED" && <Badge variant="success">📷 Đã lưu ảnh</Badge>}
-                {receipt.selfie === "MISSING" && <Badge variant="warning">Thiếu selfie — hôm nay không có hộp quà</Badge>}
+                {receipt.selfie === "MISSING" && (
+                  <Badge variant="warning">{receipt.kind === "IN" ? "Thiếu selfie — hôm nay không có hộp quà" : "Thiếu selfie"}</Badge>
+                )}
+                {lateNote(receipt) && <Badge variant="warning">{lateNote(receipt)}</Badge>}
                 {/* FR-013 — lời chúc từ kho câu (server chọn) */}
                 <SheetDescription className="text-base text-foreground">{receipt.greeting}</SheetDescription>
               </SheetHeader>
@@ -325,7 +364,7 @@ export function CheckButton({
         <GiftBoxOverlay
           box={gift.box}
           boxKey={boxKey}
-          intro={{ time: gift.time, greeting: gift.greeting, selfieSaved: gift.selfieSaved }}
+          intro={{ time: gift.time, greeting: gift.greeting, selfieSaved: gift.selfieSaved, note: gift.note }}
           open
           onClose={() => {
             setGift(null)

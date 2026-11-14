@@ -10,9 +10,9 @@ import { Label } from "@/components/ui/label"
 import { Textarea } from "@/components/ui/textarea"
 import { cn } from "@/lib/utils"
 import { submitRequest } from "../actions"
-import { LEAVE_TYPE_LABEL, PART_LABEL, REQUEST_KIND_LABEL } from "../labels"
+import { LEAVE_TYPE_LABEL, PART_LABEL, REQUEST_KIND_SHORT } from "../labels"
 
-type Kind = keyof typeof REQUEST_KIND_LABEL
+export type FormKind = keyof typeof REQUEST_KIND_SHORT
 type Part = keyof typeof PART_LABEL
 type LeaveType = keyof typeof LEAVE_TYPE_LABEL
 
@@ -29,7 +29,7 @@ function Segmented<T extends string>(props: { label: string; value: T; options: 
           onClick={() => props.onChange(k)}
           aria-pressed={props.value === k}
           className={cn(
-            "min-h-10 rounded-md px-2 text-sm font-medium",
+            "min-h-10 rounded-md px-1.5 text-sm font-medium",
             props.value === k ? "bg-primary text-primary-foreground" : "text-muted-foreground",
           )}
         >
@@ -40,36 +40,61 @@ function Segmented<T extends string>(props: { label: string; value: T; options: 
   )
 }
 
+const HINT: Record<FormKind, string> = {
+  LEAVE: "",
+  WFH:
+    "Sau khi HR duyệt, buổi làm việc tại nhà chấm vào / ra bằng điện thoại như thường (vân tay / FaceID, selfie) mà không cần Wi-Fi văn phòng. Ngày WFH vẫn có hộp quà; chuỗi 🔥 được giữ nhưng không cộng.",
+  TRIP: "Mỗi ngày làm việc trong khoảng công tác được duyệt tính 1 công (CT), chuỗi 🔥 được giữ; không có điểm hộp / dư công.",
+  CORRECTION:
+    "Bù công cho ngày quên chấm hoặc chấm lỗi, tạo trong 3 ngày làm việc. Giờ đề nghị trong 07:30–20:00. Ngày bù được tính công (·BC), giữ chuỗi tối đa 2 lần / tháng, không có điểm hộp / dư công.",
+}
+
 /**
- * SCR-008 — tạo đơn nghỉ phép (FR-033, BR-025) hoặc làm việc tại nhà (BR-033): cả ngày (nhiều ngày) hoặc một buổi.
- * Kiểm trùng, ngày làm việc, hạn tạo đơn ở server (API-030).
+ * SCR-008 — tạo đơn: nghỉ phép (FR-033, BR-025), làm việc tại nhà (BR-033) cả ngày / theo buổi, công tác (FR-034, BR-026),
+ * bù công (FR-025, BR-022). Kiểm trùng, ngày làm việc, hạn tạo đơn ở server (API-029 → API-031).
  */
-export function RequestForm({ today, initialKind }: { today: string; initialKind: Kind }) {
+export function RequestForm({ today, initialKind, initialDate }: { today: string; initialKind: FormKind; initialDate?: string }) {
   const router = useRouter()
-  const [kind, setKind] = useState<Kind>(initialKind)
+  const [kind, setKind] = useState<FormKind>(initialKind)
   const [part, setPart] = useState<Part>("FULL")
-  const [from, setFrom] = useState(today)
-  const [to, setTo] = useState(today)
+  const [from, setFrom] = useState(initialDate ?? today)
+  const [to, setTo] = useState(initialDate ?? today)
   const [leaveType, setLeaveType] = useState<LeaveType>("ANNUAL")
   const [reason, setReason] = useState("")
+  const [destination, setDestination] = useState("")
+  const [inTime, setInTime] = useState("")
+  const [outTime, setOutTime] = useState("")
   const [error, setError] = useState<string | null>(null)
   const [pending, start] = useTransition()
   const idempotencyKey = useMemo(() => crypto.randomUUID(), [])
 
-  const single = part !== "FULL"
-  const minDate = kind === "WFH" ? today : undefined
+  const halfDay = (kind === "LEAVE" || kind === "WFH") && part !== "FULL"
+  const single = halfDay || kind === "CORRECTION"
+
+  function changeKind(k: FormKind) {
+    setKind(k)
+    setError(null)
+    if (k === "WFH" && from < today) setFrom(today)
+    if (k === "CORRECTION" && from > today) setFrom(today)
+  }
 
   function submit(e: React.FormEvent) {
     e.preventDefault()
     setError(null)
-    if (!reason.trim()) return setError("Vui lòng nhập lý do")
     const toDate = single ? from : to
     if (toDate < from) return setError("Ngày kết thúc phải sau hoặc bằng ngày bắt đầu")
+    if (kind === "TRIP" && !destination.trim()) return setError("Vui lòng nhập nơi đến")
+    if (!reason.trim()) return setError(kind === "TRIP" ? "Vui lòng nhập mục đích công tác" : "Vui lòng nhập lý do")
+    if (kind === "CORRECTION" && !inTime && !outTime) return setError("Nhập ít nhất giờ vào hoặc giờ ra")
+    const key = `${idempotencyKey}:${kind}:${from}:${toDate}`
+    const input =
+      kind === "CORRECTION"
+        ? { kind, workDate: from, inTime: inTime || null, outTime: outTime || null, reason, idempotencyKey: `${key}:${inTime}:${outTime}` }
+        : kind === "TRIP"
+          ? { kind, fromDate: from, toDate, destination, purpose: reason, idempotencyKey: key }
+          : { kind, fromDate: from, toDate, part, reason, idempotencyKey: `${key}:${part}`, ...(kind === "LEAVE" ? { leaveType } : {}) }
     start(async () => {
-      const res = await submitRequest({
-        kind, fromDate: from, toDate, part, reason, idempotencyKey: `${idempotencyKey}:${kind}:${from}:${toDate}:${part}`,
-        ...(kind === "LEAVE" ? { leaveType } : {}),
-      })
+      const res = await submitRequest(input)
       if (res.ok) {
         toast.success("Đã gửi đơn — chờ HR duyệt")
         router.push("/requests")
@@ -83,26 +108,28 @@ export function RequestForm({ today, initialKind }: { today: string; initialKind
         <form onSubmit={submit} className="flex flex-col gap-4">
           <div className="flex flex-col gap-1.5">
             <Label>Loại đơn</Label>
-            <Segmented label="Loại đơn" value={kind} options={REQUEST_KIND_LABEL} onChange={(k) => {
-              setKind(k)
-              if (k === "WFH" && from < today) setFrom(today)
-            }} />
+            <Segmented label="Loại đơn" value={kind} options={REQUEST_KIND_SHORT} onChange={changeKind} />
           </div>
 
-          <div className="flex flex-col gap-1.5">
-            <Label>Thời gian</Label>
-            <Segmented label="Thời gian" value={part} options={PART_LABEL} onChange={setPart} />
-            {single && <p className="text-xs text-muted-foreground">Buổi sáng tính trước 12:00, buổi chiều từ 12:00. Đơn theo buổi chỉ chọn một ngày.</p>}
-          </div>
+          {(kind === "LEAVE" || kind === "WFH") && (
+            <div className="flex flex-col gap-1.5">
+              <Label>Thời gian</Label>
+              <Segmented label="Thời gian" value={part} options={PART_LABEL} onChange={setPart} />
+              {halfDay && <p className="text-xs text-muted-foreground">Buổi sáng tính trước 12:00, buổi chiều từ 12:00. Đơn theo buổi chỉ chọn một ngày.</p>}
+            </div>
+          )}
 
           <div className={cn("grid gap-3", single ? "grid-cols-1" : "grid-cols-2")}>
             <div className="flex flex-col gap-1.5">
-              <Label htmlFor="req-from">{single ? "Ngày" : "Từ ngày"}</Label>
-              <Input id="req-from" type="date" required value={from} min={minDate} className="h-11"
+              <Label htmlFor="req-from">{kind === "CORRECTION" ? "Ngày cần bù" : single ? "Ngày" : "Từ ngày"}</Label>
+              <Input
+                id="req-from" type="date" required value={from} className="h-11"
+                min={kind === "WFH" ? today : undefined} max={kind === "CORRECTION" ? today : undefined}
                 onChange={(e) => {
                   setFrom(e.target.value)
                   if (to < e.target.value) setTo(e.target.value)
-                }} />
+                }}
+              />
             </div>
             {!single && (
               <div className="flex flex-col gap-1.5">
@@ -111,6 +138,20 @@ export function RequestForm({ today, initialKind }: { today: string; initialKind
               </div>
             )}
           </div>
+
+          {kind === "CORRECTION" && (
+            <div className="grid grid-cols-2 gap-3">
+              <div className="flex flex-col gap-1.5">
+                <Label htmlFor="req-in">Giờ vào</Label>
+                <Input id="req-in" type="time" min="07:30" max="20:00" value={inTime} className="h-11" onChange={(e) => setInTime(e.target.value)} />
+              </div>
+              <div className="flex flex-col gap-1.5">
+                <Label htmlFor="req-out">Giờ ra</Label>
+                <Input id="req-out" type="time" min="07:30" max="20:00" value={outTime} className="h-11" onChange={(e) => setOutTime(e.target.value)} />
+              </div>
+              <p className="col-span-2 text-xs text-muted-foreground">Chỉ nhập giờ bị thiếu / sai — để trống giờ đã chấm đúng.</p>
+            </div>
+          )}
 
           {kind === "LEAVE" && (
             <div className="flex flex-col gap-1.5">
@@ -123,18 +164,22 @@ export function RequestForm({ today, initialKind }: { today: string; initialKind
             </div>
           )}
 
+          {kind === "TRIP" && (
+            <div className="flex flex-col gap-1.5">
+              <Label htmlFor="req-dest">Nơi đến</Label>
+              <Input id="req-dest" value={destination} maxLength={200} className="h-11" onChange={(e) => setDestination(e.target.value)} placeholder="VD: Văn phòng khách hàng ở Đà Nẵng" />
+            </div>
+          )}
+
           <div className="flex flex-col gap-1.5">
-            <Label htmlFor="req-reason">Lý do</Label>
-            <Textarea id="req-reason" value={reason} maxLength={500} onChange={(e) => setReason(e.target.value)} aria-invalid={!!error}
-              placeholder={kind === "WFH" ? "VD: Chờ thợ sửa điện ở nhà" : "VD: Việc gia đình"} />
+            <Label htmlFor="req-reason">{kind === "TRIP" ? "Mục đích" : "Lý do"}</Label>
+            <Textarea
+              id="req-reason" value={reason} maxLength={500} onChange={(e) => setReason(e.target.value)} aria-invalid={!!error}
+              placeholder={{ LEAVE: "VD: Việc gia đình", WFH: "VD: Chờ thợ sửa điện ở nhà", TRIP: "VD: Triển khai hệ thống cho khách", CORRECTION: "VD: Quên chấm ra" }[kind]}
+            />
           </div>
 
-          {kind === "WFH" && (
-            <p className="rounded-lg bg-muted p-3 text-sm text-muted-foreground">
-              Sau khi HR duyệt, buổi làm việc tại nhà chấm vào / ra bằng điện thoại như thường (vân tay / FaceID, selfie) mà không cần Wi-Fi văn phòng.
-              Ngày WFH vẫn có hộp quà; chuỗi 🔥 được giữ nhưng không cộng.
-            </p>
-          )}
+          {HINT[kind] && <p className="rounded-lg bg-muted p-3 text-sm text-muted-foreground">{HINT[kind]}</p>}
 
           {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
 

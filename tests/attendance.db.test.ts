@@ -51,7 +51,7 @@ describe.skipIf(!hasDb)("FR-008 / FR-009 / FR-010 chấm vào, chấm ra (databa
     })
     return { device: d, cred }
   }
-  const ctx = (userId: string, ip: string | null = OFFICE_IP) => ({ userId, ip, timeZone: TZ, rp })
+  const ctx = (userId: string, ip: string | null = OFFICE_IP) => ({ userId, ip, timeZone: TZ, rp, enforceWindow: false })
 
   /** Toàn bộ luồng chấm bằng Passkey: API-015 → ký → API-016. */
   async function passkeyCheck(tx: Tx, userId: string, cred: SoftCredential, kind: "IN" | "OUT", opts: { ip?: string; counter?: number } = {}) {
@@ -153,7 +153,7 @@ describe.skipIf(!hasDb)("FR-008 / FR-009 / FR-010 chấm vào, chấm ra (databa
       expect(await tx.attendanceEvent.count({ where: { userId: c.id } })).toBe(1)
     }))
 
-  it("AC-020 / AC-022 chấm ra → giờ ra, giờ làm theo BR-007; ra lần 2 lấy lần cuối", () =>
+  it("AC-020 / AC-022 chấm ra → giờ ra, giờ làm theo BR-007; M12-04 (BR-006 sửa 14/11) chấm ra lần 2 bị chặn", () =>
     inRollback(async (tx) => {
       await setupNetworks(tx)
       const hr = await newUser(tx, "HR")
@@ -167,10 +167,17 @@ describe.skipIf(!hasDb)("FR-008 / FR-009 / FR-010 chấm vào, chấm ra (databa
       const out1 = (await passkeyCheck(tx, c.id, cred, "OUT")).receipt
       expect(out1).toMatchObject({ kind: "OUT", inTime: "08:21" })
       expect(typeof out1.workMinutes).toBe("number")
-      const out2 = (await passkeyCheck(tx, c.id, cred, "OUT")).receipt
+      await expect(check.startCheck(tx, ctx(c.id), "OUT")).rejects.toMatchObject({
+        code: "ALREADY_CHECKED_OUT",
+        message: `Bạn đã chấm ra lúc ${out1.time} — chấm nhầm thì tạo đơn bù công`,
+      })
       const status = await check.getTodayStatus(tx as never, c.id, TZ)
-      expect(status.outTime).toBe(out2.time)
-      expect(await tx.attendanceEvent.count({ where: { userId: c.id, kind: "OUT" } })).toBe(2)
+      expect(status).toMatchObject({ outTime: out1.time, checkedOut: true })
+      expect(await tx.attendanceEvent.count({ where: { userId: c.id, kind: "OUT" } })).toBe(1)
+      // Database cũng chặn lần ra thứ hai còn hiệu lực (unique một phần)
+      await expect(tx.$executeRaw`
+        INSERT INTO attendance_events (id, user_id, kind, occurred_at, source, device_id, created_by_id)
+        VALUES (gen_random_uuid(), ${c.id}::uuid, 'OUT', now(), 'PASSKEY', ${device.id}::uuid, ${c.id}::uuid)`).rejects.toThrow(/one_out_per_day/)
     }))
 
   it("AC-021 chưa chấm vào → Chấm ra báo \"Bạn chưa chấm vào hôm nay — tạo đơn bù công\"", () =>

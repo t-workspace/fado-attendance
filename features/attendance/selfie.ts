@@ -6,7 +6,7 @@ import { deleteSelfieObject, listSelfieObjects, putSelfieObject, selfieUrl } fro
 import type { Tx } from "@/lib/transaction"
 
 /**
- * FR-022 / BR-020 — ảnh selfie lúc chấm vào đầu ngày. Client nén ~200 KB (JPEG); server kiểm loại + kích thước rồi
+ * FR-022 / BR-020 — ảnh selfie lúc chấm vào và chấm ra (M12-05). Client nén ~200 KB (JPEG); server kiểm loại + kích thước rồi
  * upload **trước** transaction (§4.8). Khoá object ngẫu nhiên, không chứa tên / mã người (dữ liệu cá nhân — §6).
  */
 
