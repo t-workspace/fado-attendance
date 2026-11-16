@@ -1,3 +1,4 @@
+import type { Permission } from "@/lib/permissions"
 import type { AppRole } from "@/lib/rbac"
 
 /** Danh sách màn hình theo STYLE_DESIGN.md §2 (SCR-xxx) và việc làm ra nó trong docs/BACKLOG.md. */
@@ -25,43 +26,58 @@ export const EMPLOYEE_SCREENS: Record<string, Screen> = {
   requests: { id: "SCR-008", title: "Đơn của tôi", href: "/requests", roles: ["EMPLOYEE"], uc: "UC-010, UC-015, UC-016", fr: "FR-025, FR-026, FR-033, FR-034", task: "M7-01, M9-01, M9-02, M9-07", description: "Tạo đơn nghỉ phép, làm việc tại nhà (cả ngày / theo buổi), công tác, bù công. Xem trạng thái, hủy đơn chờ." },
   device: { id: "SCR-004", title: "Thiết bị của tôi", href: "/me/device", roles: ["EMPLOYEE"], uc: "UC-002", fr: "FR-005, FR-021", task: "M1-01, M6-02", description: "Đăng ký điện thoại bằng vân tay/FaceID (Passkey), chờ HR duyệt." },
   calendar: { id: "SCR-007", title: "Lịch công của tôi", href: "/me/calendar", roles: ["EMPLOYEE"], uc: "UC-017", fr: "FR-035", task: "M9-03", description: "Lịch tháng có ký hiệu từng ngày, giờ vào/ra." },
-  policy: { id: "SCR-005", title: "Nội quy & điều khoản dữ liệu", href: "/policy", roles: ["EMPLOYEE"], uc: "UC-002", fr: "FR-024", task: "M6-01, M12-06", description: "Quy tắc chấm công & tính công (theo giờ HR đặt); đọc và đồng ý nội quy, điều khoản ảnh selfie và Telegram." },
+  policy: { id: "SCR-005", title: "Quy tắc, nội quy & điều khoản dữ liệu", href: "/policy", roles: ["EMPLOYEE"], uc: "UC-002", fr: "FR-024", task: "M6-01, M12-06", description: "Quy tắc chấm công & tính công (theo giờ HR đặt); đọc và đồng ý nội quy, điều khoản ảnh selfie và Telegram." },
 }
 
-export type NavGroup = { label: string; roles: AppRole[]; items: Screen[] }
+/** Màn hình khu quản lý: hiện theo quyền (lib/permissions.ts — ADR-017), không theo tên vai trò. */
+export type BackOfficeScreen = Omit<Screen, "roles"> & { permission: Permission }
+export type NavGroup = { label: string; items: BackOfficeScreen[] }
 
+/** Nhóm theo việc (không theo vai trò): một người thấy nhóm khi có quyền với ít nhất một màn hình trong nhóm. */
 export const BACK_OFFICE_GROUPS: NavGroup[] = [
   {
-    label: "HR",
-    roles: ["HR"],
+    label: "Quản lý",
     items: [
-      { id: "SCR-011", title: "Thiết bị & ngoại lệ", href: "/hr/devices", roles: ["HR"], uc: "UC-002", fr: "FR-006, FR-007", task: "M1-02, M1-03", description: "Duyệt, từ chối, thu hồi thiết bị; bật ngoại lệ thiết bị ≤ 14 ngày." },
-      { id: "SCR-012", title: "Đơn chờ duyệt", href: "/hr/requests", roles: ["HR"], uc: "UC-010, UC-015, UC-016", fr: "FR-026", task: "M7-01, M9-01, M9-02, M9-07", description: "Duyệt / từ chối đơn nghỉ phép, làm việc tại nhà, công tác, bù công." },
-      { id: "SCR-013", title: "Chấm hộ", href: "/hr/proxy", roles: ["HR"], uc: "UC-011", fr: "FR-027", task: "M7-02", description: "Chấm vào/ra cho người có mặt trước HR, bắt buộc lý do." },
-      { id: "SCR-014", title: "Sự cố & báo lỗi", href: "/hr/incidents", roles: ["HR"], uc: "UC-012", fr: "FR-028, FR-029", task: "M7-03, M7-04", description: "Khai báo sự cố, bù công hàng loạt; xem báo lỗi chấm công." },
-      { id: "SCR-023", title: "Giờ làm việc", href: "/hr/work-schedule", roles: ["HR"], uc: "UC-008", fr: "FR-011, FR-008", task: "M12-02", description: "Khung chấm, giờ vào / về, hạn vào muộn, nghỉ trưa theo ngày áp dụng." },
-      { id: "SCR-015", title: "Bảng công tháng", href: "/hr/timesheet", roles: ["HR"], uc: "UC-017", fr: "FR-036, FR-037", task: "M9-04, M9-05", description: "Bảng công theo ký hiệu, xuất Excel 2 sheet." },
-      { id: "SCR-017", title: "Báo cáo chi phí quà", href: "/hr/rewards-report", roles: ["HR", "ADMIN"], uc: "UC-018", fr: "FR-041", task: "M10-03", description: "Điểm phát, điểm đã đổi, quy ra tiền, cảnh báo ngân sách." },
+      { id: "SCR-012", title: "Đơn chờ duyệt", href: "/team/requests", permission: "request.review", uc: "UC-010, UC-015, UC-016, UC-023", fr: "FR-026, FR-048", task: "M7-01, M9-01, M9-02, M9-07, M13-02", description: "Manager duyệt / từ chối đơn nghỉ phép, làm việc tại nhà, công tác, bù công của nhân viên mình — trước khi chốt công ngày 27." },
     ],
   },
   {
-    label: "Admin hệ thống",
-    roles: ["ADMIN"],
+    label: "Nhân sự",
     items: [
-      { id: "SCR-018", title: "Người dùng & vai trò", href: "/admin/users", roles: ["ADMIN"], uc: "UC-001", fr: "FR-002", task: "M0-03", description: "Gán vai trò HR, Admin, Quầy Solace." },
-      { id: "SCR-019", title: "Cấu hình", href: "/admin/settings", roles: ["ADMIN"], uc: "UC-008", fr: "FR-010, FR-012, FR-013, FR-020, FR-024, FR-041", task: "M2-01, M3-01, M4-01, M4-02, M6-01, M10-03", description: "IP văn phòng, lịch lễ, lời chúc, quy tắc điểm, nội quy, ngân sách." },
-      { id: "SCR-020", title: "Nhật ký thao tác", href: "/admin/audit", roles: ["ADMIN"], uc: "UC-009", fr: "FR-004", task: "M0-07", description: "Ai làm gì, lúc nào, cũ → mới. Chỉ xem." },
-      { id: "SCR-021", title: "Danh mục Solace", href: "/admin/solace", roles: ["ADMIN"], uc: "UC-018", fr: "FR-039", task: "M10-01", description: "Món, giá, giá điểm, còn / tạm hết." },
+      { id: "SCR-024", title: "Nhân viên", href: "/hr/employees", permission: "employee.manage", uc: "UC-023", fr: "FR-048", task: "M13-01", description: "Onboarding: công ty, phòng ban, vị trí, manager, mã NV." },
+      { id: "SCR-025", title: "Tổ chức", href: "/hr/organization", permission: "employee.manage", uc: "UC-023", fr: "FR-048", task: "M13-04", description: "Danh mục công ty, phòng ban (trưởng phòng), vị trí." },
+      { id: "SCR-011", title: "Thiết bị & ngoại lệ", href: "/hr/devices", permission: "device.review", uc: "UC-002", fr: "FR-006, FR-007", task: "M1-02, M1-03", description: "Duyệt, từ chối, thu hồi thiết bị; bật ngoại lệ thiết bị ≤ 14 ngày." },
+      { id: "SCR-014", title: "Sự cố & báo lỗi", href: "/hr/incidents", permission: "incident.manage", uc: "UC-012", fr: "FR-028, FR-029", task: "M7-03, M7-04", description: "Khai báo sự cố, bù công hàng loạt; xem báo lỗi chấm công." },
+      { id: "SCR-023", title: "Giờ làm việc", href: "/hr/work-schedule", permission: "schedule.manage", uc: "UC-008", fr: "FR-011, FR-008", task: "M12-02", description: "Khung chấm, giờ vào / về, hạn vào muộn, nghỉ trưa theo ngày áp dụng." },
     ],
   },
   {
-    label: "Quầy Solace",
-    roles: ["SOLACE_STAFF"],
+    label: "Báo cáo",
     items: [
-      { id: "SCR-022", title: "Xác nhận phiếu", href: "/solace/counter", roles: ["SOLACE_STAFF"], uc: "UC-018", fr: "FR-039, FR-040", task: "M10-01, M10-02", description: "Quét phiếu QR, xác nhận đã giao, cập nhật còn / tạm hết." },
+      { id: "SCR-015", title: "Bảng công", href: "/hr/timesheet", permission: "timesheet.view", uc: "UC-017", fr: "FR-036, FR-037", task: "M9-04, M9-05, M13-05", description: "Bảng công theo kỳ 28 → 27, lọc công ty / phòng ban, xuất Excel 2 sheet." },
+      { id: "SCR-017", title: "Báo cáo chi phí quà", href: "/hr/rewards-report", permission: "rewards_report.view", uc: "UC-018", fr: "FR-041", task: "M10-03", description: "Điểm phát, điểm đã đổi, quy ra tiền, cảnh báo ngân sách." },
+    ],
+  },
+  {
+    label: "Solace",
+    items: [
+      { id: "SCR-021", title: "Danh mục Solace", href: "/solace/catalog", permission: "solace.catalog", uc: "UC-018", fr: "FR-039", task: "M10-01, M13-03", description: "Món, giá, giá điểm, còn / tạm hết." },
+      { id: "SCR-022", title: "Xác nhận phiếu", href: "/solace/counter", permission: "solace.counter", uc: "UC-018", fr: "FR-039, FR-040", task: "M10-01, M10-02", description: "Quét phiếu QR, xác nhận đã giao, cập nhật còn / tạm hết." },
+    ],
+  },
+  {
+    label: "Hệ thống",
+    items: [
+      { id: "SCR-018", title: "Người dùng & vai trò", href: "/admin/users", permission: "user_roles.manage", uc: "UC-001", fr: "FR-002", task: "M0-03, M13-01", description: "Gán vai trò HR, BOD, Admin, Quản lý Solace; xem ai cùng một vai trò." },
+      { id: "SCR-019", title: "Cấu hình", href: "/admin/settings", permission: "settings.manage", uc: "UC-008", fr: "FR-010, FR-012, FR-013, FR-020, FR-024, FR-041", task: "M2-01, M3-01, M4-01, M4-02, M6-01, M10-03", description: "IP văn phòng, lịch lễ, lời chúc, quy tắc điểm, nội quy, ngân sách." },
+      { id: "SCR-020", title: "Nhật ký thao tác", href: "/admin/audit", permission: "audit.view", uc: "UC-009", fr: "FR-004", task: "M0-07", description: "Ai làm gì, lúc nào, cũ → mới. Chỉ xem." },
     ],
   },
 ]
 
 export const findBackOfficeScreen = (href: string) =>
   BACK_OFFICE_GROUPS.flatMap((g) => g.items).find((s) => s.href === href)!
+
+/** Màn hình đầu tiên người này có quyền (mục "Khu quản lý" ở SCR-009). */
+export const firstBackOfficeHref = (perms: readonly Permission[]) =>
+  BACK_OFFICE_GROUPS.flatMap((g) => g.items).find((s) => perms.includes(s.permission))?.href ?? null

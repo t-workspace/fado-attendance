@@ -5,7 +5,7 @@ import { Badge } from "@/components/ui/badge"
 import { buttonVariants } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { daySymbol } from "@/features/attendance/engine/compute-day"
-import { formatNumber, monthBounds, monthTitle, shiftMonth } from "@/features/attendance/engine/timesheet"
+import { formatNumber, periodBounds, periodOf, periodTitle, shiftMonth } from "@/features/attendance/engine/timesheet"
 import { formatDuration } from "@/features/attendance/engine/work-minutes"
 import { formatYmd, isoWeekday } from "@/features/attendance/engine/workday"
 import { CELL_TONE, DAY_STATUS, SYMBOL_LEGEND } from "@/features/attendance/labels"
@@ -22,12 +22,12 @@ export const metadata: Metadata = { title: screen.title }
 
 const WEEK = ["T2", "T3", "T4", "T5", "T6", "T7", "CN"]
 
-/** SCR-007 — Lịch công của tôi (UC-017 · FR-035; BR-008, BR-032): lịch tháng có ký hiệu A.13, giờ vào/ra từng ngày. `?month=YYYY-MM` */
+/** SCR-007 — Lịch công của tôi (UC-017 · FR-035; BR-008, BR-032, BR-036): lịch theo kỳ công 28 → 27, ký hiệu A.13, giờ vào/ra từng ngày. `?month=YYYY-MM` */
 export default async function MyCalendarPage({ searchParams }: PageProps<"/me/calendar">) {
   const user = await requireUser()
   const today = localDate(new Date(), env.APP_TIMEZONE)
   const sp = await searchParams
-  const month = typeof sp.month === "string" && monthBounds(sp.month) ? sp.month : today.slice(0, 7)
+  const month = typeof sp.month === "string" && periodBounds(sp.month) ? sp.month : periodOf(today)
   const cal = await myCalendar(db, { userId: user.id, month, today, timeZone: env.APP_TIMEZONE })
   const lead = isoWeekday(cal.dates[0]!) - 1
   const s = cal.summary
@@ -38,16 +38,18 @@ export default async function MyCalendarPage({ searchParams }: PageProps<"/me/ca
     <>
       <div className="flex items-center justify-between gap-2">
         <h1 className="text-2xl font-semibold tracking-tight">Lịch công</h1>
-        <nav aria-label="Đổi tháng" className="flex items-center gap-1">
-          <Link href={nav(shiftMonth(month, -1))} aria-label="Tháng trước" className={buttonVariants({ variant: "outline", size: "icon" })}>
+        <nav aria-label="Đổi kỳ công" className="flex items-center gap-1">
+          <Link href={nav(shiftMonth(month, -1))} aria-label="Kỳ trước" className={buttonVariants({ variant: "outline", size: "icon" })}>
             <ChevronLeft aria-hidden />
           </Link>
-          <span className="min-w-28 text-center text-sm font-medium capitalize">{monthTitle(month)}</span>
-          <Link href={nav(shiftMonth(month, 1))} aria-label="Tháng sau" className={buttonVariants({ variant: "outline", size: "icon" })}>
+          <span className="min-w-28 text-center text-sm font-medium capitalize">Kỳ {month.slice(5, 7)}/{month.slice(0, 4)}</span>
+          <Link href={nav(shiftMonth(month, 1))} aria-label="Kỳ sau" className={buttonVariants({ variant: "outline", size: "icon" })}>
             <ChevronRight aria-hidden />
           </Link>
         </nav>
       </div>
+
+      <p className="-mt-2 text-sm text-muted-foreground first-letter:uppercase">{periodTitle(month)} — chốt công ngày 27, từ 28 là kỳ mới.</p>
 
       <Card>
         <CardContent className="grid grid-cols-3 gap-3 text-center">
@@ -68,7 +70,7 @@ export default async function MyCalendarPage({ searchParams }: PageProps<"/me/ca
 
       <Card>
         <CardContent>
-          <div className="grid grid-cols-7 gap-1 text-center" role="grid" aria-label={`Lịch công ${monthTitle(month)}`}>
+          <div className="grid grid-cols-7 gap-1 text-center" role="grid" aria-label={`Lịch ${periodTitle(month)}`}>
             {WEEK.map((w) => (
               <div key={w} role="columnheader" className="pb-1 text-xs font-medium text-muted-foreground">{w}</div>
             ))}
@@ -89,7 +91,10 @@ export default async function MyCalendarPage({ searchParams }: PageProps<"/me/ca
                     tone,
                   )}
                 >
-                  <span className="text-[11px] leading-none text-muted-foreground tabular-nums">{Number(date.slice(8))}</span>
+                  <span className="text-[11px] leading-none text-muted-foreground tabular-nums">
+                    {Number(date.slice(8))}
+                    {Number(date.slice(8)) > 27 || Number(date.slice(8)) === 1 ? `/${Number(date.slice(5, 7))}` : ""}
+                  </span>
                   <span className="text-[13px] leading-tight font-semibold break-all">{sym}</span>
                   {d?.inAt && <span className="text-[10px] leading-none text-muted-foreground tabular-nums">{localTime(d.inAt, env.APP_TIMEZONE)}</span>}
                 </div>
@@ -114,7 +119,7 @@ export default async function MyCalendarPage({ searchParams }: PageProps<"/me/ca
         <CardContent>
           {recorded.length === 0 ? (
             <p className="text-sm text-muted-foreground">
-              {cal.startedOn ? "Tháng này chưa có ngày công nào." : "Bạn chưa chấm công lần nào — lịch công bắt đầu từ lần chấm đầu tiên."}
+              {cal.startedOn ? "Kỳ này chưa có ngày công nào." : "Bạn chưa chấm công lần nào — lịch công bắt đầu từ lần chấm đầu tiên."}
             </p>
           ) : (
             <ul className="flex flex-col divide-y">

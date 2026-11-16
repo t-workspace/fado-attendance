@@ -8,7 +8,7 @@ import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { AUDIT_GROUPS, AUDIT_PAGE_SIZE, listAuditLogs, type AuditGroup } from "@/features/identity/audit"
 import { auditActionLabel, auditChange } from "@/features/identity/audit-labels"
-import { requireRole } from "@/lib/auth"
+import { requirePermission } from "@/lib/auth"
 import { db } from "@/lib/db"
 import { env } from "@/lib/env"
 import { formatDateTime } from "@/lib/format"
@@ -23,7 +23,7 @@ const isYmd = (v?: string) => !!v && /^\d{4}-\d{2}-\d{2}$/.test(v)
 
 /** SCR-020 — Nhật ký thao tác (UC-009 · FR-004). Chỉ xem: không có nút sửa / xoá (AC-008). */
 export default async function AuditPage({ searchParams }: PageProps<"/admin/audit">) {
-  await requireRole("ADMIN")
+  await requirePermission("audit.view")
   const sp = await searchParams
   const personId = isUuid(one(sp.person)) ? one(sp.person) : undefined
   const group = one(sp.group) && one(sp.group)! in AUDIT_GROUPS ? (one(sp.group) as AuditGroup) : undefined

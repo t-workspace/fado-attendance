@@ -57,5 +57,5 @@ export const SYMBOL_LEGEND = [
   ["CT", "Công tác"],
   ["L", "Lễ, nghỉ bù"],
   ["V", "Vắng / thiếu công"],
-  ["·BC ·CH ·SC", "Bù công · chấm hộ · sự cố"],
+  ["·BC ·SC", "Bù công · sự cố"],
 ] as const

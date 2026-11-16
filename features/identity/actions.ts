@@ -3,25 +3,26 @@
 import { revalidatePath } from "next/cache"
 import { z } from "zod"
 import { writeAudit } from "@/lib/audit"
-import { requireRole } from "@/lib/auth"
+import { requirePermission } from "@/lib/auth"
 import { db } from "@/lib/db"
 import { AppError, toActionError, type ActionResult } from "@/lib/errors"
 import type { Role } from "@/lib/generated/prisma/client"
-import { assertNotSelf } from "@/lib/rbac"
+import { ASSIGNABLE_ROLES, assertNotSelf } from "@/lib/rbac"
 import { withTransaction } from "@/lib/transaction"
 
-const ASSIGNABLE: Role[] = ["HR", "ADMIN", "SOLACE_STAFF"]
+const ASSIGNABLE: Role[] = [...ASSIGNABLE_ROLES]
 
 const schema = z.object({
   userId: z.string().uuid(),
-  roles: z.array(z.enum(["HR", "ADMIN", "SOLACE_STAFF"])),
+  roles: z.array(z.enum(ASSIGNABLE_ROLES)),
 })
 
 /**
  * API-003 setUserRoles — FR-002, PER-014. Admin không tự đổi vai trò của mình (BR-001); ghi nhật ký (FR-004).
+ * Thêm / gỡ BOD → trigger `user_roles_sync_bod` đặt `users.attendance_exempt` trong cùng transaction (ADR-016).
  */
 export async function setUserRoles(input: { userId: string; roles: string[] }): Promise<ActionResult<{ roles: Role[] }>> {
-  const actor = await requireRole("ADMIN") // redirect phải nằm ngoài try (Next.js)
+  const actor = await requirePermission("user_roles.manage") // redirect phải nằm ngoài try (Next.js)
   try {
     const { userId, roles } = schema.parse(input)
     try {
@@ -42,6 +43,8 @@ export async function setUserRoles(input: { userId: string; roles: string[] }): 
       }
     })
     revalidatePath("/admin/users")
+    revalidatePath("/hr/employees")
+    revalidatePath("/hr/timesheet")
     return { ok: true, data: { roles } }
   } catch (e) {
     if (e instanceof z.ZodError) return { ok: false, error: { code: "VALIDATION_ERROR", message: "Dữ liệu không hợp lệ" } }
@@ -51,6 +54,6 @@ export async function setUserRoles(input: { userId: string; roles: string[] }): 
 
 /** API-002 listUsers — FR-002 (dùng ở SCR-018). */
 export async function listUsers() {
-  await requireRole("ADMIN")
+  await requirePermission("user_roles.manage")
   return db.user.findMany({ include: { roles: true }, orderBy: { fullName: "asc" }, take: 200 })
 }

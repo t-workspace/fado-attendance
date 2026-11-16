@@ -4,7 +4,7 @@ import { listItems } from "@/features/solace/catalog"
 import { AvailabilityList } from "@/features/solace/components/availability-list"
 import { CounterPanel } from "@/features/solace/components/counter-panel"
 import { deliveredToday, expireStale } from "@/features/solace/redemptions"
-import { requireRole } from "@/lib/auth"
+import { requirePermission } from "@/lib/auth"
 import { db } from "@/lib/db"
 import { env } from "@/lib/env"
 import { findBackOfficeScreen } from "@/lib/navigation"
@@ -13,9 +13,9 @@ import { localDate, localTime } from "@/lib/time"
 const screen = findBackOfficeScreen("/solace/counter")
 export const metadata: Metadata = { title: screen.title }
 
-/** SCR-022 — Quầy Solace: quét / gõ mã phiếu → Đã giao (FR-040, API-050); Còn / Tạm hết (FR-039, API-048); phiếu đã giao hôm nay. */
+/** SCR-022 — Quản lý Solace: quét / gõ mã phiếu → Đã giao (FR-040, API-050); Còn / Tạm hết (FR-039, API-048); phiếu đã giao hôm nay. */
 export default async function CounterPage() {
-  await requireRole("SOLACE_STAFF")
+  await requirePermission("solace.counter")
   const today = localDate(new Date(), env.APP_TIMEZONE)
   await expireStale(db)
   const [items, delivered] = await Promise.all([listItems(db, today), deliveredToday(db, today)])

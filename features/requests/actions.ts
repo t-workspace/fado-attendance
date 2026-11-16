@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache"
 import { z } from "zod"
 import { writeAudit } from "@/lib/audit"
-import { requireRole, requireUser } from "@/lib/auth"
+import { requirePermission, requireUser } from "@/lib/auth"
 import { db } from "@/lib/db"
 import { env } from "@/lib/env"
 import { AppError, toActionError, type ActionResult } from "@/lib/errors"
@@ -35,7 +35,7 @@ const submitSchema = z.discriminatedUnion("kind", [
 
 function revalidate() {
   revalidatePath("/requests")
-  revalidatePath("/hr/requests")
+  revalidatePath("/team/requests")
   revalidatePath("/")
   revalidatePath("/me/calendar")
   revalidatePath("/hr/timesheet")
@@ -72,7 +72,8 @@ export async function cancelRequest(input: { kind: z.infer<typeof kind>; id: str
   const user = await requireUser()
   try {
     const k = kind.parse(input?.kind)
-    const data = await withTransaction((tx) => requests.cancelRequest(tx, user, k, id.parse(input?.id)))
+    const today = localDate(new Date(), env.APP_TIMEZONE)
+    const data = await withTransaction((tx) => requests.cancelRequest(tx, user, k, id.parse(input?.id), today))
     revalidate()
     return { ok: true, data }
   } catch (e) {
@@ -82,9 +83,12 @@ export async function cancelRequest(input: { kind: z.infer<typeof kind>; id: str
 
 const reviewSchema = z.object({ kind, id, decision: z.enum(["APPROVE", "REJECT"]), note: z.string().max(500).optional() })
 
-/** API-033 reviewRequest — HR duyệt / từ chối (BR-001, BR-027). Lần tự duyệt bị chặn → ghi nhật ký sau rollback. */
+/**
+ * API-033 reviewRequest — quản lý trực tiếp duyệt / từ chối (BR-034, BR-001, BR-027). HR không duyệt đơn (PO đổi 16/11/2026).
+ * Lần tự duyệt bị chặn → ghi nhật ký sau rollback.
+ */
 export async function reviewRequest(input: z.input<typeof reviewSchema>): Promise<ActionResult<{ status: string }>> {
-  const actor = await requireRole("HR")
+  const actor = await requirePermission("request.review")
   const v = reviewSchema.safeParse(input)
   if (!v.success) return { ok: false, error: { code: "VALIDATION_ERROR", message: "Dữ liệu không hợp lệ" } }
   try {

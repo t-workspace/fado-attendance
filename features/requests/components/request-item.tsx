@@ -53,7 +53,7 @@ export function RequestSummary({ r, timeZone, showUser, actions }: { r: RequestI
             Gửi {formatDateTime(r.createdAt, timeZone)}
             {r.reviewedAt && <> · {r.status === "APPROVED" ? "duyệt" : "từ chối"} {formatDateTime(r.reviewedAt, timeZone)}{r.reviewedBy ? ` bởi ${r.reviewedBy}` : ""}</>}
           </span>
-          {r.reviewNote && <span className="text-[13px] text-muted-foreground">Ghi chú HR: {r.reviewNote}</span>}
+          {r.reviewNote && <span className="text-[13px] text-muted-foreground">Ghi chú người duyệt: {r.reviewNote}</span>}
         </div>
       </div>
       {actions}

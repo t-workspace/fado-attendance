@@ -43,7 +43,7 @@ export async function listItems(client: Client, today: string, opts: { all?: boo
 
 export type ItemInput = { id?: string; name: string; priceVnd: number; isAddon: boolean; active: boolean }
 
-/** API-047 upsertSolaceItem — Admin (PER-017). Lỗi theo trường; tên trùng → field name. */
+/** API-047 upsertSolaceItem — Quản lý Solace (PER-017). Lỗi theo trường; tên trùng → field name. */
 export async function upsertItem(tx: Tx, actor: { id: string }, input: ItemInput) {
   const name = input.name.trim().replace(/\s+/g, " ")
   if (!name) throw new FieldError("name", "Vui lòng nhập tên món")
@@ -69,7 +69,7 @@ export async function upsertItem(tx: Tx, actor: { id: string }, input: ItemInput
   return row
 }
 
-/** API-048 setItemAvailability — Admin hoặc Quầy Solace (PER-017). */
+/** API-048 setItemAvailability — Quản lý Solace (PER-017). */
 export async function setAvailability(tx: Tx, actor: { id: string }, input: { id: string; availability: "AVAILABLE" | "OUT_OF_STOCK" }) {
   const before = await tx.solaceItem.findUnique({ where: { id: input.id } })
   if (!before) throw new AppError("NOT_FOUND", "Không tìm thấy món")

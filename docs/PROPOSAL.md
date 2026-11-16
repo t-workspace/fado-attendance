@@ -1,6 +1,6 @@
 ---
 title: PROPOSAL — Fado Attendance (Ứng dụng chấm công vui vẻ)
-version: 1.0
+version: 1.1
 status: Verified
 scale: L (vượt ngưỡng L — 39 yêu cầu, 7 module)
 feasibility: Phase 1: 65% 🟡 Vàng · Toàn bộ: 75% 🟢 Xanh
@@ -9,7 +9,7 @@ requester: Nguyen Minh Thuan — Admin hệ thống (đồng thời là nhân vi
 sponsor: BOD — hiện ủy quyền quyết định cho Nguyễn Minh Thuận
 verifier: Nguyễn Minh Thuận (Technical Supporter, kiêm người yêu cầu)
 created: 2026-11-11
-updated: 2026-11-12 (v1.0 Verified)
+updated: 2026-11-16 (v1.1 — bỏ HR chấm hộ)
 implementer: Nguyen Minh Thuan (người yêu cầu tự thực hiện bằng vibecode)
 standard: FDVC-S02
 ---
@@ -26,7 +26,7 @@ standard: FDVC-S02
 | Vấn đề chính     | Fado (50–100 nhân viên) cần chấm công **tin cậy, khó gian lận** (chấm hộ, chấm từ xa), nhưng chấm công thường là việc nhàm chán → cần biến nó thành thói quen **được mong chờ** mà không tạo lỗ hổng chi phí quà tặng. Số liệu hiện trạng (tỉ lệ đi muộn, giờ HR tổng hợp công) `[Chưa xác nhận]` |
 | Đề xuất          | Web app PWA nội bộ: chấm công bằng Passkey (vân tay/FaceID) + IP văn phòng + QR động + selfie; đơn phép / bù công / công tác; bảng công cho HR; lớp "hào hứng" gồm lời chúc, điểm ngẫu nhiên, điểm dư công, chuỗi đúng giờ, hạng chuyên cần tháng, đổi điểm lấy đồ ăn uống ở Solace               |
 | Thời hạn | **1 tuần**: 16:50 T4 11/11/2026 → 16:50 T4 18/11/2026; người yêu cầu tự thực hiện; 6 phase, phase quan trọng làm trước, mỗi phase xong là dùng được |
-| Phạm vi Phase 1 ⭐ | **Chấm công + Passkey + đủ 4 tiêu chí vui** (T5 12/11 → T7 14/11, cho dùng thử từ chiều 13/11): Passkey (vân tay/FaceID) + Wi-Fi văn phòng, tự tính công, lịch lễ; ① lời chúc, ② điểm dư công, ③ điểm ngẫu nhiên, ④ chuỗi đúng giờ + hạng chuyên cần tháng; ví điểm — REQ-04, 05, 06, 10, 11, 18, 19, 20, 21, 22, 23. Selfie, bù công, chấm hộ ở Phase 2; đổi quà Phase 4; QR ở cửa để sau hạn |
+| Phạm vi Phase 1 ⭐ | **Chấm công + Passkey + đủ 4 tiêu chí vui** (T5 12/11 → T7 14/11, cho dùng thử từ chiều 13/11): Passkey (vân tay/FaceID) + Wi-Fi văn phòng, tự tính công, lịch lễ; ① lời chúc, ② điểm dư công, ③ điểm ngẫu nhiên, ④ chuỗi đúng giờ + hạng chuyên cần tháng; ví điểm — REQ-04, 05, 06, 10, 11, 18, 19, 20, 21, 22, 23. Selfie, bù công ở Phase 2 (HR chấm hộ bỏ ở v1.1); đổi quà Phase 4; QR ở cửa để sau hạn |
 | Bổ sung v0.7 — Telegram | Telegram bot làm **kênh thông báo**: biên nhận + lời chúc khi chấm, chúc mừng thành tích, báo việc cho HR/quầy (mở rộng Phase 2–3); nhắc nhở, vinh danh nhóm (sau hạn). **Không dùng Telegram để chấm công** (không có IP văn phòng, không có Passkey — §1.7) |
 | Bổ sung v0.8 — Chống chấm từ xa | §1.8: rà 6 cách "ngồi nhà vẫn chấm" và cách chặn. Thêm **khóa thiết bị bổ sung** (REQ-35, Phase 2, trước khi cả công ty dùng 16/11), **nội quy chấm công** (REQ-36, HR), **cấu hình mạng văn phòng** (REQ-37, IT: VPN, proxy, tách Wi-Fi) |
 | Bổ sung v0.9 — Chốt điểm mở | Tên miền **attendance.fadoai.com**; luật điểm cấu hình được nhưng có **giới hạn cứng** (Phụ lục A.12); nửa ngày = 0,5 công; mẫu Excel bảng công (A.13); **xử lý sự cố chấm công** (REQ-39, vì máy chấm công cũ hay lỗi); phòng ban & quản lý duyệt đơn (REQ-38, sau hạn) |
@@ -91,10 +91,10 @@ standard: FDVC-S02
 | ID     | Yêu cầu                                                                                                                                                                                             | Hậu quả nếu không đáp ứng                       | Loại      | Nguồn                                                             | Ưu tiên | Giải quyết   |
 | ------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------- | --------- | ----------------------------------------------------------------- | ------- | ------------ |
 | REQ-12 | Nhân viên tạo **đơn nghỉ phép** (ngày, cả ngày / nửa ngày sáng / nửa ngày chiều, loại phép, lý do); **HR hoặc quản lý trực tiếp** của nhân viên duyệt (trong hạn: HR duyệt; quản lý duyệt khi có REQ-38) hoặc từ chối kèm lý do; nhân viên thấy số ngày phép còn lại | Đơn thất lạc; ngày nghỉ có phép bị tính là vắng | Chức năng | Người yêu cầu                                                     | P0 | PP-04        |
-| REQ-13 | Nhân viên tạo **đơn bù công** khi quên chấm hoặc chấm lỗi (ngày, giờ đề nghị, lý do); được duyệt thì công ngày đó được tính lại. Ngày được bù công **không nhận điểm** (Phụ lục A.4)                | Quên chấm một lần là mất công cả ngày           | Chức năng | Người yêu cầu                                                     | P0 | PP-04        |
+| REQ-13 | Nhân viên tạo **đơn bù công** khi quên chấm, chấm lỗi hoặc quên / hỏng điện thoại (thay HR chấm hộ — v1.1) (ngày, giờ đề nghị, lý do); được duyệt thì công ngày đó được tính lại. Ngày được bù công **không nhận điểm** (Phụ lục A.4)                | Quên chấm một lần là mất công cả ngày           | Chức năng | Người yêu cầu                                                     | P0 | PP-04        |
 | REQ-39 | HR **khai báo sự cố chấm công** (khung giờ, phạm vi) và **bù công hàng loạt** cho người bị ảnh hưởng, không tính vào hạn mức bù công, giữ chuỗi; nhân viên có nút "Báo lỗi chấm công" (Phụ lục A.14) | Hệ thống mới lỗi là lặp lại vấn đề của máy chấm công cũ: mất công, mất chuỗi, HR sửa tay | Chức năng | Người yêu cầu (Q-04, v0.9 — "máy chấm công hay lỗi, cần phương án xử lý") | P0 | PP-01 |
 | REQ-14 | Nhân viên tạo **đơn công tác** (ngày, nơi đến, mục đích); được duyệt thì những ngày đó tính đủ công mà không cần chấm tại văn phòng                                                                 | Người đi công tác bị tính vắng                  | Chức năng | Người yêu cầu                                                     | P0 | PP-04        |
-| REQ-28 | **HR chấm hộ** cho nhân viên không có điện thoại phù hợp (hoặc quên/hỏng máy): người được chấm có mặt trước HR, HR chọn lý do; tính điểm theo Phụ lục A.11 | Người không có máy không chấm công được | Chức năng | Người yêu cầu (Q-05, v0.4) | P0 | PP-01, PP-02 |
+| REQ-28 | ~~**HR chấm hộ** cho nhân viên không có điện thoại phù hợp (hoặc quên/hỏng máy)~~ — **Bỏ (v1.1, 16/11/2026)**: người yêu cầu chốt mỗi người **tự chấm**; quên / hỏng / hết pin điện thoại thì tạo **đơn bù công** (REQ-13) | Người không có máy không chấm công được | Chức năng | Người yêu cầu (Q-05, v0.4) | P0 | PP-01, PP-02 |
 | REQ-15 | Nhân viên xem **lịch công cá nhân** theo tháng; HR xem **bảng công tháng** toàn công ty (lọc theo người; theo phòng ban khi có REQ-38) và **xuất Excel** theo mẫu Phụ lục A.13 để tính lương                            | HR vẫn tổng hợp tay                             | Chức năng | Suy ra từ "giống chấm công các doanh nghiệp khác" [Giả định A-07] | P0 | PP-01, BO-02 |
 
 **Module D — Chống gian lận & kiểm soát**
@@ -191,7 +191,7 @@ standard: FDVC-S02
 | REQ-12 | Đơn + duyệt 1 cấp (HR; quản lý trực tiếp khi có REQ-38) + nửa ngày | B | Khả thi | Q-02, Q-06 đã chốt phần trong hạn (v0.9); số dư phép sau hạn | 3 |
 | REQ-13 | Đơn + duyệt 1 cấp                  | A   | Khả thi              | —                                                                                               | 2 |
 | REQ-14 | Đơn + duyệt 1 cấp                  | A   | Khả thi              | —                                                                                               | 3 |
-| REQ-28 | HR chấm hộ, bắt buộc lý do, ghi nhật ký | A | Khả thi | — | 2 |
+| REQ-28 | ~~HR chấm hộ, bắt buộc lý do, ghi nhật ký~~ — **Bỏ (v1.1, 16/11/2026)** | — | — | — | — |
 | REQ-15 | PA A (Excel theo mẫu A.13) | A | Khả thi | — | 3 |
 | REQ-16 | Luật bất thường + hàng chờ HR      | B   | Khả thi              | So trùng ảnh bằng "dấu vân tay ảnh" (perceptual hash), không phải AI nhận diện                  | Sau hạn |
 | REQ-17 | Nhật ký chỉ ghi thêm               | A   | Khả thi              | —                                                                                               | 0 |
@@ -232,7 +232,7 @@ standard: FDVC-S02
 |---|---|---|---|---|
 | **0 — Khởi tạo** | T4 11/11, 16:50 → tối | App đăng nhập Fado SSO, cài lên điện thoại, đúng vai trò, nhật ký thao tác; **deploy khung lên Coolify với tên miền chính thức** | REQ-01, 02, 03, 17 | 4–6 |
 | **1 — Chấm công + Passkey + 4 tiêu chí vui** ⭐ | **T5 12/11:** Passkey, IP, chấm vào/ra. **T6 13/11:** tính công, lời chúc, hộp điểm, dư công, chuỗi, ví → **chiều cho dùng thử**. **T7 14/11:** hạng chuyên cần tháng, hoàn thiện, sửa lỗi | Đăng ký điện thoại bằng Passkey, HR duyệt; mỗi lần chấm **mở khóa vân tay/FaceID** + Wi-Fi văn phòng; tự tính công; **lời chúc**, **mở hộp điểm**, **điểm dư công** khi chấm ra, **🔥 chuỗi đúng giờ** + mốc thưởng, **hạng tháng tạm tính** (💎/🥇/🥈), ví điểm | REQ-04, 05, 06, 10, 11, 18, 19, 20, 21, 22, 23 (rút gọn) | 20–27 |
-| **2 — Bằng chứng & sửa sai** | CN 15/11 | **Khóa thiết bị bổ sung** (chặn chấm từ máy tính điều khiển từ xa); selfie mỗi sáng; **đơn bù công**; **HR chấm hộ**; **khai báo sự cố, bù công hàng loạt** | REQ-35, 08, 13, 28, 39 | 9–12 |
+| **2 — Bằng chứng & sửa sai** | CN 15/11 | **Khóa thiết bị bổ sung** (chặn chấm từ máy tính điều khiển từ xa); selfie mỗi sáng; **đơn bù công**; ~~HR chấm hộ~~ (bỏ v1.1); **khai báo sự cố, bù công hàng loạt** | REQ-35, 08, 13, 39 | 9–12 |
 | 2+ — Telegram *(mở rộng)* | CN 15/11, sau khi xong Phase 2 | Kết nối Telegram; biên nhận + lời chúc khi chấm vào/ra; chúc mừng mốc chuỗi, Jackpot, hạng | REQ-29, 30, 31 | 3–5 |
 | **3 — Đơn từ & bảng công** | T2 16/11 | Đơn nghỉ phép cả ngày / nửa ngày (chưa tính số dư), công tác; HR xem bảng công tháng, **xuất Excel** (mẫu A.13) | REQ-12 (rút gọn), 14, 15 | 7–10 |
 | 3+ — Telegram cho HR *(mở rộng)* | T2 16/11 | Bot báo HR thiết bị/đơn chờ duyệt (và quầy Solace nếu có Phase 4) | REQ-33 | 1–2 |
@@ -257,9 +257,9 @@ standard: FDVC-S02
 **Đường cắt nếu trễ** (cắt theo thứ tự):
 1. Phase 4 (đổi quà) → sau hạn; điểm vẫn tích, thông báo "quầy đổi quà mở ngày …". **Kế đến:** Telegram mở rộng (REQ-29, 30, 31, 33) → sau hạn; lời chúc và thành tích vẫn hiện trong app.
 2. Selfie (REQ-08) → sau hạn.
-3. Đơn công tác (REQ-14) → sau hạn; tạm dùng HR chấm hộ / bù công cho ngày công tác.
+3. Đơn công tác (REQ-14) → sau hạn; tạm dùng bù công cho ngày công tác.
 4. Bảng công chỉ xuất Excel, chưa có màn hình lọc.
-5. **Không cắt**: toàn bộ Phase 0 và Phase 1 (chấm công, Passkey, 4 tiêu chí vui), khóa thiết bị bổ sung (REQ-35), cấu hình mạng IT (REQ-37), nội quy chấm công (REQ-36), bù công (REQ-13), chấm hộ (REQ-28), xử lý sự cố (REQ-39), nghỉ phép rút gọn (REQ-12), xuất Excel bảng công (REQ-15).
+5. **Không cắt**: toàn bộ Phase 0 và Phase 1 (chấm công, Passkey, 4 tiêu chí vui), khóa thiết bị bổ sung (REQ-35), cấu hình mạng IT (REQ-37), nội quy chấm công (REQ-36), bù công (REQ-13), xử lý sự cố (REQ-39), nghỉ phép rút gọn (REQ-12), xuất Excel bảng công (REQ-15).
 6. Mốc kiểm tra: **12:00 T5 12/11** — Passkey chưa ký được trên cả iPhone lẫn Android → dừng tính năng mới, dồn sức xử lý Passkey (máy lỗi dùng ngoại lệ thiết bị). **Tối T6 13/11** — chưa cho dùng thử được → dời dùng thử sang sáng T2 16/11, cắt ngay bước 1–2. **Tối T7 14/11** — Phase 1 chưa xong → Phase 2 dời sang T2, cắt bước 3–4.
 
 **Ước lượng chi tiết Phase 1**
@@ -411,7 +411,7 @@ standard: FDVC-S02
 | REQ-25 | 0.1 | — | Đã thống nhất | UC-018 · FR-039 |
 | REQ-26 | 0.1 | — | Đã thống nhất | UC-018 · FR-040 · NFR-005 |
 | REQ-27 | 0.1 | — | Đã thống nhất | UC-018 · FR-041 |
-| REQ-28 | 0.4 | — | Đã thống nhất | UC-001, UC-011 · FR-002, FR-027 |
+| REQ-28 | 0.4 | 1.1 | **Bỏ** (16/11/2026) | ~~UC-011 · FR-027~~ |
 | REQ-29 | 0.7 | — | Đã thống nhất | UC-014 · FR-030 · NFR-008 |
 | REQ-30 | 0.7 | — | Đã thống nhất | UC-014 · FR-031 |
 | REQ-31 | 0.7 | — | Đã thống nhất | UC-014 · FR-032 |
@@ -439,7 +439,7 @@ standard: FDVC-S02
 | A-09 | Ví điểm theo sổ cái; điểm không chuyển nhượng, không đổi tiền | Đã chốt (v0.9) | REQ-23 | Người yêu cầu | — |
 | A-10 | Điểm ngẫu nhiên chỉ quay khi chấm vào (PA A) | Đã chốt (v0.9) | REQ-19 | Người yêu cầu | — |
 | A-11 | Mọi nhân viên có điện thoại có vân tay/FaceID, iOS ≥ 16.4 hoặc Android ≥ 9 | Đã chốt (v0.9) | REQ-03, 04 | Người yêu cầu | — |
-| A-32 | Chỉ HR được chấm hộ; quy tắc điểm khi chấm hộ theo Phụ lục A.11 | Đã chốt (v0.9) | REQ-28 | Người yêu cầu, HR | — |
+| A-32 | ~~Chỉ HR được chấm hộ; quy tắc điểm khi chấm hộ theo Phụ lục A.11~~ — không ai được chấm hộ (v1.1) | Bỏ (v1.1) | REQ-28 | Người yêu cầu, HR | — |
 | A-33 | Năng lực thực hiện ~6 phiên vibecode/ngày, kể cả cuối tuần | Giả định | §1.5 | Người yêu cầu | Không |
 | A-34 | Tháng đầu (11/2026) xét hạng chuyên cần khi có ≥ 8 ngày phải đi làm (thay vì 10) | Đã chốt (v0.9) | REQ-22 | Người yêu cầu, HR | — |
 | A-35 | Telegram chỉ gửi cho người tự liên kết, chỉ thông tin tối thiểu (tên gọi, giờ, điểm, chuỗi) | Giả định | REQ-29–34 | Người yêu cầu, HR | Không |
@@ -452,7 +452,7 @@ standard: FDVC-S02
 | Q-02 | ~~Ai duyệt đơn?~~ **Đã chốt (v0.9):** HR **hoặc** quản lý trực tiếp của nhân viên (một trong hai). Trong hạn chỉ HR duyệt; quản lý duyệt khi có REQ-38 (sau hạn) | Đã chốt | REQ-12–14, 38 | Người yêu cầu | — |
 | Q-03 | Ngân sách ~4–5 triệu đ/tháng, cấu hình được; công ty thanh toán cho Solace theo báo cáo tháng (**đã chốt v0.9**). **Còn:** ai đứng quầy xác nhận đổi quà, quầy mở giờ nào? | Câu hỏi | REQ-25–27 | Người yêu cầu | Không (chặn Phase 4 — 17/11) |
 | Q-04 | HR đang chấm công bằng **máy chấm công, máy hay lỗi** (đã trả lời v0.9 → REQ-39). **Còn:** máy lỗi bao nhiêu lần/tháng, HR mất bao nhiêu giờ sửa tay, tỉ lệ đi muộn hiện nay (để đo BO) | Câu hỏi | PP-01–03, BO | HR | Không |
-| Q-05 | ~~Người không có máy phù hợp chấm thế nào?~~ **Đã chốt (v0.4):** HR chấm hộ — quy tắc ở Phụ lục A.11, thành REQ-28 | Đã chốt | REQ-04, 28 | Người yêu cầu | — |
+| Q-05 | ~~Người không có máy phù hợp chấm thế nào?~~ **Đã chốt (v0.4):** HR chấm hộ — quy tắc ở Phụ lục A.11, thành REQ-28. **Đổi (v1.1):** bỏ chấm hộ — người không chấm được tạo đơn bù công (REQ-13) | Đã chốt | REQ-04, 28 | Người yêu cầu | — |
 | Q-06 | **Đã chốt một phần (v0.9):** có nghỉ nửa ngày; làm nửa ngày tính 0,5 công, nửa còn lại là phép (nếu có đơn) hoặc nghỉ (Phụ lục A.2). **Còn (sau hạn, cho số dư phép):** số ngày phép năm, các loại phép | Câu hỏi | REQ-10, 12 | HR | Không |
 | Q-07 | ~~Quản lý phòng ban?~~ **Đã chốt (v0.9):** có, nhưng sau phần chấm công → REQ-38 sau hạn | Đã chốt | REQ-15, 38 | Người yêu cầu | — |
 | Q-08 | ~~Mẫu Excel?~~ **Đã chốt (v0.9):** BA quyết — mẫu ở Phụ lục A.13 | Đã chốt | REQ-15 | Người yêu cầu | — |
@@ -486,6 +486,7 @@ standard: FDVC-S02
 | 0.8 | 2026-11-11 | handle-requirements | Người yêu cầu chốt **Telegram chỉ là kênh thông báo**. Bổ sung §1.8 chống "ngồi nhà vẫn chấm" (6 cách lách L-01 → L-06); thêm REQ-35 khóa thiết bị bổ sung (Phase 2), REQ-36 nội quy chấm công (HR), REQ-37 cấu hình mạng (IT); T-13; Q-21; cam kết trong hạn 41–57 phiên | REQ-35 → REQ-37 (mới), REQ-06 — **người yêu cầu xác nhận v0.8 ngày 2026-11-11; chuyển Technical Supporter thẩm định** |
 | 0.9 | 2026-11-12 | handle-requirements | Chốt 24 điểm mở: tên miền attendance.fadoai.com; Nguyễn Minh Thuận kiêm Technical Supporter, đầu mối HR, đại diện quyết định của BOD; luật điểm cấu hình được + **giới hạn cứng** (A.12); nửa ngày = 0,5 công (A.2); người duyệt đơn = HR hoặc quản lý (quản lý sau hạn, REQ-38); mẫu Excel (A.13); máy chấm công cũ hay lỗi → REQ-39 xử lý sự cố (A.14); Telegram là kênh chính; chặn proxy/tách Wi-Fi hoãn; thêm Q-22, Q-23, A-37 → A-39 | REQ-02, 12, 15, 24, 37 (đổi); REQ-38, 39 (mới) |
 | 1.0 | 2026-11-12 | Nguyễn Minh Thuận (Technical Supporter) | **Verified** — thẩm định v0.9, chuyển thành v1.0, đầu vào của generate-docs | REQ-01 → REQ-39 (Đã thống nhất) |
+| 1.1 | 2026-11-16 | Nguyễn Minh Thuận (Người yêu cầu, Technical Supporter) | Thay đổi **Lớn** (§3.3): **bỏ HR chấm hộ** — REQ-28 Bỏ, A.11 và A-32 Bỏ, bỏ danh sách "không có máy phù hợp", ký hiệu CH và cột "số lần chấm hộ". Nhân viên tự chấm; quên / hỏng máy → đơn bù công (REQ-13). Phân tích tác động ở `TRACEABILITY.md` §3 | REQ-13, REQ-15, REQ-28 |
 
 ---
 
@@ -591,7 +592,7 @@ standard: FDVC-S02
 
 ### A.3 Xác thực một lần chấm hợp lệ
 
-Theo phase (v0.8): **Phase 1** — chữ ký Passkey hợp lệ từ thiết bị đã duyệt + IP văn phòng (IP văn phòng đã loại trừ VPN công ty, REQ-37) (người được HR bật "ngoại lệ thiết bị": phiên SSO + IP văn phòng, có gắn nhãn). **Từ Phase 2** — thêm chữ ký của **khóa thiết bị bổ sung** (REQ-35) + selfie (lần vào đầu ngày); hoặc HR chấm hộ theo A.11. **Sau hạn** — thêm QR còn hạn khi có kiosk. Thiếu một trong các điều kiện → không nhận; có điều kiện nhưng dính luật bất thường (REQ-16) → nhận, gắn cờ, **treo điểm** ngày đó.
+Theo phase (v0.8): **Phase 1** — chữ ký Passkey hợp lệ từ thiết bị đã duyệt + IP văn phòng (IP văn phòng đã loại trừ VPN công ty, REQ-37) (người được HR bật "ngoại lệ thiết bị": phiên SSO + IP văn phòng, có gắn nhãn). **Từ Phase 2** — thêm chữ ký của **khóa thiết bị bổ sung** (REQ-35) + selfie (lần vào đầu ngày). Không có chấm hộ (bỏ v1.1) — không chấm được thì đơn bù công. **Sau hạn** — thêm QR còn hạn khi có kiosk. Thiếu một trong các điều kiện → không nhận; có điều kiện nhưng dính luật bất thường (REQ-16) → nhận, gắn cờ, **treo điểm** ngày đó.
 
 ### A.4 Chuỗi đúng giờ (REQ-21)
 
@@ -692,14 +693,8 @@ Giả sử 100 nhân viên chia 20% xuất sắc / 50% tốt / 30% trung bình �
 | Phiếu đổi | QR hiệu lực 15 phút, điểm bị giữ; quầy xác nhận mới trừ; hết hạn trả điểm          |
 | Đối soát  | Cuối tháng xuất báo cáo món × số lượng × giá bán để thanh toán cho Solace (REQ-27) |
 
-### A.11 HR chấm hộ (REQ-28)
-| Quy tắc | Giá trị đề xuất |
-|---|---|
-| Ai chấm hộ | Chỉ HR [Giả định A-32]; người được chấm **có mặt trước HR**; HR không chấm hộ cho chính mình (REQ-02) |
-| Bắt buộc | Chọn lý do: Không có máy phù hợp / Máy hỏng / Quên máy / Khác (ghi rõ); giờ chấm = giờ HR bấm, không sửa được |
-| Người trong danh sách "không có máy phù hợp" (HR đánh dấu) | Tính như chấm thường: đủ điểm ngẫu nhiên, chuỗi, dư công — để họ không bị đứng ngoài phần thưởng |
-| Người khác (quên máy, máy hỏng) | Tính công, **giữ chuỗi như bù công** (tính vào hạn mức 2 lần/tháng ở A.4), **không nhận điểm** ngày đó |
-| Kiểm soát | Mọi lần chấm hộ vào nhật ký (REQ-17); một HR chấm hộ quá 5 người/ngày → gắn cờ (khi có REQ-16) |
+### A.11 ~~HR chấm hộ (REQ-28)~~ — **Bỏ (v1.1, 16/11/2026)**
+Người yêu cầu chốt 16/11/2026: **không ai chấm hộ** (kể cả HR), bỏ danh sách "không có máy phù hợp". Mỗi nhân viên tự chấm trên điện thoại của mình. Quên / hỏng / hết pin điện thoại → tạo **đơn bù công** (REQ-13) với giờ vào / ra thật trong hạn 3 ngày làm việc; HR duyệt → ngày đó có hậu tố BC: tính công, **giữ chuỗi trong hạn mức 2 lần/tháng** (A.4), **không nhận điểm** hộp / dư công ngày đó.
 
 ### A.12 Giới hạn cứng của cấu hình điểm (REQ-24, chốt v0.9)
 Mọi con số điểm đều **cấu hình được** (lưu trong database; màn hình cấu hình làm sau hạn), nhưng không được vượt các **giới hạn cứng** dưới đây. Giới hạn cứng nằm trong code, chỉ đổi được bằng cách sửa code, nên dù cấu hình sai cũng không thể làm điểm ngẫu nhiên "bùng nổ".
@@ -730,11 +725,11 @@ Thay đổi cấu hình: có hiệu lực **từ ngày hôm sau** trở đi, kh�
 | CT | Công tác | 1 |
 | L | Lễ, nghỉ bù | 1 (theo luật) |
 | V | Vắng không phép | 0 |
-| BC · CH · SC | Ngày có bù công · chấm hộ · sự cố hệ thống (ghi thêm sau ký hiệu chính, ví dụ "X·BC") | theo ký hiệu chính |
+| BC · SC | Ngày có bù công · sự cố hệ thống (CH — chấm hộ — bỏ v1.1) (ghi thêm sau ký hiệu chính, ví dụ "X·BC") | theo ký hiệu chính |
 
-Cột tổng cuối dòng: **Tổng công**, ngày phép, số lần đi muộn, tổng phút thiếu, tổng phút dư, số lần bù công, số lần chấm hộ.
+Cột tổng cuối dòng: **Tổng công**, ngày phép, số lần đi muộn, tổng phút thiếu, tổng phút dư, số lần bù công (cột "số lần chấm hộ" bỏ v1.1).
 
-**Sheet 2 — "Chi tiết":** mỗi dòng một người một ngày: ngày, giờ vào, giờ ra, phút làm thực, trạng thái, nguồn (Passkey / ngoại lệ thiết bị / chấm hộ / bù công / sự cố), ghi chú.
+**Sheet 2 — "Chi tiết":** mỗi dòng một người một ngày: ngày, giờ vào, giờ ra, phút làm thực, trạng thái, nguồn (Passkey / ngoại lệ thiết bị / bù công / sự cố), ghi chú.
 
 ### A.14 Xử lý sự cố chấm công (REQ-39, bổ sung v0.9)
 Bối cảnh: máy chấm công HR đang dùng **hay lỗi** (theo người yêu cầu). Hệ thống mới phải có cách xử lý khi chính nó gặp sự cố, để không lặp lại vấn đề cũ.
@@ -742,7 +737,7 @@ Bối cảnh: máy chấm công HR đang dùng **hay lỗi** (theo người yêu
 | Sự cố | Cách xử lý |
 |---|---|
 | Server, mạng hoặc Wi-Fi văn phòng lỗi, nhiều người không chấm được | HR **khai báo sự cố** (từ giờ – đến giờ, toàn công ty hoặc danh sách người) → những người bị ảnh hưởng được **bù công hàng loạt** theo giờ HR xác nhận (mặc định giờ họ khai, hoặc 08:30 / 17:30); **không** tính vào hạn mức 2 lần bù công/tháng; **giữ chuỗi**, không mất điểm hạng; không quay bù hộp điểm |
-| Passkey lỗi trên máy một người | Ngoại lệ thiết bị (§1.5) hoặc HR chấm hộ (A.11) |
+| Passkey lỗi trên máy một người | Ngoại lệ thiết bị (§1.5) hoặc đơn bù công (REQ-13) |
 | Người dùng báo lỗi | Nút "Báo lỗi chấm công" trong app → HR nhận (và qua Telegram khi có REQ-33) |
 | Chuyển đổi từ máy cũ | Chạy **song song máy chấm công cũ** trong thời gian dùng thử (tới 18/11), giữ máy cũ làm dự phòng thêm 2 tuần [Giả định A-38]; bảng công tháng 11 ghép từ máy cũ (trước ngày dùng app) và app (từ ngày dùng app) — Q-23 |
 

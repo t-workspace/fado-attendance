@@ -104,14 +104,6 @@ describe("FR-011 phân loại ngày (BR-007, BR-008)", () => {
     expect(daySymbol(s)).toBe("X·SC")
   })
 
-  it("BR-023 chấm hộ: người không có máy phù hợp → Đúng giờ (X·CH); người khác → Đủ công", () => {
-    const events = [ev("IN", WED, "08:20", "PROXY"), ev("OUT", WED, "17:30")]
-    expect(computeDay({ date: WED, today: AFTER, timeZone: TZ, events, noSuitableDevice: true })).toMatchObject({ status: "ON_TIME", onTime: true })
-    const e = computeDay({ date: WED, today: AFTER, timeZone: TZ, events })
-    expect(e).toMatchObject({ status: "FULL", credit: 1, onTime: false })
-    expect(daySymbol(e)).toBe("X·CH")
-  })
-
   it("BR-008 ngoại lệ thiết bị là chấm hợp lệ → Đúng giờ", () => {
     const events = [ev("IN", WED, "08:20", "DEVICE_EXCEPTION"), ev("OUT", WED, "17:30", "DEVICE_EXCEPTION")]
     expect(computeDay({ date: WED, today: AFTER, timeZone: TZ, events })).toMatchObject({ status: "ON_TIME" })

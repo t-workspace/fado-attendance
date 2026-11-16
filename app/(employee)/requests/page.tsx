@@ -3,9 +3,13 @@ import Link from "next/link"
 import { CalendarOff, ClockAlert, House, Inbox, Plane } from "lucide-react"
 import { buttonVariants } from "@/components/ui/button"
 import { Card, CardContent } from "@/components/ui/card"
+import { ApproverNote } from "@/features/requests/components/approver-note"
 import { CancelRequestButton } from "@/features/requests/components/request-actions"
 import { RequestSummary } from "@/features/requests/components/request-item"
-import { listMyRequests } from "@/features/requests/requests"
+import { PeriodLockedBadge } from "@/features/requests/components/period-locked-badge"
+import { isLocked } from "@/features/attendance/engine/timesheet"
+import { localDate } from "@/lib/time"
+import { approverOf, listMyRequests } from "@/features/requests/requests"
 import { requireUser } from "@/lib/auth"
 import { db } from "@/lib/db"
 import { env } from "@/lib/env"
@@ -20,17 +24,22 @@ const NEW_BUTTONS = [
   { kind: "CORRECTION", label: "Bù công", icon: ClockAlert },
 ] as const
 
-/** SCR-008 — Đơn của tôi (UC-010, UC-015, UC-016 · FR-025, FR-026, FR-033, FR-034; BR-033 WFH). */
+/** SCR-008 — Đơn của tôi (UC-010, UC-015, UC-016 · FR-025, FR-026, FR-033, FR-034; BR-033 WFH; người duyệt BR-034). */
 export default async function MyRequestsPage() {
   const user = await requireUser()
-  const items = await listMyRequests(db, user.id)
+  const today = localDate(new Date(), env.APP_TIMEZONE)
+  const [items, approver] = await Promise.all([listMyRequests(db, user.id), approverOf(db, user.id)])
 
   return (
     <>
       <div>
         <h1 className="text-2xl font-semibold tracking-tight">Đơn của tôi</h1>
-        <p className="text-sm text-muted-foreground">Nghỉ phép, làm việc tại nhà, công tác, bù công khi quên chấm. HR duyệt trước khi tính công.</p>
+        <p className="text-sm text-muted-foreground">
+          Nghỉ phép, làm việc tại nhà, công tác, bù công khi quên chấm. Quản lý trực tiếp duyệt trước khi tính công.
+        </p>
       </div>
+
+      <ApproverNote approver={approver} />
 
       <div className="grid grid-cols-2 gap-3">
         {NEW_BUTTONS.map((b) => (
@@ -55,7 +64,7 @@ export default async function MyRequestsPage() {
                 key={`${r.kind}-${r.id}`}
                 r={r}
                 timeZone={env.APP_TIMEZONE}
-                actions={r.status === "PENDING" ? <CancelRequestButton kind={r.kind} id={r.id} /> : undefined}
+                actions={r.status !== "PENDING" ? undefined : isLocked(r.fromDate, today) ? <PeriodLockedBadge /> : <CancelRequestButton kind={r.kind} id={r.id} />}
               />
             ))}
           </CardContent>

@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
 import { startAuthentication } from "@simplewebauthn/browser"
-import { Camera, CircleCheck, Clock, Fingerprint, Loader2, Smartphone } from "lucide-react"
+import { CircleCheck, Clock, Fingerprint, Loader2, Smartphone } from "lucide-react"
 import { toast } from "sonner"
 import { Badge } from "@/components/ui/badge"
 import { Button, buttonVariants } from "@/components/ui/button"
@@ -34,19 +34,43 @@ const ERROR_LINK: Record<string, { href: string; label: string }> = {
   DEVICE_NOT_REGISTERED: { href: "/me/device", label: "Đăng ký thiết bị" },
   DEVICE_REVOKED: { href: "/me/device", label: "Đăng ký lại thiết bị" },
   DEVICE_KEY_INVALID: { href: "/me/device", label: "Đăng ký lại thiết bị" },
-  POLICY_NOT_ACCEPTED: { href: "/policy", label: "Đọc nội quy" },
+  POLICY_NOT_ACCEPTED: { href: "/policy#noi-quy", label: "Đọc nội quy" },
   DEVICE_EXCEPTION_EXPIRED: { href: "/me/device", label: "Đăng ký thiết bị" },
   NOT_CHECKED_IN: { href: "/requests/new?kind=CORRECTION", label: "Tạo đơn bù công" },
   ALREADY_CHECKED_OUT: { href: "/requests/new?kind=CORRECTION", label: "Tạo đơn bù công" },
-  OUTSIDE_CHECK_WINDOW: { href: "/policy?tab=rules", label: "Xem quy tắc chấm công" },
+  OUTSIDE_CHECK_WINDOW: { href: "/policy#gio-lam", label: "Xem quy tắc chấm công" },
 }
 
-/** M12-03 — câu nhắc khi chấm vào muộn (biên nhận / popup hộp quà). */
+/**
+ * M12-03 — câu nhắc khi chấm vào sau hạn vào muộn (biên nhận / popup hộp quà). Đi muộn thường không nhắc ở đây: nút
+ * Chấm đã báo trước khi bấm, nhắc lại chỉ thêm chữ (PO 16/11).
+ */
 function lateNote(r: CheckReceipt): string | null {
-  if (r.kind !== "IN" || !r.workday) return null
-  if (r.tooLate) return `Vào sau ${r.lateLimit} — hôm nay mất buổi sáng, tối đa ½ công`
-  if (r.late) return `Đi muộn (sau ${r.workStart}) — làm đủ 8 tiếng vẫn được 1 công`
-  return null
+  if (r.kind !== "IN" || !r.workday || !r.tooLate) return null
+  return `Vào sau ${r.lateLimit} — hôm nay tối đa ½ công`
+}
+
+/** Lời chúc tạm biệt tự thêm "Hôm nay bạn làm …" (AC-040) — biên nhận đã có dòng giờ làm nên bỏ phần lặp. */
+function stripWorkSuffix(greeting: string): string {
+  return greeting.replace(/\s*(·\s*)?Hôm nay bạn làm [^·]*$/u, "").trim()
+}
+
+/** Các lưu ý cần đọc trên biên nhận — gom một khối thay vì nhiều badge rời. */
+function receiptNotes(r: CheckReceipt, checkClose: string): string[] {
+  const notes: string[] = []
+  if (!r.workday) notes.push(`${MSG_NOT_WORKDAY}${r.calendarName ? ` (${r.calendarName})` : ""} — đã ghi nhận nhưng không tính công`)
+  if (r.after20h) notes.push(`Ra sau ${checkClose} — chỉ tính đến ${checkClose}`)
+  const late = lateNote(r)
+  if (late) notes.push(late)
+  if (r.source === "DEVICE_EXCEPTION") notes.push("Chấm bằng ngoại lệ thiết bị")
+  return notes
+}
+
+/** FR-022 — AC-076 / AC-077: trạng thái selfie báo bằng toast (thông báo ngoài), không chen vào biên nhận. */
+function toastSelfie(r: CheckReceipt) {
+  if (r.selfie === "SAVED") toast.success("Đã lưu ảnh selfie")
+  else if (r.selfie === "MISSING")
+    toast.warning(r.kind === "IN" ? "Thiếu selfie — hôm nay không có hộp quà" : "Đã chấm ra — thiếu selfie")
 }
 
 /**
@@ -91,7 +115,6 @@ export function CheckButton({
     box: NonNullable<CheckReceipt["rewards"]["box"]>
     time: string
     greeting: string
-    selfieSaved: boolean
     note: string | null
   } | null>(null)
   /** FR-022 / M12-05 — khung camera chụp selfie trước khi chấm */
@@ -175,9 +198,9 @@ export function CheckButton({
       if (!r.ok) return setError(r.error)
       // FR-014 (PO 13/11): hộp quà là quà của lần chấm vào → nhận ngay sau khi chấm thành công
       if (r.data.kind === "IN" && r.data.rewards.box) {
-        setGift({ box: r.data.rewards.box, time: r.data.time, greeting: r.data.greeting, selfieSaved: r.data.selfie === "SAVED", note: lateNote(r.data) })
+        setGift({ box: r.data.rewards.box, time: r.data.time, greeting: r.data.greeting, note: lateNote(r.data) })
       } else setReceipt(r.data)
-      if (r.data.selfie === "MISSING" && r.data.kind === "OUT") toast.warning("Đã chấm ra — thiếu selfie")
+      toastSelfie(r.data)
     } catch {
       setError({ code: "NETWORK", message: "Không có kết nối — chấm công cần Internet, vui lòng thử lại" })
     } finally {
@@ -195,7 +218,7 @@ export function CheckButton({
           <CircleCheck className="size-6" aria-hidden />
         </span>
         <p className="text-base font-semibold">Đã chấm xong hôm nay{outTime ? ` · ra ${outTime}` : ""}</p>
-        <p className="text-sm text-muted-foreground">Mỗi ngày chấm vào một lần, chấm ra một lần. Chấm nhầm giờ ra thì tạo đơn bù công để HR sửa.</p>
+        <p className="text-sm text-muted-foreground">Chấm nhầm giờ ra? Tạo đơn bù công với giờ ra thật, quản lý duyệt là xong.</p>
         <Link href="/requests/new?kind=CORRECTION" className={buttonVariants({ variant: "outline", size: "sm" })}>
           Tạo đơn bù công
         </Link>
@@ -212,23 +235,12 @@ export function CheckButton({
         disabled={busy || beforeOpen || afterClose}
         aria-busy={busy}
       >
-        {busy ? (
-          <Loader2 className="size-7 animate-spin" aria-hidden />
-        ) : needSelfie ? (
-          <Camera className="size-7" aria-hidden />
-        ) : (
-          <Fingerprint className="size-7" aria-hidden />
-        )}
+        {busy ? <Loader2 className="size-7 animate-spin" aria-hidden /> : <Fingerprint className="size-7" aria-hidden />}
         {busy ? PHASE_LABEL[phase] : kind === "IN" ? "Chấm vào" : "Chấm ra"}
       </Button>
       {hint && !busy && !error && (
         <p className="-mt-2 flex items-start justify-center gap-1.5 text-center text-sm text-warning">
           <Clock className="mt-0.5 size-4 shrink-0" aria-hidden /> {hint}
-        </p>
-      )}
-      {needSelfie && !busy && !error && !beforeOpen && !afterClose && (
-        <p className="-mt-2 text-center text-xs text-muted-foreground">
-          Chụp một ảnh selfie khi chấm {kind === "IN" ? "vào" : "ra"} — chỉ HR xem, tự xoá sau 60 ngày.
         </p>
       )}
       {error && (
@@ -308,39 +320,39 @@ export function CheckButton({
         <SheetContent side="bottom" className="mx-auto max-w-[480px] rounded-t-2xl pb-6">
           {receipt && (
             <>
-              <SheetHeader className="items-center text-center">
-                <SheetTitle className="text-base font-medium text-muted-foreground">
+              <SheetHeader className="items-center gap-2 text-center">
+                <SheetTitle className="flex items-center gap-1.5 text-sm font-semibold text-success">
+                  <CircleCheck className="size-4" aria-hidden />
                   {receipt.kind === "IN" ? "Chấm vào" : "Chấm ra"} thành công
                 </SheetTitle>
                 <p className="text-[56px] leading-none font-extrabold tracking-tighter tabular-nums">{receipt.time}</p>
-                {receipt.kind === "OUT" && receipt.workMinutes !== undefined && (
-                  <p className="text-lg font-semibold">
-                    Ra {receipt.time} · làm {formatDuration(receipt.workMinutes)}
-                  </p>
+                {/* Một dòng tóm tắt: giờ làm + loại công (giờ ra đã là số lớn ở trên) */}
+                {receipt.kind === "OUT" && receipt.workday && (receipt.workMinutes !== undefined || receipt.dayStatus) && (
+                  <div className="flex flex-wrap items-center justify-center gap-2 text-base">
+                    {receipt.workMinutes !== undefined && (
+                      <span className="text-muted-foreground">
+                        Làm <b className="font-semibold text-foreground">{formatDuration(receipt.workMinutes)}</b>
+                      </span>
+                    )}
+                    {receipt.dayStatus && (
+                      <Badge variant={DAY_STATUS[receipt.dayStatus].variant}>
+                        {DAY_STATUS[receipt.dayStatus].label} · {formatCredit(receipt.credit ?? 0)}
+                      </Badge>
+                    )}
+                  </div>
                 )}
-                {receipt.kind === "OUT" && receipt.dayStatus && receipt.workday && (
-                  <Badge variant={DAY_STATUS[receipt.dayStatus].variant}>
-                    {DAY_STATUS[receipt.dayStatus].label} · {formatCredit(receipt.credit ?? 0)}
-                  </Badge>
-                )}
-                {!receipt.workday && (
-                  <Badge variant="secondary">
-                    {MSG_NOT_WORKDAY}
-                    {receipt.calendarName ? ` (${receipt.calendarName})` : ""}
-                  </Badge>
-                )}
-                {!receipt.workday && <p className="text-sm text-muted-foreground">Lần chấm đã được ghi nhận nhưng không tính công.</p>}
-                {receipt.after20h && <Badge variant="warning">Ra sau {times?.checkClose ?? "20:00"} — chỉ tính đến {times?.checkClose ?? "20:00"}</Badge>}
-                {receipt.source === "DEVICE_EXCEPTION" && <Badge variant="secondary">Ngoại lệ thiết bị</Badge>}
-                {/* FR-022 — AC-076 / AC-077 */}
-                {receipt.selfie === "SAVED" && <Badge variant="success">📷 Đã lưu ảnh</Badge>}
-                {receipt.selfie === "MISSING" && (
-                  <Badge variant="warning">{receipt.kind === "IN" ? "Thiếu selfie — hôm nay không có hộp quà" : "Thiếu selfie"}</Badge>
-                )}
-                {lateNote(receipt) && <Badge variant="warning">{lateNote(receipt)}</Badge>}
-                {/* FR-013 — lời chúc từ kho câu (server chọn) */}
-                <SheetDescription className="text-base text-foreground">{receipt.greeting}</SheetDescription>
+                {/* FR-013 — lời chúc từ kho câu (server chọn); bỏ đuôi giờ làm tự thêm vì đã có ở dòng tóm tắt */}
+                <SheetDescription className="max-w-xs text-sm text-muted-foreground">
+                  {receipt.kind === "OUT" ? stripWorkSuffix(receipt.greeting) : receipt.greeting}
+                </SheetDescription>
               </SheetHeader>
+              {receiptNotes(receipt, times?.checkClose ?? "20:00").length > 0 && (
+                <ul className="mx-4 flex flex-col gap-1 rounded-xl bg-warning/10 px-3 py-2 text-left text-sm text-warning">
+                  {receiptNotes(receipt, times?.checkClose ?? "20:00").map((n) => (
+                    <li key={n}>• {n}</li>
+                  ))}
+                </ul>
+              )}
               <div className="px-4">
                 <ReceiptRewards
                   kind={receipt.kind}
@@ -364,7 +376,7 @@ export function CheckButton({
         <GiftBoxOverlay
           box={gift.box}
           boxKey={boxKey}
-          intro={{ time: gift.time, greeting: gift.greeting, selfieSaved: gift.selfieSaved, note: gift.note }}
+          intro={{ time: gift.time, greeting: gift.greeting, note: gift.note }}
           open
           onClose={() => {
             setGift(null)

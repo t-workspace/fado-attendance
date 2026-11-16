@@ -15,7 +15,7 @@ import { WalletHistory } from "@/features/rewards/components/wallet-history"
 import { dayRewards } from "@/features/rewards/daily"
 import { BOX_STATUS, BOX_TIER, formatPoints } from "@/features/rewards/labels"
 import { getWallet } from "@/features/rewards/wallet"
-import { requireRole } from "@/lib/auth"
+import { requirePermission } from "@/lib/auth"
 import { db } from "@/lib/db"
 import { env } from "@/lib/env"
 import { localDate, localTime } from "@/lib/time"
@@ -25,7 +25,6 @@ export const metadata: Metadata = { title: "Chi tiết ngày công" }
 const SOURCE_LABEL: Record<string, string> = {
   PASSKEY: "Passkey",
   DEVICE_EXCEPTION: "Ngoại lệ thiết bị",
-  PROXY: "Chấm hộ",
   CORRECTION: "Bù công",
   INCIDENT: "Sự cố",
 }
@@ -35,7 +34,7 @@ const SOURCE_LABEL: Record<string, string> = {
  * ví + điều chỉnh điểm tay (FR-019, API-040 — M4-06); selfie lần chấm vào / ra (FR-023, M6-04, M12-05). Bảng công (FR-036) ở M9-04.
  */
 export default async function DayDetailPage({ params, searchParams }: PageProps<"/hr/timesheet/[userId]/[date]">) {
-  const actor = await requireRole("HR")
+  const actor = await requirePermission("timesheet.detail")
   const { userId, date } = await params
   if (!isYmd(date) || !/^[0-9a-f-]{36}$/i.test(userId)) notFound()
   const person = await db.user.findUnique({ where: { id: userId }, select: { id: true, fullName: true, email: true } })

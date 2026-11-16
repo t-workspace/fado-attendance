@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache"
 import { z } from "zod"
 import { writeAudit } from "@/lib/audit"
-import { requireRole, requireUser } from "@/lib/auth"
+import { requirePermission, requireUser } from "@/lib/auth"
 import { db } from "@/lib/db"
 import { env } from "@/lib/env"
 import { AppError, toActionError, type ActionResult } from "@/lib/errors"
@@ -19,7 +19,7 @@ const invalidResult = { ok: false as const, error: { code: "VALIDATION_ERROR", m
 
 /** API-037 saveRewardRuleSet — FR-020, PER-015 (Admin). Trong hạn dùng bởi script nạp quy tắc; UI sửa ở FR-043 (sau hạn). */
 export async function saveRewardRuleSet(input: z.input<typeof saveRuleSetSchema>): Promise<ActionResult<{ version: number; effectiveFrom: string }>> {
-  const actor = await requireRole("ADMIN")
+  const actor = await requirePermission("settings.manage")
   try {
     const v = saveRuleSetSchema.parse(input)
     const r = await withTransaction((tx) => saveRules(tx, actor, { config: v.config, effectiveFrom: v.effectiveFrom }, localDate(new Date(), env.APP_TIMEZONE)))
@@ -43,7 +43,7 @@ const greetingSchema = z.object({
 
 /** API-038 upsertGreeting — FR-013, PER-015 (Admin). */
 export async function upsertGreeting(input: z.input<typeof greetingSchema>): Promise<ActionResult<GreetingRow>> {
-  const actor = await requireRole("ADMIN")
+  const actor = await requirePermission("settings.manage")
   try {
     const v = greetingSchema.parse(input)
     const row = await withTransaction((tx) => upsertG(tx, actor, v))
@@ -57,7 +57,7 @@ export async function upsertGreeting(input: z.input<typeof greetingSchema>): Pro
 
 /** API-039 deleteGreeting — FR-013, PER-015 (Admin). */
 export async function deleteGreeting(input: { id: string }): Promise<ActionResult<{ ok: true }>> {
-  const actor = await requireRole("ADMIN")
+  const actor = await requirePermission("settings.manage")
   try {
     const id = z.string().uuid().parse(input?.id)
     const r = await withTransaction((tx) => deleteG(tx, actor, id))
@@ -92,7 +92,7 @@ const adjustSchema = z.object({
 
 /** API-040 adjustPoints — FR-019, PER-013 (HR, trừ của mình). Lần tự điều chỉnh bị chặn được ghi nhật ký (BR-001). */
 export async function adjustPoints(input: z.input<typeof adjustSchema>): Promise<ActionResult<{ txId: string; balance: number }>> {
-  const actor = await requireRole("HR")
+  const actor = await requirePermission("points.adjust")
   try {
     const v = adjustSchema.parse(input)
     const r = await withTransaction((tx) => adjust(tx, actor, v))

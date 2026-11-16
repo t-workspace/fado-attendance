@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache"
 import { headers } from "next/headers"
 import type { AuthenticationResponseJSON } from "@simplewebauthn/server"
 import { z } from "zod"
-import { requireRole, requireUser } from "@/lib/auth"
+import { requirePermission, requireUser } from "@/lib/auth"
 import { clientIpFrom } from "@/lib/client-ip"
 import { db } from "@/lib/db"
 import { env, selfieEnabled } from "@/lib/env"
@@ -107,7 +107,7 @@ const networkSchema = z.object({
 
 /** API-018 upsertOfficeNetwork — FR-010, PER-015 (Admin). */
 export async function upsertOfficeNetwork(input: z.input<typeof networkSchema>): Promise<ActionResult<OfficeNetworkRow>> {
-  const actor = await requireRole("ADMIN")
+  const actor = await requirePermission("settings.manage")
   try {
     const v = networkSchema.parse(input)
     const cidr = await normalizeCidr(db, v.cidr) // ngoài transaction: lỗi ép kiểu không hủy transaction
@@ -122,7 +122,7 @@ export async function upsertOfficeNetwork(input: z.input<typeof networkSchema>):
 
 /** API-019 deleteOfficeNetwork — FR-010, PER-015 (Admin). */
 export async function deleteOfficeNetwork(input: { id: string }): Promise<ActionResult<{ ok: true }>> {
-  const actor = await requireRole("ADMIN")
+  const actor = await requirePermission("settings.manage")
   try {
     const id = z.string().uuid().parse(input?.id)
     const r = await withTransaction((tx) => deleteNetwork(tx, actor, id))
@@ -142,7 +142,7 @@ const calendarSchema = z.object({
 
 /** API-021 upsertCalendarDay — FR-012, PER-015 (Admin). Ngày bị ảnh hưởng tính lại ngay (tính khi đọc — ADR-007). */
 export async function upsertCalendarDay(input: z.input<typeof calendarSchema>): Promise<ActionResult<CalendarDayRow>> {
-  const actor = await requireRole("ADMIN")
+  const actor = await requirePermission("settings.manage")
   try {
     const v = calendarSchema.parse(input)
     const row = await withTransaction((tx) => upsertDay(tx, actor, v))
@@ -157,7 +157,7 @@ export async function upsertCalendarDay(input: z.input<typeof calendarSchema>): 
 
 /** API-022 deleteCalendarDay — FR-012, PER-015 (Admin). */
 export async function deleteCalendarDay(input: { date: string }): Promise<ActionResult<{ ok: true }>> {
-  const actor = await requireRole("ADMIN")
+  const actor = await requirePermission("settings.manage")
   try {
     const date = calendarSchema.shape.date.parse(input?.date)
     const r = await withTransaction((tx) => deleteDay(tx, actor, date))
@@ -172,7 +172,7 @@ export async function deleteCalendarDay(input: { date: string }): Promise<Action
 
 /** API-023 getSelfieUrl — FR-023, PER-009 (chỉ HR). URL ảnh hết hạn sau 5 phút; ảnh quá 60 ngày → "Ảnh đã hết hạn lưu". */
 export async function getSelfieUrl(input: { eventId: string }): Promise<ActionResult<{ url: string }>> {
-  await requireRole("HR")
+  await requirePermission("timesheet.detail")
   try {
     const eventId = z.string().uuid().parse(input?.eventId)
     return { ok: true, data: { url: await selfieUrlForEvent(db, eventId) } }

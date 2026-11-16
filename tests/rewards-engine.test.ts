@@ -128,7 +128,7 @@ describe("FR-015 dư công (BR-012)", () => {
 })
 
 /** Dãy ngày làm việc liên tiếp từ T2 02/11/2026 (bỏ T7, CN) với trạng thái cho trước. */
-function workdays(start: string, statuses: (StreakDayInput["status"] | [StreakDayInput["status"], ("BC" | "CH" | "SC")[]])[]): StreakDayInput[] {
+function workdays(start: string, statuses: (StreakDayInput["status"] | [StreakDayInput["status"], ("BC" | "SC")[]])[]): StreakDayInput[] {
   const out: StreakDayInput[] = []
   let d = start
   for (const s of statuses) {
@@ -189,7 +189,7 @@ describe("FR-016 chuỗi đúng giờ (BR-013) + mốc (BR-014)", () => {
   })
 
   it("AC-058 trong tháng đã có 2 ngày bù công giữ chuỗi, chuỗi 6 → ngày bù công thứ 3 → chuỗi về 0", () => {
-    const days = workdays("2026-11-02", [["FULL", ["BC"]], "ON_TIME", ["FULL", ["CH"]], ...onTime(6), ["FULL", ["BC"]]])
+    const days = workdays("2026-11-02", [["FULL", ["BC"]], "ON_TIME", ["FULL", ["BC"]], ...onTime(6), ["FULL", ["BC"]]])
     expect(computeStreak(days.slice(0, -1), DEFAULT_RULES).current).toBe(7)
     expect(computeStreak(days, DEFAULT_RULES).current).toBe(0)
     // Sự cố (SC) không tính vào hạn mức

@@ -5,8 +5,11 @@ import { Badge } from "@/components/ui/badge"
 import { Card, CardContent } from "@/components/ui/card"
 import { ReviewRequestActions } from "@/features/requests/components/request-actions"
 import { RequestSummary } from "@/features/requests/components/request-item"
+import { PeriodLockedBadge } from "@/features/requests/components/period-locked-badge"
+import { isLocked } from "@/features/attendance/engine/timesheet"
+import { localDate } from "@/lib/time"
 import { countPendingRequests, listPendingRequests, listReviewedRequests } from "@/features/requests/requests"
-import { requireRole } from "@/lib/auth"
+import { requirePermission } from "@/lib/auth"
 import { db } from "@/lib/db"
 import { env } from "@/lib/env"
 import { cn } from "@/lib/utils"
@@ -18,14 +21,18 @@ const TABS = [
   { key: "reviewed", label: "Đã xử lý" },
 ] as const
 
-/** SCR-012 — HR: Đơn chờ duyệt (UC-010, UC-015, UC-016 · FR-026; BR-001, BR-027; WFH BR-033). */
-export default async function HrRequestsPage({ searchParams }: PageProps<"/hr/requests">) {
-  const me = await requireRole("HR")
+/**
+ * SCR-012 — Quản lý trực tiếp: đơn chờ duyệt của nhân viên mình (UC-010, UC-015, UC-016, UC-023 · FR-026, FR-048;
+ * BR-034, BR-001, BR-027; WFH BR-033). Chỉ thấy đơn của người nhận mình là quản lý (HR gán ở SCR-024).
+ */
+export default async function TeamRequestsPage({ searchParams }: PageProps<"/team/requests">) {
+  const me = await requirePermission("request.review")
+  const today = localDate(new Date(), env.APP_TIMEZONE)
   const sp = await searchParams
   const tab = sp.tab === "reviewed" ? "reviewed" : "pending"
   const [items, pendingCount] = await Promise.all([
-    tab === "pending" ? listPendingRequests(db) : listReviewedRequests(db),
-    countPendingRequests(db),
+    tab === "pending" ? listPendingRequests(db, me.id) : listReviewedRequests(db, me.id),
+    countPendingRequests(db, me.id),
   ])
 
   return (
@@ -33,8 +40,9 @@ export default async function HrRequestsPage({ searchParams }: PageProps<"/hr/re
       <div>
         <h1 className="text-2xl font-semibold tracking-tight">Đơn chờ duyệt</h1>
         <p className="text-muted-foreground">
-          Nghỉ phép, làm việc tại nhà, công tác, bù công. Duyệt xong công và chuỗi 🔥 tính lại ngay; bù công thay giờ chấm của ngày đó. Buổi WFH đã
-          duyệt, nhân viên chấm công được ngoài Wi-Fi văn phòng (vẫn xác thực vân tay / FaceID và selfie).
+          Đơn nghỉ phép, làm việc tại nhà, công tác, bù công của nhân viên bạn quản lý. Duyệt trước hết ngày 27 — từ ngày 28 kỳ công đã chốt,
+          đơn của kỳ cũ không duyệt được nữa. Duyệt xong công và chuỗi 🔥 tính lại ngay; bù công thay giờ
+          chấm của ngày đó. Buổi WFH đã duyệt, nhân viên chấm công được ngoài Wi-Fi văn phòng (vẫn xác thực vân tay / FaceID và selfie).
         </p>
       </div>
 
@@ -42,7 +50,7 @@ export default async function HrRequestsPage({ searchParams }: PageProps<"/hr/re
         {TABS.map((t) => (
           <Link
             key={t.key}
-            href={`/hr/requests?tab=${t.key}`}
+            href={`/team/requests?tab=${t.key}`}
             aria-current={tab === t.key ? "page" : undefined}
             className={cn(
               "flex h-8 items-center gap-1.5 rounded-md px-3 text-sm font-medium text-muted-foreground transition-colors",
@@ -59,31 +67,27 @@ export default async function HrRequestsPage({ searchParams }: PageProps<"/hr/re
         <Card>
           <CardContent className="flex flex-col items-center gap-2 py-8 text-center">
             <Inbox className="size-8 text-muted-foreground" aria-hidden />
-            <p className="text-muted-foreground">{tab === "pending" ? "Không có đơn nào chờ duyệt." : "Chưa có đơn nào được xử lý."}</p>
+            <p className="text-muted-foreground">{tab === "pending" ? "Không có đơn nào chờ bạn duyệt." : "Chưa có đơn nào được xử lý."}</p>
           </CardContent>
         </Card>
       ) : (
         <Card>
           <CardContent className="flex flex-col divide-y">
-            {items.map((r) => {
-              const isMine = r.user.id === me.id
-              return (
-                <RequestSummary
-                  key={`${r.kind}-${r.id}`}
-                  r={r}
-                  timeZone={env.APP_TIMEZONE}
-                  showUser
-                  actions={
-                    r.status === "PENDING" ? (
-                      <div className="flex flex-col items-start gap-1 md:items-end">
-                        {isMine && <Badge variant="secondary">Của bạn — cần người khác duyệt</Badge>}
-                        <ReviewRequestActions kind={r.kind} id={r.id} owner={r.user.fullName} isMine={isMine} />
-                      </div>
-                    ) : undefined
-                  }
-                />
-              )
-            })}
+            {items.map((r) => (
+              <RequestSummary
+                key={`${r.kind}-${r.id}`}
+                r={r}
+                timeZone={env.APP_TIMEZONE}
+                showUser
+                actions={
+                  r.status !== "PENDING" ? undefined : isLocked(r.fromDate, today) ? (
+                    <PeriodLockedBadge />
+                  ) : (
+                    <ReviewRequestActions kind={r.kind} id={r.id} owner={r.user.fullName} isMine={false} />
+                  )
+                }
+              />
+            ))}
           </CardContent>
         </Card>
       )}

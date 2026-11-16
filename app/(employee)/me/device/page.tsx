@@ -1,10 +1,11 @@
 import type { Metadata } from "next"
-import { Smartphone } from "lucide-react"
+import { Smartphone, UserRoundCog } from "lucide-react"
+import { isOnboarded } from "@/features/identity/employees"
 import { Badge } from "@/components/ui/badge"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { IosInstallHint } from "@/features/devices/components/ios-install-hint"
 import { RegisterDevice } from "@/features/devices/components/register-device"
-import { DEVICE_STATUS } from "@/features/devices/labels"
+import { DEVICE_STATUS, MSG_NOT_ONBOARDED } from "@/features/devices/labels"
 import { listMyDevices, type MyDevice } from "@/features/devices/queries"
 import { PolicyRequiredCard } from "@/features/policy/components/policy-required-card"
 import { policyStatus } from "@/features/policy/policy"
@@ -39,7 +40,11 @@ function DeviceRow({ device, note }: { device: MyDevice; note?: string }) {
 /** SCR-004 — Thiết bị của tôi (UC-002 · FR-005). Chưa đồng ý nội quy → dẫn tới SCR-005 (BR-021). */
 export default async function DevicePage() {
   const user = await requireUser()
-  const [devices, policy] = await Promise.all([listMyDevices(user.id), policyStatus(db, user.id, localDate(new Date(), env.APP_TIMEZONE))])
+  const [devices, policy, onboarded] = await Promise.all([
+    listMyDevices(user.id),
+    policyStatus(db, user.id, localDate(new Date(), env.APP_TIMEZONE)),
+    isOnboarded(db, user.id),
+  ])
   const active = devices.find((d) => d.status === "ACTIVE")
   const pending = devices.find((d) => d.status === "PENDING")
   const history = devices.filter((d) => d.status === "REJECTED" || d.status === "REVOKED").slice(0, 5)
@@ -62,7 +67,17 @@ export default async function DevicePage() {
         </Card>
       ) : null}
 
-      {policy.required ? (
+      {!onboarded ? (
+        // BR-035 — HR hoàn tất onboarding trước (UC-023 → UC-002)
+        <Card className="border-warning/50 bg-warning/10">
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2">
+              <UserRoundCog className="size-5" aria-hidden /> Chờ HR hoàn tất hồ sơ
+            </CardTitle>
+            <CardDescription className="text-foreground">{MSG_NOT_ONBOARDED}</CardDescription>
+          </CardHeader>
+        </Card>
+      ) : policy.required ? (
         // BR-021 — đăng ký thiết bị cũng cần đồng ý nội quy trước (UC-001: SCR-005 → SCR-004)
         <PolicyRequiredCard action="đăng ký thiết bị" />
       ) : (

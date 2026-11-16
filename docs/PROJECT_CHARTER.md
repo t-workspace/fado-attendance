@@ -1,10 +1,10 @@
 ---
 title: PROJECT CHARTER — Fado Attendance (Ứng dụng chấm công vui vẻ)
-version: 1.0
+version: 1.1
 status: Approved
 source_proposal: "PROPOSAL.md v1.0 — Verified 2026-11-12 bởi Nguyễn Minh Thuận (Technical Supporter)"
 created: 2026-11-12
-updated: 2026-11-12
+updated: 2026-11-16
 standard: FDVC-S03
 ---
 
@@ -36,12 +36,12 @@ standard: FDVC-S03
 ## 3. Yêu cầu đối với sản phẩm của dự án
 | Trong phạm vi (trong hạn 1 tuần) | Ngoài phạm vi (đã xác nhận không cần) |
 |---|---|
-| REQ-01 → REQ-06, REQ-08, REQ-10 → REQ-15, REQ-17 → REQ-23, REQ-28, REQ-35 → REQ-37, REQ-39: nền tảng, Passkey, chấm công, tính công, 4 tiêu chí vui, ví điểm, đơn từ, chấm hộ, sự cố, bảng công | Đối chiếu khuôn mặt 1:1, thử thách liveness |
+| REQ-01 → REQ-06, REQ-08, REQ-10 → REQ-15, REQ-17 → REQ-23, REQ-35 → REQ-37, REQ-39: nền tảng, Passkey, chấm công, tính công, 4 tiêu chí vui, ví điểm, đơn từ, sự cố, bảng công (REQ-28 HR chấm hộ bỏ 16/11/2026) | Đối chiếu khuôn mặt 1:1, thử thách liveness |
 | Mục tiêu mở rộng: REQ-29 → REQ-31, REQ-33 (Telegram); REQ-25 → REQ-27 (đổi quà Solace) | Tính công Thứ 7, Chủ nhật, ngày lễ |
 | REQ-24 (một phần): quy tắc điểm lưu trong database, có giới hạn cứng | App trên cửa hàng ứng dụng; chấm công qua Telegram |
 | | Trả thêm tiền khi đổi quà thiếu điểm; dư công cộng dồn bù ngày thiếu |
 
-- **Yêu cầu chức năng chính:** (1) Tài khoản & thiết bị — Fado SSO, vai trò, Passkey, HR duyệt, ngoại lệ thiết bị, khóa thiết bị bổ sung (REQ-01 → 04, 35); (2) Chấm công — chấm vào/ra trên Wi-Fi văn phòng, tính công linh hoạt và nửa ngày, lịch lễ, selfie (REQ-05, 06, 08, 10, 11); (3) Hào hứng — lời chúc, điểm ngẫu nhiên, dư công, chuỗi, hạng tháng, ví điểm (REQ-18 → 23); (4) Đơn từ & bảng công — bù công, nghỉ phép, công tác, chấm hộ, sự cố, bảng công + Excel (REQ-12 → 15, 28, 39); (5) Mở rộng — Telegram, đổi quà Solace. Chi tiết: BRD §2.3.
+- **Yêu cầu chức năng chính:** (1) Tài khoản & thiết bị — Fado SSO, vai trò, Passkey, HR duyệt, ngoại lệ thiết bị, khóa thiết bị bổ sung (REQ-01 → 04, 35); (2) Chấm công — chấm vào/ra trên Wi-Fi văn phòng, tính công linh hoạt và nửa ngày, lịch lễ, selfie (REQ-05, 06, 08, 10, 11); (3) Hào hứng — lời chúc, điểm ngẫu nhiên, dư công, chuỗi, hạng tháng, ví điểm (REQ-18 → 23); (4) Đơn từ & bảng công — bù công (kể cả khi quên / hỏng máy — không có chấm hộ), nghỉ phép, công tác, sự cố, bảng công + Excel (REQ-12 → 15, 39); (5) Mở rộng — Telegram, đổi quà Solace. Chi tiết: BRD §2.3.
 - **Yêu cầu chất lượng:** biên nhận chấm công ≤ 3 giây với 100 người chấm trong 15 phút cao điểm; chạy trên iOS ≥ 16.4 và Android ≥ 9; mọi thao tác duyệt/sửa có nhật ký không xóa được; dữ liệu cá nhân có đồng ý và thời hạn lưu (BRD Phần 4).
 - **Ràng buộc:** stack chuẩn công ty (Next.js, Prisma, PostgreSQL, Fado SSO, Coolify); tên miền cố định `attendance.fadoai.com`; hạn 16:50 18/11/2026; Nghị định 13/2023, Luật Bảo vệ dữ liệu cá nhân 2025, Bộ luật Lao động 2019; một người thực hiện; ngân sách quà ~4–5 triệu đ/tháng (REQ-02 không tự duyệt, REQ-36 nội quy, REQ-37 cấu hình mạng IT).
 - **Phase sau (sau hạn):** REQ-07 kiosk QR, REQ-09 GPS, REQ-16 phát hiện bất thường, REQ-24 màn hình cấu hình, REQ-32 nhắc nhở, REQ-34 vinh danh nhóm, REQ-38 phòng ban & quản lý duyệt, số dư phép (REQ-12), hạn dùng điểm (REQ-23).
@@ -162,3 +162,4 @@ standard: FDVC-S03
 |---|---|---|---|
 | 0.1 | 2026-11-12 | generate-docs | Bản Draft, sinh từ PROPOSAL v1.0 |
 | 1.0 | 2026-11-12 | Nguyễn Minh Thuận | **Approved** — phê duyệt bởi Nguyễn Minh Thuận (Trưởng dự án, Technical Supporter, đại diện BOD theo ủy quyền) |
+| 1.1 | 2026-11-16 | Nguyễn Minh Thuận | Bỏ HR chấm hộ (REQ-28) khỏi phạm vi theo PROPOSAL v1.1 — nhân viên tự chấm, không chấm được thì đơn bù công |

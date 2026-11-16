@@ -7,14 +7,14 @@ import type { RewardConfig } from "./rules"
 
 /**
  * Tác động của một ngày lên chuỗi:
- * PLUS +1 · HOLD giữ nguyên · QUOTA_HOLD giữ nhờ bù công / chấm hộ (tối đa 2 lần/tháng, lần 3 → đứt) ·
+ * PLUS +1 · HOLD giữ nguyên · QUOTA_HOLD giữ nhờ bù công (tối đa 2 lần/tháng, lần 3 → đứt) ·
  * BREAK đứt về 0 · PENDING chưa xong (hôm nay đang làm / chưa chấm) — không cộng, không đứt.
  */
 export type StreakEffect = "PLUS" | "HOLD" | "QUOTA_HOLD" | "BREAK" | "PENDING"
 
 export type StreakDayInput = Pick<DayResult, "date" | "workday" | "status" | "credit" | "suffixes"> & { wfh?: boolean }
 
-/** Số lần bù công / chấm hộ được giữ chuỗi mỗi tháng (BR-013). */
+/** Số lần bù công được giữ chuỗi mỗi tháng (BR-013). */
 export const QUOTA_HOLDS_PER_MONTH = 2
 
 export function streakEffect(d: StreakDayInput): StreakEffect {
@@ -32,7 +32,7 @@ export function streakEffect(d: StreakDayInput): StreakEffect {
       // Nghỉ nửa ngày được duyệt, nửa còn lại làm ≥ 4 tiếng → giữ (A.4, A-37)
       return d.credit === 0.5 ? "HOLD" : "BREAK"
     case "FULL":
-      // Đủ công nhưng qua sự cố (giữ, không tính hạn mức) hoặc bù công / chấm hộ quên máy (giữ có hạn mức)
+      // Đủ công nhưng qua sự cố (giữ, không tính hạn mức) hoặc bù công (giữ có hạn mức)
       return d.suffixes.includes("SC") ? "HOLD" : "QUOTA_HOLD"
     case "IN_PROGRESS":
     case "NOT_CHECKED_IN":

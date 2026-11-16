@@ -20,10 +20,13 @@ const ERRORS: Record<string, string> = {
 
 const DEV_USERS = [
   { as: "employee", label: "Nhân viên" },
-  { as: "employee2", label: "Nhân viên (không có máy phù hợp)" },
+  { as: "employee2", label: "Nhân viên 2" },
+  { as: "newbie", label: "Nhân viên mới (chờ onboarding)" },
+  { as: "manager", label: "Manager (duyệt đơn)" },
+  { as: "bod", label: "BOD (không chấm công)" },
   { as: "hr", label: "HR" },
   { as: "admin", label: "Admin hệ thống" },
-  { as: "solace", label: "Nhân viên quầy Solace" },
+  { as: "solace", label: "Quản lý Solace" },
 ]
 
 /** SCR-001 — Đăng nhập (FR-001). */

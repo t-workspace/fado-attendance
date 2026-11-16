@@ -38,7 +38,7 @@ describe.skipIf(!hasDb || !hasStorage)("M6-03 / M6-04 selfie (database + storage
 
   const newUser = (tx: Tx, name: string) => {
     const t = randomUUID().slice(0, 8)
-    return tx.user.create({ data: { ssoSubject: `vitest-${t}`, email: `vitest-${t}@example.test`, fullName: name } })
+    return tx.user.create({ data: { ssoSubject: `vitest-${t}`, email: `vitest-${t}@example.test`, fullName: name, onboardedAt: new Date() } }) // BR-035 — người đã onboarding
   }
   const ctx = (userId: string) => ({ userId, ip: OFFICE_IP, timeZone: TZ, rp: { rpID: "localhost", origin: "http://localhost:3000" }, enforceWindow: false })
   /** Văn phòng + người có ngoại lệ thiết bị (chấm không cần Passkey). */

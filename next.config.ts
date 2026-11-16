@@ -16,6 +16,8 @@ const securityHeaders = [
 const nextConfig: NextConfig = {
   output: "standalone",
   poweredByHeader: false,
+  // Nút chỉ báo của Next (chữ N) đè lên avatar / thanh điều hướng trên khung mobile — tắt; lỗi biên dịch / runtime vẫn hiện
+  devIndicators: false,
   turbopack: {
     rules: {
       "*.css": {

@@ -6,7 +6,8 @@ import { FieldError } from "@/lib/errors"
 import { localTime, startOfLocalDay } from "@/lib/time"
 import { lockUser, type Tx } from "@/lib/transaction"
 import { DEFAULT_WORK_RULES, formatHm, minuteOfDay, type WorkRules } from "./engine/work-minutes"
-import { addDays, isYmd } from "./engine/workday"
+import { isLocked, lockedThrough } from "./engine/timesheet"
+import { addDays, formatYmd, isYmd } from "./engine/workday"
 import { rulesFor } from "./work-rules"
 
 /**
@@ -65,6 +66,8 @@ export async function createIncident(tx: Tx, actor: Actor, input: IncidentInput,
   const now = opts.now ?? new Date()
   const err = incidentError(input, opts.today, minuteOfDay(now, opts.timeZone), isYmd(input.date) ? await rulesFor(tx, input.date) : DEFAULT_WORK_RULES)
   if (err) throw err
+  // BR-036 — kỳ đã chốt công ngày 27 thì không bù hàng loạt nữa
+  if (isLocked(input.date, opts.today)) throw new FieldError("date", `Kỳ công đến ${formatYmd(lockedThrough(opts.today), false)} đã chốt — chọn ngày sau đó`)
   const dayStart = startOfLocalDay(input.date, opts.timeZone)!
   const at = (hm: string) => new Date(dayStart.getTime() + parseHm(hm)! * 60_000)
   const inAt = input.inTime ? at(input.inTime) : null

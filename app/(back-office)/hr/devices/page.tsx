@@ -16,7 +16,7 @@ import {
   REVIEW_PAGE_SIZE,
   type ReviewDevice,
 } from "@/features/devices/queries"
-import { requireRole } from "@/lib/auth"
+import { requirePermission } from "@/lib/auth"
 import { env } from "@/lib/env"
 import { formatDateTime } from "@/lib/format"
 
@@ -60,7 +60,7 @@ function DeviceItem({ d, meId }: { d: ReviewDevice; meId: string }) {
 
 /** SCR-011 — HR: Thiết bị & ngoại lệ (UC-002 · FR-006, FR-007). */
 export default async function HrDevicesPage({ searchParams }: PageProps<"/hr/devices">) {
-  const me = await requireRole("HR")
+  const me = await requirePermission("device.review")
   const sp = await searchParams
   const tab: TabKey = TABS.some((t) => t.key === sp.tab) ? (sp.tab as TabKey) : "pending"
   const page = Math.max(1, Number(sp.page) || 1)

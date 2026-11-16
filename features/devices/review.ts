@@ -1,4 +1,5 @@
 import "server-only"
+import { isOnboarded } from "@/features/identity/employees"
 import { writeAudit } from "@/lib/audit"
 import { AppError } from "@/lib/errors"
 import { assertNotSelf } from "@/lib/rbac"
@@ -29,6 +30,8 @@ async function loadDevice(tx: Tx, actor: Actor, deviceId: string) {
 export async function approveDevice(tx: Tx, actor: Actor, deviceId: string) {
   const device = await loadDevice(tx, actor, deviceId)
   if (device.status !== "PENDING") throw invalidState("Thiết bị không còn ở trạng thái Chờ duyệt, vui lòng tải lại trang")
+  // BR-035 — chưa onboarding thì chưa duyệt (người đăng ký trước khi có onboarding đã được đánh dấu khi migration)
+  if (!(await isOnboarded(tx, device.userId))) throw new AppError("NOT_ONBOARDED", "Nhân viên này chưa hoàn tất onboarding — cập nhật ở mục Nhân viên trước khi duyệt")
   const now = new Date()
 
   const olds = await tx.device.findMany({ where: { userId: device.userId, status: "ACTIVE" }, select: { id: true } })
@@ -108,8 +111,9 @@ export async function grantDeviceException(
     throw new AppError("VALIDATION_ERROR", `Số ngày từ 1 đến ${EXCEPTION_MAX_DAYS}`)
   }
   assertNotSelf(actor, input.userId)
-  const user = await tx.user.findUnique({ where: { id: input.userId }, select: { id: true } })
+  const user = await tx.user.findUnique({ where: { id: input.userId }, select: { id: true, onboardedAt: true } })
   if (!user) throw new AppError("NOT_FOUND", "Không tìm thấy nhân viên")
+  if (!user.onboardedAt) throw new AppError("NOT_ONBOARDED", "Nhân viên này chưa hoàn tất onboarding — cập nhật ở mục Nhân viên trước")
   // Hai HR bật cùng lúc cho cùng một người → xếp hàng (EXCLUDE vẫn chặn lần cuối)
   await tx.$queryRaw`SELECT id FROM users WHERE id = ${input.userId}::uuid FOR UPDATE`
 

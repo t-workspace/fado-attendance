@@ -1,16 +1,16 @@
 ---
 project: "Fado Attendance (Ứng dụng chấm công vui vẻ)"
 doc: SYSTEM_DESIGN
-version: "1.0"
+version: "1.3"
 status: "Approved"
 scale: "L"
 users_scope: "Internal"
 doc_mode: "single"
 owner: "Nguyễn Minh Thuận (Technical Supporter)"
 author: "design-docs"
-source_brd: "BRD.md v1.0 — duyệt 2026-11-12 bởi Nguyễn Minh Thuận"
+source_brd: "BRD.md v1.3 — v1.0 duyệt 2026-11-12; v1.1 bỏ chấm hộ, v1.2 manager duyệt đơn, v1.3 vai trò / onboarding / chốt công 2026-11-16 (Nguyễn Minh Thuận)"
 created: "2026-11-12"
-updated: "2026-11-12"
+updated: "2026-11-16"
 language: "vi"
 template: "FDVC-T04 v2.1 — Thuan, 2026-11-11"
 standard: FDVC-S06
@@ -32,7 +32,7 @@ standard: FDVC-S06
 - **System Context:** Nhân viên (điện thoại), HR, Admin, Nhân viên quầy Solace; Fado SSO (đăng nhập); storage nội bộ S3-compatible (selfie); Telegram Bot API (thông báo, mở rộng); máy chấm công cũ chạy song song, **không tích hợp**.
 - **System Scope:** trong hạn gồm UC-001 → UC-018, MOD-00 → MOD-07, FR-001 → FR-041.
   - **Ngoài phạm vi (BRD 1.5):** đối chiếu khuôn mặt 1:1, thử thách liveness; tính công Thứ 7, Chủ nhật, ngày lễ; app trên cửa hàng ứng dụng; **chấm công qua Telegram** (bot hoặc Mini App); trả thêm tiền khi đổi quà thiếu điểm; dư công cộng dồn bù ngày thiếu.
-  - **Phase sau (BRD 1.5):** phát hiện bất thường (FR-042), màn hình cấu hình điểm (FR-043), kiosk QR (FR-044), GPS phụ (FR-045), nhắc nhở và vinh danh nhóm Telegram (FR-046, FR-047), phòng ban & quản lý trực tiếp duyệt đơn (FR-048), số dư phép năm (FR-049), hạn dùng điểm (FR-050), so trùng selfie, chặn proxy/tách Wi-Fi (IT).
+  - **Phase sau (BRD 1.5):** phát hiện bất thường (FR-042), màn hình cấu hình điểm (FR-043), kiosk QR (FR-044), GPS phụ (FR-045), nhắc nhở và vinh danh nhóm Telegram (FR-046, FR-047), phòng ban, quản lý xem công của nhóm (phần sau hạn của FR-048), số dư phép năm (FR-049), hạn dùng điểm (FR-050), so trùng selfie, chặn proxy/tách Wi-Fi (IT).
 
 ```mermaid
 flowchart LR
@@ -74,7 +74,7 @@ flowchart LR
 | `app/` — presentation | Route, layout (app nhân viên mobile-first; khu HR/Admin), gọi vào `features/` | `features/*` |
 | `features/identity` (MOD-00) | Hồ sơ người dùng, vai trò, nhật ký | `lib/db`, `lib/auth` |
 | `features/devices` (MOD-01) | Passkey, khóa thiết bị bổ sung, duyệt thiết bị, ngoại lệ, nội quy | `lib/webauthn`, MOD-00 |
-| `features/attendance` (MOD-02) | Chấm vào/ra, IP, lịch, tính công (engine), selfie, chấm hộ, sự cố, báo lỗi | MOD-01, MOD-03 (đơn đã duyệt), `lib/client-ip`, `lib/storage` |
+| `features/attendance` (MOD-02) | Chấm vào/ra, IP, lịch, tính công (engine), selfie, sự cố, báo lỗi | MOD-01, MOD-03 (đơn đã duyệt), `lib/client-ip`, `lib/storage` |
 | `features/requests` (MOD-03) | Đơn bù công, nghỉ phép, công tác; duyệt | MOD-00, MOD-02 |
 | `features/rewards` (MOD-04) | Lời chúc, hộp điểm, dư công, chuỗi, hạng, sổ cái, quy tắc + giới hạn cứng | MOD-02 (kết quả ngày) |
 | `features/timesheet` (MOD-05) | Lịch công cá nhân, bảng công, Excel | MOD-02, MOD-03 |
@@ -133,10 +133,10 @@ Quy tắc đặt tên ở §6.3.
 
 | Module ID | Module name | Business purpose | Responsibilities | Boundaries (không làm) | Dependencies & integrations |
 |---|---|---|---|---|---|
-| MOD-00 | Identity & Access | BO-01, BO-03 | UC-001, UC-009; FR-001 → FR-004 | Không quản lý phòng ban (FR-048, sau hạn) | Fado SSO |
+| MOD-00 | Identity & Access | BO-01, BO-03 | UC-001, UC-009, UC-023; FR-001 → FR-004, FR-048 (chức vụ, quản lý trực tiếp — SCR-024) | Không phòng ban (sau hạn) | Fado SSO |
 | MOD-01 | Devices | BO-03 | UC-002; FR-005 → FR-007, FR-021, FR-024 | Không nhận diện khuôn mặt; không dùng GPS | MOD-00 |
-| MOD-02 | Attendance | BO-01, BO-03 | UC-003 → UC-005, UC-008 (lịch, IP), UC-011 → UC-013; FR-008 → FR-012, FR-022, FR-023, FR-027 → FR-029 | Không QR kiosk (FR-044), không phát hiện bất thường (FR-042); không chấm qua Telegram | MOD-01, MOD-03, storage |
-| MOD-03 | Requests | BO-02 | UC-010, UC-015, UC-016; FR-025, FR-026, FR-033, FR-034 | Không số dư phép (FR-049); không quản lý duyệt (FR-048) | MOD-00, MOD-02 |
+| MOD-02 | Attendance | BO-01, BO-03 | UC-003 → UC-005, UC-008 (lịch, IP), UC-012, UC-013; FR-008 → FR-012, FR-022, FR-023, FR-028, FR-029 | Không QR kiosk (FR-044), không phát hiện bất thường (FR-042); không chấm qua Telegram; **không chấm hộ** (FR-027 bỏ 16/11/2026) | MOD-01, MOD-03, storage |
+| MOD-03 | Requests | BO-02 | UC-010, UC-015, UC-016; FR-025, FR-026, FR-033, FR-034 | Không số dư phép (FR-049); một cấp duyệt (quản lý trực tiếp, BR-034) | MOD-00, MOD-02 |
 | MOD-04 | Rewards | BO-04, BO-05, BO-06 | UC-005 (thành tích), UC-006, UC-007, UC-008 (quy tắc, lời chúc); FR-013 → FR-020 | Không màn hình cấu hình điểm (FR-043); không hạn dùng điểm (FR-050); không bảng xếp hạng (Q-13) | MOD-02 |
 | MOD-05 | Timesheet | BO-02 | UC-017; FR-035 → FR-037 | Không nối phần mềm lương; không nhập dữ liệu máy cũ (Q-23) | MOD-02, MOD-03 |
 | MOD-06 | Notifications | BO-05 | UC-014; FR-030 → FR-032, FR-038 | Không chấm công; không gửi selfie, lý do nghỉ, IP (BR-028); không nhắc nhở theo giờ (FR-046) | Telegram Bot API |
@@ -147,22 +147,25 @@ Quy tắc đặt tên ở §6.3.
 | Actor (BRD 2.1.1) | System role | Use cases | Data access scope (§3.4) |
 |---|---|---|---|
 | Nhân viên | `EMPLOYEE` (mọi người dùng đều có) | UC-001 → UC-004, UC-007, UC-010, UC-012 (báo lỗi), UC-014 → UC-018 | Owner |
-| HR | `HR` | UC-002 (duyệt), UC-010, UC-011, UC-012, UC-013, UC-015 → UC-017 (duyệt, bảng công), UC-018 (báo cáo) | Global, trừ thao tác cho chính mình (BR-001) |
-| Admin hệ thống | `ADMIN` | UC-001 (người dùng), UC-008, UC-009, UC-018 (danh mục, báo cáo) | Global cho cấu hình, nhật ký; dữ liệu công chỉ của mình |
-| Nhân viên quầy Solace | `SOLACE_STAFF` | UC-018 (xác nhận phiếu, còn/hết) | Phiếu đổi quà (tên, món) |
-| Quản lý trực tiếp *(sau hạn)* | `MANAGER` | UC-023 | Department (FR-048) |
+| HR | `HR` | UC-002 (duyệt thiết bị), UC-012, UC-013, UC-017 (bảng công), UC-018 (báo cáo), UC-023 (onboarding, danh mục tổ chức) — **không duyệt đơn** | Global, trừ thao tác cho chính mình (BR-001) |
+| BOD | `BOD` | UC-017 (xem bảng công), UC-018 (xem báo cáo) — không chấm công | Global chỉ xem bảng công (không selfie) |
+| Admin hệ thống | `ADMIN` | UC-001 (vai trò), UC-008, UC-009, UC-018 (báo cáo, ngân sách) | Global cho cấu hình, nhật ký; dữ liệu công chỉ của mình |
+| Quản lý Solace | `SOLACE_MANAGER` (trước 16/11: `SOLACE_STAFF`) | UC-018 (danh mục món, còn/hết, xác nhận phiếu, báo cáo) | Danh mục; phiếu đổi quà (tên, món) |
+| Quản lý trực tiếp | `MANAGER` — **suy ra**, không lưu (có ≥ 1 người `manager_id` = mình; ADR-015) | UC-010, UC-015, UC-016, UC-023 (duyệt đơn) | Team — đơn của người nhận mình là quản lý (BR-034) |
 | Hệ thống | — | UC-005, UC-006 | — |
 
 ```mermaid
 flowchart LR
   NV(["Nhân viên"]) --- UC3(["UC-003 Chấm vào"]) & UC4(["UC-004 Chấm ra"]) & UC7(["UC-007 Ví & thành tích"]) & UC10(["UC-010/015/016 Đơn"]) & UC18(["UC-018 Đổi quà"])
-  HR(["HR"]) --- UC2(["UC-002 Duyệt thiết bị"]) & UC11(["UC-011 Chấm hộ"]) & UC12(["UC-012 Sự cố"]) & UC17(["UC-017 Bảng công"])
+  HR(["HR"]) --- UC2(["UC-002 Duyệt thiết bị"]) & UC12(["UC-012 Sự cố"]) & UC17(["UC-017 Bảng công"])
   AD(["Admin"]) --- UC8(["UC-008 Cấu hình"]) & UC9(["UC-009 Nhật ký"])
   QS(["Quầy Solace"]) --- UC18
   SYSX(["Hệ thống"]) --- UC5(["UC-005 Tính công & thành tích"]) & UC6(["UC-006 Chốt tháng"])
 ```
 
 ### 2.3 Functional Specifications
+
+> Từ 16/11/2026 (ADR-017): `requireRole(X)` trong các thẻ dưới được thay bằng `requirePermission("…")` tương ứng ở bảng quyền §3.2 — cùng nhóm người, kiểm ở một chỗ.
 
 Chung cho mọi thao tác ghi: (1) `requireUser()` / `requireRole()` theo §3.3; (2) validate bằng zod; (3) thao tác cho người khác gọi `assertNotSelf()` (BR-001); (4) transaction theo §4.8; (5) ghi `audit_logs` trong cùng transaction với thao tác duyệt, sửa công, sửa điểm, đổi cấu hình, đổi vai trò, lần thử bị chặn bởi BR-001; (6) thông báo Telegram **sau commit** (MOD-06).
 
@@ -171,7 +174,7 @@ Chung cho mọi thao tác ghi: (1) `requireUser()` / `requireRole()` theo §3.3;
 | FR · UC · P | Entry point | Processing logic (server) | Output | Expected behavior |
 |---|---|---|---|---|
 | FR-001 · UC-001 · P0 | SCR-001 → API-001 | Fado SSO BFF; callback upsert `users` theo `sso_subject`; lần đầu tạo hồ sơ (vai trò `EMPLOYEE` ngầm định) [Giả định A-44]; `attendance_exempt = true` → ẩn nút chấm | Phiên httpOnly; chuyển SCR-002 | AC-001, AC-002 |
-| FR-002 · UC-001 · P0 | SCR-018 → API-002, API-003, API-004 | `requireRole(ADMIN)`; API-003 thay `user_roles` của người khác (chặn tự đổi, BR-001); API-004 sửa `employee_code`, `no_suitable_device`, `attendance_exempt`; ghi audit | Danh sách người dùng + vai trò | AC-003, AC-004 |
+| FR-002 · UC-001 · P0 | SCR-018 → API-002, API-003 | `requirePermission("user_roles.manage")`; API-003 thay `user_roles` (HR, BOD, ADMIN, SOLACE_MANAGER) của người khác (chặn tự đổi, BR-001); ghi audit. `employee_code`, `attendance_exempt` chuyển sang FR-048 (HR, API-058 — thay API-004) | Danh sách người dùng + vai trò | AC-003, AC-004 |
 | FR-003 · UC-001 · P0 | Manifest, `app/manifest.ts`, icon | `display: standalone`, `start_url: /`; không service worker cache trang chấm (T-11); trang offline báo cần Internet | Cài lên màn hình chính | AC-005, AC-006 |
 | FR-004 · UC-009 · P0 | SCR-020 → API-005 | Mọi module ghi `audit_logs` trong transaction; bảng chặn UPDATE/DELETE bằng trigger (ADR-014); API-005 chỉ đọc, lọc người/loại/ngày | Bảng nhật ký | AC-007, AC-008 |
 
@@ -192,11 +195,11 @@ Chung cho mọi thao tác ghi: (1) `requireUser()` / `requireRole()` theo §3.3;
 | FR-008 · UC-003 · P0 | SCR-002 → API-015 (`startCheck` IN) → API-016 (`submitCheck`) | API-015: kiểm IP (FR-010), thiết bị `ACTIVE` hoặc ngoại lệ (BR-003, BR-018), nội quy (BR-021, từ Phase 2), chưa có IN hôm nay (BR-006) → tạo challenge 60 s. API-016: (Phase 2) upload selfie **trước** transaction; transaction §4.8 "Chấm vào": khoá `users` FOR UPDATE, tiêu challenge, verify Passkey (+ khóa thiết bị), kiểm lại IP, chèn `attendance_events` IN (`UNIQUE` một IN/ngày), gọi FR-014; commit; sau commit gửi Telegram (FR-031) | Biên nhận "Chấm vào hh:mm" + lời chúc + hộp + chuỗi (SCR-003) ≤ 3 s (NFR-001) | AC-016, AC-017, AC-018, AC-019 |
 | FR-009 · UC-004 · P0 | SCR-002 → API-015 (OUT) → API-016 | Như FR-008 cho OUT; cần IN hôm nay (`NOT_CHECKED_IN`); cho nhiều OUT, lấy lần cuối (BR-006, A-41); trong cùng transaction: tính ngày (engine FR-011), cập nhật hộp treo (FR-014), dư công bằng giao dịch điều chỉnh (FR-015), mốc chuỗi (FR-016) | Lời tạm biệt + giờ làm + điểm | AC-020, AC-021, AC-022 |
 | FR-010 · UC-003/004/008 · P0 | `lib/client-ip`; SCR-019 → API-018, API-019; API-020 | IP = phần tử thứ `TRUSTED_PROXY_HOPS` từ phải của `X-Forwarded-For` do Traefik gắn (ADR-010); hợp lệ khi thuộc một `office_networks` ALLOW và không thuộc BLOCK (`inet <<= cidr`), IPv4/IPv6 (BR-005); API-020 trả IP mà server thấy (chẩn đoán T-02) | `NOT_OFFICE_NETWORK` hoặc tiếp tục | AC-023, AC-024, AC-025, AC-026 |
-| FR-011 · UC-005 · P0 | `features/attendance/engine/computeDay()`; gọi từ API-016, API-033, API-025, API-026, API-041, API-042 | Hàm thuần: vào (IN còn hiệu lực), ra (OUT cuối), đơn đã duyệt, sự cố, `calendar_days` → phút làm thực (BR-007), trạng thái + công 0/0,5/1 + ký hiệu (BR-008, A-37), cờ "ra sau 20:00"; ngày theo `Asia/Ho_Chi_Minh` (BR-031). **Không lưu kết quả** (ADR-007) | Trạng thái ngày cho SCR-002, SCR-007, SCR-015 | AC-027 → AC-035 |
+| FR-011 · UC-005 · P0 | `features/attendance/engine/computeDay()`; gọi từ API-016, API-033, API-026, API-041, API-042 | Hàm thuần: vào (IN còn hiệu lực), ra (OUT cuối), đơn đã duyệt, sự cố, `calendar_days` → phút làm thực (BR-007), trạng thái + công 0/0,5/1 + ký hiệu (BR-008, A-37), cờ "ra sau 20:00"; ngày theo `Asia/Ho_Chi_Minh` (BR-031). **Không lưu kết quả** (ADR-007) | Trạng thái ngày cho SCR-002, SCR-007, SCR-015 | AC-027 → AC-035 |
 | FR-012 · UC-008 · P0 | SCR-019 → API-021, API-022 | `calendar_days(date PK, kind)`: HOLIDAY, COMPENSATORY_OFF, MAKEUP_WORKDAY; ngày làm việc = (T2–T6 và không HOLIDAY/COMPENSATORY_OFF) hoặc MAKEUP_WORKDAY (BR-009); seed lễ 2026–2027 | Ngày lễ/làm bù áp dụng ngay khi tính lại | AC-036, AC-037, AC-038 |
 | FR-022 · UC-003 · P0 (Phase 2) | SCR-002 (camera trước, `<input capture="user">`) → API-016 | Client nén ~200 KB (canvas, JPEG); server kiểm loại/kích thước, `PutObject` key ngẫu nhiên **trước** transaction; transaction chèn `selfies` gắn IN; không cho quyền camera → IN có `selfie_missing = true`, không hộp (A-45); OUT không cần ảnh | "Đã lưu ảnh" trên biên nhận | AC-076, AC-077, AC-078 |
 | FR-023 · UC-013 · P0 (Phase 2) | SCR-016 → API-023; cron API-024 | API-023: `requireRole(HR)`, presigned GET 5 phút; API-024 (cron): xoá object và đặt `deleted_at` cho `selfies` có `expires_at < now()` (60 ngày, BR-020) | Ảnh hoặc "Ảnh đã hết hạn lưu" | AC-079, AC-080 |
-| FR-027 · UC-011 · P0 (Phase 2) | SCR-013 → API-025 | `requireRole(HR)`, `assertNotSelf`; lý do bắt buộc; chèn `attendance_events` `source = PROXY`, giờ = `now()`; `no_suitable_device = true` → tính như chấm thường (hộp, dư công); khác → như bù công (giữ chuỗi trong hạn mức, không điểm) (BR-023) | Bản ghi nhãn CH | AC-090 → AC-093 |
+| ~~FR-027 · UC-011~~ — **Bỏ 16/11/2026** | — (SCR-013, API-025, PER-007 gỡ; migration `remove_proxy_check` bỏ `source = PROXY` và `users.no_suitable_device`) | Không ai chấm thay người khác. Quên / hỏng máy → đơn bù công FR-025 (API-029, API-033), tính như BR-022 | — | ~~AC-090 → AC-093~~ → AC-130 |
 | FR-028 · UC-012 · P0 (Phase 2) | SCR-014 → API-026 | `requireRole(HR)`; transaction: tạo `incidents` + `incident_users` (khi phạm vi danh sách), chèn sự kiện `source = INCIDENT` cho người được chọn theo giờ mặc định 08:30 / 17:30 hoặc HR nhập; không tính hạn mức bù công, giữ chuỗi, giữ hộp treo (BR-024, A-53) | Ngày ký hiệu SC | AC-094, AC-095 |
 | FR-029 · UC-012 · P0 (Phase 2) | SCR-009 → API-027; SCR-014 → API-028 | Lưu `error_reports` (mô tả, giờ, user agent, mã lỗi cuối do client giữ); HR xem, đánh dấu đã xử lý | Báo lỗi tới HR | AC-096 |
 
@@ -205,7 +208,7 @@ Chung cho mọi thao tác ghi: (1) `requireUser()` / `requireRole()` theo §3.3;
 | FR · UC · P | Entry point | Processing logic (server) | Output | Expected behavior |
 |---|---|---|---|---|
 | FR-025 · UC-010 · P0 (Phase 2) | SCR-008 → API-029 | Ngày cần bù là ngày làm việc trong 3 ngày làm việc gần nhất (BR-022, A-46); giờ đề nghị trong 07:30–20:00 giờ VN; tạo `correction_requests` `PENDING` | Đơn "Chờ duyệt" | AC-083, AC-084, AC-085 |
-| FR-026 · UC-010/015/016 · P0 (Phase 2) | SCR-012 → API-033; SCR-008 → API-032 | API-033: `requireRole(HR)`, `assertNotSelf`; transaction: `PENDING → APPROVED/REJECTED` có điều kiện (từ chối phải có `review_note`, BR-027); bù công được duyệt → chèn sự kiện `source = CORRECTION`, vô hiệu sự kiện sai (`voided_at`) nếu thay thế; tính lại mốc chuỗi (FR-016). API-032: người tạo hủy khi `PENDING` | Trạng thái đơn; công, chuỗi tính lại | AC-086 → AC-089 |
+| FR-026 · UC-010/015/016 · P0 (Phase 2) | SCR-012 `/team/requests` → API-033; SCR-008 → API-032 | API-033: `requireRole(MANAGER)`, `assertNotSelf`; transaction khoá `users` của người tạo đơn rồi kiểm `users.manager_id = actor` (BR-034, sai → `FORBIDDEN`); `PENDING → APPROVED/REJECTED` có điều kiện (từ chối phải có `review_note`, BR-027); bù công được duyệt → chèn sự kiện `source = CORRECTION`, vô hiệu sự kiện sai (`voided_at`) nếu thay thế; tính lại mốc chuỗi (FR-016). API-032: người tạo hủy khi `PENDING` | Trạng thái đơn; công, chuỗi tính lại | AC-086 → AC-089 |
 | FR-033 · UC-015 · P0 (Phase 3) | SCR-008 → API-030 | `leave_requests(from_date, to_date, part FULL/AM/PM, leave_type)`; nửa ngày chỉ một ngày; không trùng ngày với đơn nghỉ/công tác `PENDING`/`APPROVED` khác (BR-025, kiểm trong transaction có khoá `users`) | Đơn "Chờ duyệt"; khi duyệt: P / P½ | AC-105, AC-106, AC-107 |
 | FR-034 · UC-016 · P0 (Phase 3) | SCR-008 → API-031 | `business_trip_requests(from_date, to_date, destination, purpose)`; kiểm trùng như FR-033; khi duyệt: mỗi ngày làm việc trong khoảng = CT 1 công, giữ chuỗi, không điểm (BR-026) | Đơn "Chờ duyệt" | AC-108 |
 
@@ -215,8 +218,8 @@ Chung cho mọi thao tác ghi: (1) `requireUser()` / `requireRole()` theo §3.3;
 |---|---|---|---|---|
 | FR-013 · UC-003/004/008 · P0 | API-016 (output); SCR-019 → API-038, API-039 | Chọn ngẫu nhiên một câu `greetings` đang bật theo `kind` MORNING/GOODBYE; thay biến `{ten}`, `{chuoi}`, `{diem}`, `{gio_lam}`; kho trống → câu mặc định trong code | Lời chúc trên SCR-003 | AC-039, AC-040, AC-041 |
 | FR-014 · UC-003 · P0 | Trong transaction API-016 (IN) và API-016 (OUT) | IN: điều kiện quay (ngày làm việc, IN đầu tiên, ≤ 09:00, không thiếu selfie, không nửa phép, ngân sách chưa tạm dừng) (BR-010); số ngẫu nhiên `crypto.randomInt` ở server theo bảng xác suất của `reward_rule_sets` hiệu lực; Jackpot: khoá advisory theo tháng, đếm công ty ≤ 5, người ≤ 1; áp trần tháng 150 (cắt phần vượt); chèn `reward_boxes` `PENDING`. OUT: đủ công → `CREDITED` + giao dịch `BOX`; thiếu → `CANCELLED` (OUT sau đủ công → `CREDITED` lại) (BR-011) | Hiệu ứng mở hộp; "Treo" → "Đã cộng"/"Đã hủy" | AC-042 → AC-047 |
-| FR-015 · UC-004 · P0 | Trong transaction API-016 (OUT) | Phút dư = phút làm thực − 480 → bậc thang (BR-012); chỉ ngày làm việc, nguồn PASSKEY/DEVICE_EXCEPTION/PROXY (người không có máy); mục tiêu ngày = min(bậc, 12, trần tháng còn lại); chèn giao dịch `OVERTIME` bằng **chênh lệch** với tổng đã ghi cho ngày đó | "⏱ +n điểm" | AC-048 → AC-053 |
-| FR-016 · UC-005/007 · P0 | `engine/streak.ts`; gọi sau API-016 (OUT), API-033, API-025, API-026; hiển thị API-017, API-036 | Duyệt ngược từ hôm nay theo ngày làm việc: +1 Đúng giờ; giữ: T7, CN, lễ, phép/công tác/sự cố; bù công & chấm hộ (quên máy) giữ tối đa 2 lần/tháng; đứt: đi muộn, thiếu công, vắng, đơn từ chối (BR-013). Mốc: tập mức đã trả của chuỗi hiện tại = các giao dịch `STREAK` có `work_date` trong chuỗi; chỉ trả mức chưa có (BR-014) | 🔥 n ngày, lịch T2–T6 2 tuần, mốc tiếp theo | AC-054 → AC-060 |
+| FR-015 · UC-004 · P0 | Trong transaction API-016 (OUT) | Phút dư = phút làm thực − 480 → bậc thang (BR-012); chỉ ngày làm việc, nguồn PASSKEY/DEVICE_EXCEPTION (không bù công, sự cố); mục tiêu ngày = min(bậc, 12, trần tháng còn lại); chèn giao dịch `OVERTIME` bằng **chênh lệch** với tổng đã ghi cho ngày đó | "⏱ +n điểm" | AC-048 → AC-053 |
+| FR-016 · UC-005/007 · P0 | `engine/streak.ts`; gọi sau API-016 (OUT), API-033, API-026; hiển thị API-017, API-036 | Duyệt ngược từ hôm nay theo ngày làm việc: +1 Đúng giờ; giữ: T7, CN, lễ, phép/công tác/sự cố; bù công (kể cả quên / hỏng máy) giữ tối đa 2 lần/tháng; đứt: đi muộn, thiếu công, vắng, đơn từ chối (BR-013). Mốc: tập mức đã trả của chuỗi hiện tại = các giao dịch `STREAK` có `work_date` trong chuỗi; chỉ trả mức chưa có (BR-014) | 🔥 n ngày, lịch T2–T6 2 tuần, mốc tiếp theo | AC-054 → AC-060 |
 | FR-017 · UC-005/007 · P0 | `engine/tier.ts`; API-017, API-036 | Ngày phải đi làm, tỉ lệ, hạng (BR-015) tính khi đọc từ ngày bắt đầu dùng app; ngưỡng tháng 11/2026 ≥ 8 ngày (A-34) | Hạng tạm tính + còn thiếu | AC-061, AC-062 |
 | FR-018 · UC-006 · P0 | `ensureMonthClosed()` gọi đầu mọi request đã đăng nhập (rẻ: đọc `month_closings`) | Tháng trước chưa có `month_closings` → transaction có khoá advisory: chèn `month_closings` (`ON CONFLICT DO NOTHING`, 0 dòng → dừng), tính hạng từng người, chèn `monthly_tiers` (snapshot) + giao dịch `TIER` (BR-015, A-51) | Hạng chốt; chúc mừng Telegram (FR-032) | AC-063 → AC-066 |
 | FR-019 · UC-007 · P0 | SCR-006 → API-036; SCR-016 → API-040 | Số dư = tổng `point_transactions` (khi đọc, ADR-007); khả dụng = số dư − tổng phiếu `HELD` còn hạn; lịch sử phân trang; API-040 (HR) điều chỉnh tay: lý do bắt buộc, `assertNotSelf`, giao dịch `ADJUSTMENT` (BR-017) | Số dư, lịch sử, sắp hết hạn (sau hạn) | AC-067, AC-068 |
@@ -227,15 +230,16 @@ Chung cho mọi thao tác ghi: (1) `requireUser()` / `requireRole()` theo §3.3;
 | FR · UC · P | Entry point | Processing logic (server) | Output | Expected behavior |
 |---|---|---|---|---|
 | FR-035 · UC-017 · P0 (Phase 3) | SCR-007 → API-041 | `computeDay()` cho từng ngày của tháng, chỉ người đang đăng nhập (Owner) | Lịch tháng có ký hiệu, giờ vào/ra | AC-109 |
-| FR-036 · UC-017 · P0 (Phase 3) | SCR-015 → API-042 | `requireRole(HR)`; mọi người không `attendance_exempt` × ngày trong tháng; lọc theo tên; tổng công, phép, đi muộn, phút thiếu/dư, số bù công, chấm hộ | Bảng công tháng | AC-110, AC-111 |
-| FR-037 · UC-017 · P0 (Phase 3) | SCR-015 → API-043 | `requireRole(HR)`; exceljs 2 sheet theo mẫu PROPOSAL Phụ lục A.13; cùng hàm tính với API-042 (khớp màn hình); tên file `bang-cong-YYYY-MM.xlsx` | File Excel | AC-112 |
+| BR-036 · kỳ công | SCR-007, SCR-015, API-041 → API-043 | `periodBounds("YYYY-MM")` = 28 tháng trước → 27 (engine/timesheet.ts); mặc định kỳ chứa hôm nay (`periodOf`). Khoá: `isLocked(ngày, hôm nay)` khi ngày ≤ `lockedThrough(hôm nay)` → `submitRequest` / `cancelRequest` / `reviewRequest` / `createIncident` báo `PERIOD_LOCKED`; danh sách đơn hiện "Quá hạn chốt công". Phần thưởng (hạng, trần điểm, ngân sách) giữ tháng dương lịch | Bảng công / Excel / lịch theo kỳ | AC-133 |
+| FR-036 · UC-017 · P0 (Phase 3) | SCR-015 → API-042 | `requirePermission("timesheet.view")` (HR, BOD); mọi người không `attendance_exempt` × ngày của **kỳ 28 → 27**; lọc tên, công ty, phòng ban; ô mở SCR-016 chỉ khi có `timesheet.detail` (HR — selfie, BR-020); tổng công, phép, đi muộn, phút thiếu, phút dư, bù công | Bảng công kỳ | AC-110, AC-111 |
+| FR-037 · UC-017 · P0 (Phase 3) | SCR-015 → API-043 | `can("timesheet.view")`; exceljs 2 sheet theo mẫu Phụ lục A.13, kỳ 28 → 27, thêm cột Công ty, Phòng ban, Vị trí; lọc theo `?company=&department=` như màn hình | File `bang-cong-ky-YYYY-MM.xlsx` | AC-112 |
 
 **MOD-06 Notifications (mở rộng)**
 
 | FR · UC · P | Entry point | Processing logic (server) | Output | Expected behavior |
 |---|---|---|---|---|
 | FR-030 · UC-014 · P1 | SCR-009 → API-044, API-046; bot → API-045 | API-044 tạo `telegram_link_codes` (16 byte ngẫu nhiên, 10 phút) và link `t.me/<bot>?start=<code>`; API-045 kiểm header `X-Telegram-Bot-Api-Secret-Token`; `/start <code>`: tiêu mã (cập nhật có điều kiện `used_at IS NULL AND expires_at > now()`), upsert `telegram_links`; `/stop` hoặc API-046 xoá liên kết (BR-028) | "Đã kết nối" / "Mã hết hạn" | AC-097, AC-098, AC-099 |
-| FR-031 · UC-014 · P1 | Sau commit API-016, API-025, API-026; nút → API-045 | Gửi `sendMessage` chờ tối đa 3 s, lỗi chỉ ghi log (ADR-005); nội dung tối thiểu; nút "Không phải tôi" mang `callback_data = eventId.HMAC`; API-045 kiểm HMAC và `chat_id` thuộc chủ sự kiện → đặt `not_me_reported_at`, tạo `error_reports` cho HR | Tin biên nhận ≤ 1 phút (A-50) | AC-100 → AC-103 |
+| FR-031 · UC-014 · P1 | Sau commit API-016, API-026; nút → API-045 | Gửi `sendMessage` chờ tối đa 3 s, lỗi chỉ ghi log (ADR-005); nội dung tối thiểu; nút "Không phải tôi" mang `callback_data = eventId.HMAC`; API-045 kiểm HMAC và `chat_id` thuộc chủ sự kiện → đặt `not_me_reported_at`, tạo `error_reports` cho HR | Tin biên nhận ≤ 1 phút (A-50) | AC-100 → AC-103 |
 | FR-032 · UC-014 · P1 | Sau commit khi có giao dịch `STREAK`, Jackpot, `TIER` | Như FR-031, mẫu tin chúc mừng | Tin chúc mừng | AC-104 |
 | FR-038 · UC-014 · P1 (Phase 3+) | Sau commit API-007, API-029 → API-031, API-049 | Gửi cho mọi người có vai trò HR (thiết bị, đơn) hoặc `SOLACE_STAFF` (phiếu) đã liên kết; nút URL mở đúng màn hình, **không** có nút duyệt | Tin báo việc | AC-113 |
 
@@ -243,9 +247,10 @@ Chung cho mọi thao tác ghi: (1) `requireUser()` / `requireRole()` theo §3.3;
 
 | FR · UC · P | Entry point | Processing logic (server) | Output | Expected behavior |
 |---|---|---|---|---|
-| FR-039 · UC-018 · P1 | SCR-021 → API-047; SCR-022 → API-048; SCR-010 (đọc) | `solace_items(name, price_vnd, is_addon, availability)`; giá điểm = ⌈giá ÷ hệ số ÷ 10⌉ × 10 với hệ số 100 đ/điểm từ quy tắc hiệu lực, **tính khi đọc** (BR-029); món phụ thu và Tạm hết không có nút đổi | Danh mục có giá điểm | AC-114 |
+| FR-039 · UC-018 · P1 | SCR-021 `/solace/catalog` (Quản lý Solace) → API-047; SCR-022 → API-048; SCR-010 (đọc) | `solace_items(name, price_vnd, is_addon, availability)`; giá điểm = ⌈giá ÷ hệ số ÷ 10⌉ × 10 với hệ số 100 đ/điểm từ quy tắc hiệu lực, **tính khi đọc** (BR-029); món phụ thu và Tạm hết không có nút đổi | Danh mục có giá điểm | AC-114 |
 | FR-040 · UC-018 · P1 | SCR-010 → API-049; SCR-022 → API-050 | API-049 transaction: khoá `users`, kiểm khả dụng ≥ giá, ≤ 2 phiếu `HELD`/`DELIVERED` hôm nay, món còn hàng; tạo `redemptions` `HELD` (snapshot giá đ và giá điểm, `qr_token` ngẫu nhiên, 15 phút). API-050 (`SOLACE_STAFF`): `HELD → DELIVERED` có điều kiện `expires_at > now()` + chèn giao dịch `REDEMPTION` âm cùng transaction; phiếu quá hạn đọc là `EXPIRED` và được đánh dấu khi gặp (BR-029) | Phiếu QR đếm ngược; "Đã giao" | AC-115 → AC-119 |
 | FR-041 · UC-018 · P1 | SCR-017 → API-052; SCR-019 → API-053 | Tổng hợp theo tháng: điểm phát theo `source`, điểm đã đổi, quy tiền (× 100 đ), món đổi nhiều; so `monthly_budgets`: ≥ 80% → cảnh báo; ≥ 100% → `on_exceed` WARN hoặc PAUSE_BOX (FR-014 không quay) (BR-030) | Báo cáo + cảnh báo | AC-120 |
+| FR-048 · UC-023 · P0 (16/11/2026) | SCR-024 `/hr/employees` → API-057, API-058; SCR-025 `/hr/organization` → API-059 → API-064; SCR-012 `/team/requests` (manager) | `requirePermission("employee.manage")`; API-058 khoá `users` của nhân viên, `assertNotSelf`; phòng ban phải thuộc công ty (kiểm + FK ghép `(department_id, company_id)` + CHECK); manager ≠ chính người đó, không vòng (trigger); "Hoàn tất onboarding" (hoặc đã onboarding) bắt buộc đủ công ty, phòng ban, vị trí, manager (BOD được trống) rồi đặt `onboarded_at`, `onboarded_by_id` (BR-035), audit `user.onboard`; lưu nháp cho phép thiếu. Chọn phòng ban → gợi ý trưởng phòng làm manager (client). Danh mục: tên không trùng (không phân biệt hoa thường, phòng ban trong cùng công ty), xoá khi không còn người / phòng ban | Danh sách Chờ onboarding / Chưa đăng ký thiết bị / Tất cả; form trong ngăn phải; manager thấy Đơn chờ duyệt | AC-127, AC-131, AC-132, AC-134 |
 
 ### 2.4 Business Workflow
 
@@ -365,7 +370,7 @@ sequenceDiagram
 | Exception | Tự duyệt | `SELF_ACTION_FORBIDDEN` |
 | Exception | Duyệt đơn đã xử lý / đã hủy | Cập nhật có điều kiện 0 dòng → `INVALID_STATE` |
 
-UC-011, UC-012, UC-013, UC-014, UC-018: luồng một bước ghi, đặc tả ở thẻ FR §2.3 và §4.8; ngoại lệ → mã lỗi §5.6 (`REASON_REQUIRED`, `SELF_ACTION_FORBIDDEN`, `LINK_CODE_EXPIRED`, `INSUFFICIENT_POINTS`, `DAILY_REDEMPTION_LIMIT`, `VOUCHER_EXPIRED`, `VOUCHER_USED`).
+UC-012, UC-013, UC-014, UC-018: luồng một bước ghi, đặc tả ở thẻ FR §2.3 và §4.8; ngoại lệ → mã lỗi §5.6 (`REASON_REQUIRED`, `SELF_ACTION_FORBIDDEN`, `LINK_CODE_EXPIRED`, `INSUFFICIENT_POINTS`, `DAILY_REDEMPTION_LIMIT`, `VOUCHER_EXPIRED`, `VOUCHER_USED`).
 
 ### 2.5 State Management
 
@@ -411,7 +416,7 @@ stateDiagram-v2
 
 | Entity / Value object | Type | Key attributes | Relationships | Module |
 |---|---|---|---|---|
-| User | Entity | sso_subject, email, employee_code, cờ không có máy, không chấm công | 1–n UserRole, Device, AttendanceEvent, PointTransaction | MOD-00 |
+| User | Entity | sso_subject, email, employee_code, không chấm công | 1–n UserRole, Device, AttendanceEvent, PointTransaction | MOD-00 |
 | Device | Entity (aggregate root) | credential, khóa thiết bị, trạng thái | n–1 User | MOD-01 |
 | DeviceException | Entity | khoảng hiệu lực ≤ 14 ngày | n–1 User | MOD-01 |
 | PolicyVersion, PolicyAcceptance | Entity | phiên bản, ngày hiệu lực; thời điểm đồng ý | n–n User | MOD-01 |
@@ -455,7 +460,7 @@ stateDiagram-v2
 | BR-020 Selfie | Business rule | API-016 (IN đầu ngày); `selfies.expires_at = created_at + 60 ngày`; cron API-024 | `VALIDATION_ERROR` (ảnh quá lớn/sai loại) |
 | BR-021 Đồng ý nội quy | Business rule | `requirePolicyAccepted()` ở API-015, API-016, API-006 | `POLICY_NOT_ACCEPTED` |
 | BR-022 Bù công | Business rule | API-029: hạn 3 ngày làm việc (engine workday), giờ 07:30–20:00; hạn mức giữ chuỗi trong `engine/streak.ts` | `REQUEST_DEADLINE_PASSED` / `TIME_OUT_OF_RANGE` |
-| BR-023 Chấm hộ | Business rule | API-025: `reason` NOT NULL (`CHECK`), `assertNotSelf` | `REASON_REQUIRED` / `SELF_ACTION_FORBIDDEN` |
+| ~~BR-023 Chấm hộ~~ — **Bỏ 16/11/2026** | Business rule | Không có API chấm thay; enum `event_source` không còn PROXY | — |
 | BR-024 Sự cố | Business rule | API-026: `CHECK (ends_at > starts_at)`; sự kiện `source='INCIDENT'` | `VALIDATION_ERROR` |
 | BR-025 Nghỉ phép | Business rule | `CHECK (part = 'FULL' OR from_date = to_date)`, `CHECK (from_date <= to_date)`; `EXCLUDE` trùng trong `leave_requests`; trùng chéo với công tác kiểm trong transaction khoá `users` | `REQUEST_OVERLAP` |
 | BR-026 Công tác | Business rule | Như BR-025 cho `business_trip_requests` | `REQUEST_OVERLAP` |
@@ -463,6 +468,10 @@ stateDiagram-v2
 | BR-028 Telegram | Business rule | MOD-06: chỉ gửi khi có `telegram_links`; mẫu tin cố định; timeout 3 s; mã liên kết một lần 10 phút | `LINK_CODE_EXPIRED` |
 | BR-029 Đổi quà | Business rule | API-049 trong transaction khoá `users`; API-050 cập nhật có điều kiện; `CHECK (price_vnd > 0)` | `INSUFFICIENT_POINTS` / `DAILY_REDEMPTION_LIMIT` / `ITEM_UNAVAILABLE` / `VOUCHER_EXPIRED` / `VOUCHER_USED` |
 | BR-030 Ngân sách | Business rule | API-052 tính; FR-014 đọc trạng thái tạm dừng | — (cảnh báo trên SCR-017) |
+| BR-034 Người duyệt đơn | Business rule / Data integrity | API-033 kiểm `users.manager_id = actor` trong transaction sau `lockUser`; `CHECK (manager_id <> id)`; trigger `users_manager_no_cycle` (đệ quy ≤ 100 cấp) | `FORBIDDEN`; lỗi ô `managerId` ở API-058 |
+| BR-035 Onboarding trước thiết bị | Business rule | `startDeviceRegistration` / `finishDeviceRegistration` / `approveDevice` / `grantDeviceException` kiểm `users.onboarded_at`; CHECK `onboarded_by_id ⇒ onboarded_at`, `department_id ⇒ company_id` | `NOT_ONBOARDED` |
+| BR-036 Chốt công ngày 27 | Business rule | `assertPeriodOpen()` trong `features/requests/requests.ts`, kiểm ngày trong `createIncident` | `PERIOD_LOCKED` |
+| ADR-016 BOD không chấm công | Data integrity | Trigger `user_roles_sync_bod` (AFTER INSERT/UPDATE/DELETE `user_roles`) đặt `users.attendance_exempt` = có vai trò BOD | — |
 | BR-031 Giờ Việt Nam | Validation rule | `timestamptz` UTC; `work_date` theo `Asia/Ho_Chi_Minh` (§4.3); `@date-fns/tz` | — |
 | BR-032 Phạm vi dữ liệu | Constraint | `scopeWhere(user)` mọi query; `requireRole()` mọi action | `FORBIDDEN` (403) / `NOT_FOUND` |
 | Không sửa sự kiện chấm | Constraint | Không có action UPDATE `attendance_events` ngoài `voided_at` qua API-033 | — |
@@ -472,7 +481,7 @@ stateDiagram-v2
 | Integration | Type | Data exchanged | Direction · frequency | Failure handling |
 |---|---|---|---|---|
 | Mọi module → MOD-00 | Internal | user, roles | Đồng bộ, mỗi request | — |
-| MOD-02 → MOD-04 | Internal (gọi hàm trong cùng transaction) | kết quả ngày | Mỗi OUT, duyệt đơn, chấm hộ, sự cố | Rollback cùng transaction |
+| MOD-02 → MOD-04 | Internal (gọi hàm trong cùng transaction) | kết quả ngày | Mỗi OUT, duyệt đơn, sự cố | Rollback cùng transaction |
 | MOD-02/03/04/07 → MOD-06 | Internal (sau commit) | sự kiện miền §2.6 | Mỗi sự kiện | Lỗi chỉ log |
 | Fado SSO | External (OIDC) | danh tính, email | Mỗi lần đăng nhập | E1 UC-001 |
 | Storage nội bộ | External (S3 API) | ảnh selfie | 1 lần/người/ngày; xoá hằng ngày | Upload lỗi → `INTERNAL_ERROR`, không ghi lần chấm, cho thử lại; object mồ côi cron dọn [Giả định] |
@@ -496,10 +505,29 @@ stateDiagram-v2
 | Role (code) | Actor (BRD) | Description |
 |---|---|---|
 | `EMPLOYEE` | Nhân viên | Ngầm định cho mọi người dùng; thao tác dữ liệu của mình |
-| `HR` | HR | Duyệt thiết bị, đơn; chấm hộ; sự cố; bảng công; selfie; điều chỉnh điểm |
-| `ADMIN` | Admin hệ thống | Người dùng, vai trò, cấu hình, nhật ký, danh mục quà |
-| `SOLACE_STAFF` | Nhân viên quầy Solace | Xác nhận phiếu, cập nhật còn/hết |
-| `MANAGER` | Quản lý trực tiếp | Sau hạn (FR-048) — chưa tạo trong hạn |
+| `HR` | HR | Onboarding (công ty, phòng ban, vị trí, manager, mã NV), danh mục tổ chức; duyệt thiết bị; sự cố; giờ làm việc; bảng công (cả chi tiết, selfie); điều chỉnh điểm; báo cáo quà. Không duyệt đơn, không quản lý danh mục Solace |
+| `BOD` | BOD | Không chấm công (trigger, ADR-016); xem bảng công (không chi tiết ngày / selfie), báo cáo chi phí quà |
+| `ADMIN` | Admin hệ thống | Gán vai trò, cấu hình, nhật ký, ngân sách quà, báo cáo quà |
+| `SOLACE_MANAGER` | Quản lý Solace | Danh mục món, Còn / Tạm hết, xác nhận phiếu, báo cáo quà (đổi tên từ `SOLACE_STAFF` — migration `roles_bod_solace_manager`) |
+| `MANAGER` | Quản lý trực tiếp | **Suy ra** trong `getCurrentUser()`: có ít nhất một người `users.manager_id` = mình (ADR-015). Không lưu ở `user_roles`, Admin không gán; duyệt đơn của nhân viên mình (BR-034) |
+
+**Vai trò ≠ vị trí ≠ manager.** Vai trò (bảng trên) là nhóm quyền; nhiều người cùng một vai trò, một người nhiều vai trò (cộng dồn). Quyền của từng vai trò cố định ở `lib/permissions.ts` (ADR-017): code kiểm `requirePermission("...")` / `can()`, menu khu quản lý hiện theo quyền — đổi bộ quyền của vai trò chỉ sửa một chỗ. Vị trí (`positions`) là chức danh HR gán, **không** tham gia kiểm quyền. Người duyệt đơn đi theo `users.manager_id`.
+
+| Quyền (`lib/permissions.ts`) | Vai trò | PER |
+|---|---|---|
+| `employee.manage` | HR | PER-022 |
+| `device.review` | HR | PER-003, PER-004 |
+| `incident.manage` | HR | PER-008, PER-020 |
+| `schedule.manage` | HR | PER-011 |
+| `timesheet.view` | HR, BOD | PER-011 |
+| `timesheet.detail` | HR | PER-009, PER-012 |
+| `points.adjust` | HR | PER-013 |
+| `request.review` | MANAGER (suy ra) | PER-006 |
+| `rewards_report.view` | HR, ADMIN, BOD, SOLACE_MANAGER | PER-019 |
+| `budget.manage`, `settings.manage` | ADMIN | PER-015 |
+| `user_roles.manage` | ADMIN | PER-014 |
+| `audit.view` | ADMIN | PER-016 |
+| `solace.catalog`, `solace.counter` | SOLACE_MANAGER | PER-017, PER-018 |
 
 ### 3.3 Permission Matrix
 
@@ -510,22 +538,23 @@ stateDiagram-v2
 | PER-003 | `devices` | Duyệt / từ chối / thu hồi | ❌ | ✅ (trừ của mình) | ❌ | ❌ |
 | PER-004 | `device_exceptions` | Bật / thu hồi | ❌ | ✅ (trừ của mình) | ❌ | ❌ |
 | PER-005 | Đơn (3 bảng) | Tạo / hủy | ✅ (Owner) | ✅ (Owner) | ✅ (Owner) | ✅ (Owner) |
-| PER-006 | Đơn (3 bảng) | Duyệt / từ chối | ❌ | ✅ (trừ của mình) | ❌ | ❌ |
-| PER-007 | `attendance_events` (PROXY) | Chấm hộ | ❌ | ✅ (trừ cho mình) | ❌ | ❌ |
+| PER-006 | Đơn (4 bảng) | Duyệt / từ chối | Chỉ `MANAGER` — Team: đơn của người có `manager_id` = mình, trừ đơn của mình (BR-034, BR-001) | ❌ | ❌ | ❌ |
+| PER-007 | ~~`attendance_events` (PROXY)~~ | ~~Chấm hộ~~ — **Bỏ 16/11/2026** | ❌ | ❌ | ❌ | ❌ |
 | PER-008 | `incidents` | Khai báo | ❌ | ✅ | ❌ | ❌ |
 | PER-009 | `selfies` | Xem | ❌ | ✅ | ❌ | ❌ |
 | PER-010 | Lịch công cá nhân | Xem | ✅ (Owner) | ✅ | ✅ (Owner) | ✅ (Owner) |
-| PER-011 | Bảng công | Xem, xuất Excel | ❌ | ✅ | ❌ | ❌ |
+| PER-011 | Bảng công (kỳ 28 → 27) | Xem, xuất Excel | ❌ (BOD ✅ xem) | ✅ | ❌ | ❌ |
 | PER-012 | `point_transactions` | Xem ví | ✅ (Owner) | ✅ (Global) | ✅ (Owner) | ✅ (Owner) |
 | PER-013 | `point_transactions` | Điều chỉnh tay | ❌ | ✅ (trừ của mình, lý do) | ❌ | ❌ |
-| PER-014 | `users`, `user_roles` | Quản lý | ❌ | ❌ | ✅ (trừ vai trò của mình) | ❌ |
+| PER-014 | `user_roles` | Gán HR, BOD, Admin, Quản lý Solace | ❌ | ❌ | ✅ (trừ vai trò của mình) | ❌ |
 | PER-015 | Cấu hình (`office_networks`, `calendar_days`, `greetings`, `reward_rule_sets`, `policy_versions`, `monthly_budgets`) | Quản lý | ❌ | ❌ | ✅ | ❌ |
 | PER-016 | `audit_logs` | Xem | ❌ | ❌ | ✅ | ❌ |
-| PER-017 | `solace_items` | Quản lý / cập nhật còn-hết | ❌ | ❌ | ✅ | ✅ (chỉ còn-hết) |
+| PER-017 | `solace_items` | Quản lý món / còn-hết | ❌ | ❌ | ❌ | ✅ (Quản lý Solace) |
 | PER-018 | `redemptions` | Tạo (Owner) / xác nhận | ✅ tạo (Owner) | ✅ tạo (Owner) | ✅ tạo (Owner) | ✅ tạo (Owner), ✅ xác nhận |
-| PER-019 | Báo cáo chi phí quà | Xem | ❌ | ✅ | ✅ | ❌ |
+| PER-019 | Báo cáo chi phí quà | Xem | ❌ (BOD ✅) | ✅ | ✅ | ✅ |
 | PER-020 | `error_reports` | Gửi (Owner) / xem | ✅ gửi | ✅ gửi, xem | ✅ gửi | ✅ gửi |
 | PER-021 | `telegram_links` | Kết nối / hủy | ✅ (Owner) | ✅ (Owner) | ✅ (Owner) | ✅ (Owner) |
+| PER-022 | `users` (công ty, phòng ban, vị trí, manager, mã NV, onboarding), `companies`, `departments`, `positions` | Xem / sửa | ❌ | ✅ (trừ dòng của mình — BR-001) | ❌ | ❌ |
 
 Người giữ cả `HR` và `ADMIN` vẫn bị `assertNotSelf()` chặn khi thao tác cho chính mình. Quyền ở đây không rộng hơn BRD 2.3.5; PER-015 cho `policy_versions` và `monthly_budgets` là suy ra từ dòng "Cấu hình" của BRD 2.3.5 [Giả định A-54].
 
@@ -535,7 +564,8 @@ Người giữ cả `HR` và `ADMIN` vẫn bị `assertNotSelf()` chặn khi tha
 |---|---|---|---|
 | Global | Toàn bộ dữ liệu công | HR (dữ liệu công), ADMIN (cấu hình, nhật ký) | Không lọc; vẫn qua `assertNotSelf` |
 | Organization | Không áp dụng — một tổ chức | — | — |
-| Department | Không áp dụng trong hạn — FR-048 sau hạn | (MANAGER) | `where: { managerId }` (sau hạn) |
+| Team | Đơn của nhân viên nhận mình là quản lý trực tiếp (BR-034) | MANAGER | `where: { user: { managerId: me } }` (`features/requests/requests.ts`); duyệt kiểm lại `manager_id` trong transaction |
+| Department | Không áp dụng trong hạn — phòng ban sau hạn | — | — |
 | User / Owner | Dữ liệu của chính mình | EMPLOYEE; ADMIN với dữ liệu công; SOLACE_STAFF với dữ liệu công | `where: { userId: me }` |
 
 Mọi truy vấn danh sách và chi tiết đi qua `scopeWhere(user, resource)`; truy cập ngoài phạm vi trả `NOT_FOUND` cho chi tiết, `FORBIDDEN` cho chức năng không có quyền (AC-004, AC-068, AC-079, AC-111).
@@ -547,7 +577,7 @@ Mọi truy vấn danh sách và chi tiết đi qua `scopeWhere(user, resource)`;
 | Access restrictions | Least privilege; mọi trang và action gọi `requireUser()` / `requireRole()`; `assertNotSelf()` cho §3.3 "(trừ của mình)"; route cron và webhook kiểm secret riêng; giới hạn tần suất API-015/016 (10 lần/phút/người) [Giả định] |
 | Chống chấm từ xa (PROPOSAL §1.8) | Passkey + khóa thiết bị (L-03); IP văn phòng chỉ lấy từ proxy tin cậy (ADR-010, AC-025); danh sách BLOCK cho IP đi ra của VPN (REQ-37, L-01); L-02 chấp nhận rủi ro tới khi IT chặn (Q-21, R-05) |
 | Data protection | Dữ liệu cá nhân: selfie (chỉ HR, presigned 5 phút, xoá 60 ngày), IP, liên kết Telegram; dữ liệu sinh trắc **không** tới server; HTTPS; không ghi IP đầy đủ, ảnh, token vào log; tin Telegram tối thiểu (BR-028); Nghị định 13/2023/NĐ-CP, Luật Bảo vệ dữ liệu cá nhân 2025 (C-04); điều khoản đồng ý FR-024 |
-| Audit logging | `audit_logs` (chỉ thêm, trigger chặn sửa/xoá — ADR-014): duyệt/từ chối/thu hồi thiết bị, ngoại lệ, duyệt đơn, chấm hộ, sự cố, điều chỉnh điểm, đổi vai trò, đổi cấu hình, lần thử bị BR-001 chặn |
+| Audit logging | `audit_logs` (chỉ thêm, trigger chặn sửa/xoá — ADR-014): duyệt/từ chối/thu hồi thiết bị, ngoại lệ, duyệt đơn, sự cố, điều chỉnh điểm, đổi vai trò, đổi cấu hình, lần thử bị BR-001 chặn |
 | Secrets management | Chỉ trong biến môi trường; `.env.example` chỉ có tên biến; callback Telegram ký HMAC |
 
 ---
@@ -597,8 +627,12 @@ Mọi bảng có `id uuid PK` (trừ khi ghi khác), `created_at`, `updated_at t
 
 | Table | Columns (kiểu · ràng buộc) | FR |
 |---|---|---|
-| `users` | `sso_subject text UNIQUE NOT NULL` · `email citext UNIQUE NOT NULL` · `full_name text NOT NULL` · `employee_code text UNIQUE NULL` (Q-25) · `no_suitable_device bool NOT NULL default false` · `attendance_exempt bool NOT NULL default false` · `first_seen_on date NOT NULL` (ngày bắt đầu dùng app, BR-015) | FR-001, FR-002 |
-| `user_roles` | PK `(user_id FK, role enum Role)`; `Role` = HR, ADMIN, SOLACE_STAFF (MANAGER sau hạn) | FR-002 |
+| `users` | `sso_subject text UNIQUE NOT NULL` · `email citext UNIQUE NOT NULL` · `full_name text NOT NULL` · `employee_code text UNIQUE NULL` (Q-25) · `attendance_exempt bool NOT NULL default false` · `first_seen_on date NOT NULL` (ngày bắt đầu dùng app, BR-015) · `position_id uuid NULL FK positions RESTRICT` · `manager_id uuid NULL FK users RESTRICT` + `CHECK (manager_id <> id)` + trigger `users_manager_no_cycle` (BR-034) | FR-001, FR-002, FR-048 |
+| `positions` | `name text UNIQUE NOT NULL` (`CHECK` không rỗng, không thừa khoảng trắng, ≤ 100) · `sort_order int` · seed BOD, Quản lý, Trưởng nhóm, Nhân viên, Thực tập sinh (migration `employees_positions_managers`) | FR-048 |
+| `companies` | `name text UNIQUE NOT NULL` (CHECK không rỗng, ≤ 100) · seed "Fado" (migration `companies_departments_onboarding`) | FR-048 |
+| `departments` | `company_id FK NOT NULL` · `name` · `head_id FK users NULL` (trưởng phòng) · UNIQUE `(company_id, name)` · UNIQUE `(id, company_id)` (đích FK ghép) | FR-048 |
+| `users` (thêm 16/11) | `company_id FK` · `department_id` + FK ghép `(department_id, company_id) → departments(id, company_id)` · CHECK `department_id ⇒ company_id` · `onboarded_at timestamptz NULL`, `onboarded_by_id FK` (CHECK người bấm ⇒ thời điểm) — BR-035; `attendance_exempt` chỉ trigger ghi theo vai trò BOD (ADR-016) | FR-048, FR-002 |
+| `user_roles` | PK `(user_id FK, role enum Role)`; `Role` = HR, ADMIN, BOD, SOLACE_MANAGER (MANAGER không lưu — suy ra từ `manager_id`, ADR-015); trigger `user_roles_sync_bod` | FR-002 |
 | `audit_logs` | `actor_id FK users NULL` · `action text NOT NULL` · `target_type text` · `target_id uuid` · `before jsonb` · `after jsonb` · `reason text` | FR-004 |
 
 **MOD-01**
@@ -618,7 +652,7 @@ Mọi bảng có `id uuid PK` (trừ khi ghi khác), `created_at`, `updated_at t
 |---|---|---|
 | `office_networks` | `cidr cidr UNIQUE NOT NULL` · `kind enum (ALLOW, BLOCK)` · `label text` | FR-010 |
 | `calendar_days` | PK `date date` · `kind enum (HOLIDAY, COMPENSATORY_OFF, MAKEUP_WORKDAY)` · `name text` | FR-012 |
-| `attendance_events` | `user_id FK NOT NULL` · `kind enum (IN, OUT)` · `occurred_at timestamptz NOT NULL` · `work_date date` = ngày VN của `occurred_at` (generated column, §4.6) · `source enum (PASSKEY, DEVICE_EXCEPTION, PROXY, CORRECTION, INCIDENT)` · `device_id FK NULL` · `ip inet NULL` · `selfie_missing bool NOT NULL default false` · `not_me_reported_at NULL` · `created_by_id FK users` · `reason text NULL` · `correction_request_id FK NULL` · `incident_id FK NULL` · `voided_at`, `voided_by_id NULL` · `idempotency_key text UNIQUE NULL` | FR-008, FR-009, FR-025 → FR-028 |
+| `attendance_events` | `user_id FK NOT NULL` · `kind enum (IN, OUT)` · `occurred_at timestamptz NOT NULL` · `work_date date` = ngày VN của `occurred_at` (generated column, §4.6) · `source enum (PASSKEY, DEVICE_EXCEPTION, CORRECTION, INCIDENT)` · `device_id FK NULL` · `ip inet NULL` · `selfie_missing bool NOT NULL default false` · `not_me_reported_at NULL` · `created_by_id FK users` · `reason text NULL` · `correction_request_id FK NULL` · `incident_id FK NULL` · `voided_at`, `voided_by_id NULL` · `idempotency_key text UNIQUE NULL` | FR-008, FR-009, FR-025 → FR-028 |
 | `selfies` | `attendance_event_id FK UNIQUE NOT NULL` · `object_key text UNIQUE NOT NULL` · `size_bytes int CHECK > 0` · `expires_at timestamptz NOT NULL` · `deleted_at NULL` | FR-022, FR-023 |
 | `incidents` | `starts_at`, `ends_at timestamptz NOT NULL` · `scope enum (ALL, LIST)` · `description text NOT NULL` · `created_by_id FK` | FR-028 |
 | `incident_users` | PK `(incident_id FK CASCADE, user_id FK)` | FR-028 |
@@ -661,7 +695,7 @@ Mọi bảng có `id uuid PK` (trừ khi ghi khác), `created_at`, `updated_at t
 | `RequestStatus` | PENDING, APPROVED, REJECTED, CANCELLED | Chờ duyệt, Đã duyệt, Từ chối, Đã hủy |
 | `BoxStatus` | PENDING, CREDITED, CANCELLED | Treo, Đã cộng, Đã hủy |
 | `RedemptionStatus` | HELD, DELIVERED, EXPIRED | Đang giữ, Đã giao, Hết hạn |
-| `EventSource` | PASSKEY, DEVICE_EXCEPTION, PROXY, CORRECTION, INCIDENT | Tự chấm, Ngoại lệ thiết bị, Chấm hộ (CH), Bù công (BC), Sự cố (SC) |
+| `EventSource` | PASSKEY, DEVICE_EXCEPTION, CORRECTION, INCIDENT | Tự chấm, Ngoại lệ thiết bị, Bù công (BC), Sự cố (SC) — PROXY / Chấm hộ (CH) bỏ 16/11/2026 |
 | `TxSource` | BOX, OVERTIME, STREAK, TIER, ADJUSTMENT, REDEMPTION | Hộp điểm, Dư công, Mốc chuỗi, Hạng tháng, Điều chỉnh, Đổi quà |
 | `Tier` | DIAMOND, GOLD, SILVER, NONE | 💎 Kim cương, 🥇 Vàng, 🥈 Bạc, Không xét |
 | Ký hiệu ngày | X, M, ½, P, P½, CT, L, V; hậu tố ·BC ·CH ·SC | Theo PROPOSAL Phụ lục A.13 |
@@ -689,6 +723,9 @@ Mọi bảng nghiệp vụ đạt BCNF; ngoại lệ ghi ở cột Note.
 |---|---|---|---|---|
 | `users` | `id`; `sso_subject`; `email`; `employee_code` | mỗi khoá → mọi thuộc tính | BCNF | |
 | `user_roles` | `(user_id, role)` | — (toàn khoá) | BCNF | |
+| `positions` | `id`; `name` | mỗi khoá → mọi thuộc tính | BCNF | |
+| `companies` | `id`; `name` | mỗi khoá → mọi thuộc tính | BCNF | |
+| `departments` | `id`; `(company_id, name)` | mỗi khoá → mọi thuộc tính | BCNF | `(id, company_id)` UNIQUE chỉ làm đích FK ghép |
 | `devices` | `id`; `credential_id` | `credential_id → user_id, keys, status…` | BCNF | `transports` là danh sách chỉ đọc nguyên khối do WebAuthn trả, không lọc/ràng buộc → không vi phạm 1NF thực chất [Giả định]; `user_agent` snapshot |
 | `webauthn_challenges` | `id`; `challenge` | `challenge → user_id, purpose, expires_at, used_at` | BCNF | |
 | `device_exceptions` | `id` | `id → user_id, khoảng, lý do` | BCNF | |
@@ -724,7 +761,7 @@ Mọi bảng nghiệp vụ đạt BCNF; ngoại lệ ghi ở cột Note.
 | Referential | Mọi FK | `ON DELETE RESTRICT`; `CASCADE` chỉ `incident_users → incidents`; `selfies → attendance_events` RESTRICT | Không xoá dữ liệu có lịch sử |
 | Domain | `point_transactions` | `CHECK (amount <> 0)`; `CHECK (source <> 'ADJUSTMENT' OR reason IS NOT NULL)`; `CHECK ((source = 'REDEMPTION') = (amount < 0) OR source = 'ADJUSTMENT')` | BR-017 |
 | Domain | `device_exceptions` | `CHECK (valid_to > valid_from AND valid_to <= valid_from + interval '14 days')` | BR-018, A-43 |
-| Domain | `attendance_events` | `CHECK (source <> 'PROXY' OR reason IS NOT NULL)`; `CHECK (source NOT IN ('PASSKEY') OR device_id IS NOT NULL)` | BR-023, BR-003 |
+| Domain | `attendance_events` | `CHECK (source NOT IN ('PASSKEY') OR device_id IS NOT NULL)` (CHECK lý do chấm hộ gỡ cùng PROXY — 16/11/2026) | BR-003 |
 | Domain | `correction_requests` | `CHECK (requested_in_at IS NOT NULL OR requested_out_at IS NOT NULL)` | BR-022 |
 | Domain | Đơn (3 bảng) | `CHECK (status <> 'REJECTED' OR review_note IS NOT NULL)`; `CHECK (from_date <= to_date)` | BR-027, BR-025, BR-026 |
 | Domain | `leave_requests` | `CHECK (part = 'FULL' OR from_date = to_date)` | BR-025 |
@@ -752,7 +789,6 @@ Mọi thao tác ghi điểm khoá dòng `users` của người nhận (`SELECT �
 | Duyệt / từ chối đơn | API-033 / FR-026 | đơn, `attendance_events`, `point_transactions`, `audit_logs` | Cập nhật có điều kiện `status='PENDING'`; `users FOR UPDATE` của người tạo đơn; chèn CORRECTION, đặt `voided_at` sự kiện bị thay; tính lại mốc chuỗi | `INVALID_STATE`, `REASON_REQUIRED`, `SELF_ACTION_FORBIDDEN` |
 | Tạo đơn nghỉ / công tác | API-030, API-031 / FR-033, FR-034 | đơn | `users FOR UPDATE`; kiểm trùng chéo bảng còn lại; `EXCLUDE` giữ trùng cùng bảng | `REQUEST_OVERLAP` (cả khi `EXCLUDE` báo lỗi 23P01) |
 | Tạo đơn bù công | API-029 / FR-025 | `correction_requests` | Một dòng; idempotency | `CONFLICT` |
-| Chấm hộ | API-025 / FR-027 | `attendance_events`, `reward_boxes`, `point_transactions`, `audit_logs` | Như chấm vào/ra cho người được chấm (khoá `users` của họ) | Như trên |
 | Khai báo sự cố | API-026 / FR-028 | `incidents`, `incident_users`, `attendance_events`, `audit_logs` | Một tx; khoá `users` theo `id` tăng dần (tránh deadlock) | rollback hết |
 | Chốt tháng | FR-018 | `month_closings`, `monthly_tiers`, `point_transactions` | `pg_advisory_xact_lock(hashtext('close:'||YYYY-MM))`; `INSERT month_closings … ON CONFLICT DO NOTHING` (0 dòng → dừng); unique một phần TIER | Không cộng trùng |
 | Điều chỉnh điểm tay | API-040 / FR-019 | `point_transactions`, `audit_logs` | `users FOR UPDATE` | `SELF_ACTION_FORBIDDEN`, `REASON_REQUIRED` |
@@ -762,7 +798,7 @@ Mọi thao tác ghi điểm khoá dòng `users` của người nhận (`SELECT �
 | Lưu quy tắc điểm | API-037 / FR-020 | `reward_rule_sets`, `audit_logs` | Một dòng; `effective_from` UNIQUE | `RULES_LIMIT_EXCEEDED`, `CONFLICT` |
 
 - **Durability:** chỉ báo thành công sau khi commit; giữ cấu hình ghi bền mặc định.
-- **Idempotency:** `idempotency_key` UNIQUE trên `attendance_events` (API-016, API-025) và các bảng đơn (API-029 → API-031); trùng → trả kết quả cũ.
+- **Idempotency:** `idempotency_key` UNIQUE trên `attendance_events` (API-016) và các bảng đơn (API-029 → API-031); trùng → trả kết quả cũ.
 - **Không gọi bên ngoài trong transaction:** selfie upload trước; Telegram sau commit.
 
 ### 4.9 Migration & Data Lifecycle
@@ -783,7 +819,7 @@ Server Actions cho thao tác ghi và truy vấn từ giao diện; Route Handlers
 
 - **Naming:** action `verbNoun` (`submitCheck`); route REST kebab-case.
 - **Response:** `{ ok: true, data }` hoặc `{ ok: false, error: { code, message, fields? } }`.
-- **Idempotency:** `idempotencyKey` do client sinh cho API-016, API-025, API-029 → API-031, API-049.
+- **Idempotency:** `idempotencyKey` do client sinh cho API-016, API-029 → API-031, API-049.
 - **Pagination, sorting, filtering:** 20 dòng; mặc định `created_at desc`; bảng công lọc theo tháng và tên.
 
 ### 5.3 API Endpoint Specifications
@@ -793,7 +829,7 @@ Server Actions cho thao tác ghi và truy vấn từ giao diện; Route Handlers
 | API-001 | `/api/auth/login`, `/api/auth/callback`, `/api/auth/logout` | GET | Fado SSO BFF | — | Cookie phiên | Public | FR-001 |
 | API-002 | `listUsers` | Server Action | Danh sách người dùng + vai trò | `{ q?, page }` | `{ items }` | PER-014 | FR-002 |
 | API-003 | `setUserRoles` | Server Action | Gán vai trò | `{ userId, roles[] }` | `{ roles }` | PER-014 | FR-002 |
-| API-004 | `updateUserProfile` | Server Action | Mã NV, cờ không có máy, không chấm công | `{ userId, employeeCode?, noSuitableDevice?, attendanceExempt? }` | `{ user }` | PER-014 | FR-002 |
+| API-004 | ~~`updateUserProfile`~~ — thay bằng API-058 (HR, 16/11/2026) | — | — | — | — | — | — |
 | API-005 | `listAuditLogs` | Server Action | Nhật ký | `{ actorId?, action?, from?, to?, page }` | `{ items }` | PER-016 | FR-004 |
 | API-006 | `startDeviceRegistration` | Server Action | Options đăng ký Passkey | — | `PublicKeyCredentialCreationOptions` | PER-002 | FR-005 |
 | API-007 | `finishDeviceRegistration` | Server Action | Lưu thiết bị PENDING | `{ attestation, deviceKeyJwk?, label }` | `{ deviceId, status }` | PER-002 | FR-005, FR-021 |
@@ -814,7 +850,7 @@ Server Actions cho thao tác ghi và truy vấn từ giao diện; Route Handlers
 | API-022 | `deleteCalendarDay` | Server Action | Xoá ngày | `{ date }` | `{ ok }` | PER-015 | FR-012 |
 | API-023 | `getSelfieUrl` | Server Action | URL ảnh 5 phút | `{ eventId }` | `{ url }` / `SELFIE_EXPIRED` | PER-009 | FR-023 |
 | API-024 | `POST /api/cron/purge-selfies` | POST | Xoá ảnh quá 60 ngày, object mồ côi | Bearer `CRON_SECRET` | `{ deleted }` | Cron | FR-023 |
-| API-025 | `proxyCheck` | Server Action | HR chấm hộ | `{ userId, kind, reason, idempotencyKey }` | `{ event, day }` | PER-007 | FR-027 |
+| API-025 | ~~`proxyCheck`~~ | — | ~~HR chấm hộ~~ — **Bỏ 16/11/2026** | — | — | — | ~~FR-027~~ |
 | API-026 | `createIncident` | Server Action | Khai báo sự cố + bù hàng loạt | `{ startsAt, endsAt, scope, userIds?, inTime?, outTime?, description }` | `{ incidentId, affected }` | PER-008 | FR-028 |
 | API-027 | `submitErrorReport` | Server Action | Báo lỗi chấm công | `{ message, lastErrorCode?, clientInfo }` | `{ id }` | PER-020 | FR-029 |
 | API-028 | `listErrorReports` / `markErrorReportHandled` | Server Action | HR xem, đánh dấu | `{ page }` / `{ id }` | `{ items }` | PER-020 | FR-029 |
@@ -823,7 +859,7 @@ Server Actions cho thao tác ghi và truy vấn từ giao diện; Route Handlers
 | API-031 | `submitBusinessTripRequest` | Server Action | Đơn công tác | `{ fromDate, toDate, destination, purpose, idempotencyKey }` | `{ id, status }` | PER-005 | FR-034 |
 | API-032 | `cancelRequest` | Server Action | Hủy đơn đang chờ | `{ type, id }` | `{ status }` | PER-005 | FR-026 |
 | API-033 | `reviewRequest` | Server Action | Duyệt / từ chối | `{ type, id, decision, note? }` | `{ status }` | PER-006 | FR-026 |
-| API-034 | `listPendingRequests` | Server Action | Hàng chờ HR | `{ type?, page }` | `{ items }` | PER-006 | FR-026 |
+| API-034 | `listPendingRequests` | Server Action | Hàng chờ của quản lý trực tiếp (Team) | `{ managerId, type? }` | `{ items }` | PER-006 | FR-026, FR-048 |
 | API-035 | `listMyRequests` | Server Action | Đơn của tôi | `{ page }` | `{ items }` | PER-005 | FR-025, FR-033, FR-034 |
 | API-036 | `getMyRewards` | Server Action | Ví, lịch sử, chuỗi, hạng | `{ page }` | `{ balance, available, history, streak, tier }` | PER-012 | FR-016, FR-017, FR-019 |
 | API-037 | `saveRewardRuleSet` | Server Action (dùng bởi seed; UI sau hạn) | Lưu quy tắc mới | `{ config, effectiveFrom }` | `{ version }` | PER-015 | FR-020 |
@@ -836,8 +872,8 @@ Server Actions cho thao tác ghi và truy vấn từ giao diện; Route Handlers
 | API-044 | `createTelegramLinkCode` | Server Action | Link kết nối | — | `{ url, expiresAt }` | PER-021 | FR-030 |
 | API-045 | `POST /api/telegram/webhook` | POST | `/start`, `/stop`, callback "Không phải tôi" | Update Telegram; header secret | `200` | Telegram (secret) | FR-030, FR-031 |
 | API-046 | `unlinkTelegram` | Server Action | Hủy kết nối | — | `{ ok }` | PER-021 | FR-030 |
-| API-047 | `upsertSolaceItem` | Server Action | Quản lý món | `{ id?, name, priceVnd, isAddon, active }` | `{ item }` | PER-017 | FR-039 |
-| API-048 | `setItemAvailability` | Server Action | Còn / Tạm hết | `{ id, availability }` | `{ item }` | PER-017 | FR-039 |
+| API-047 | `upsertSolaceItem` | Server Action | Quản lý món | `{ id?, name, priceVnd, isAddon, active }` | `{ id }` | PER-017 (Quản lý Solace) | FR-039 |
+| API-048 | `setItemAvailability` | Server Action | Còn / Tạm hết | `{ id, availability }` | `{ id }` | PER-017 (Quản lý Solace) | FR-039 |
 | API-049 | `createRedemption` | Server Action | Tạo phiếu QR | `{ itemId, idempotencyKey }` | `{ id, qrToken, expiresAt, points }` | PER-018 | FR-040 |
 | API-050 | `confirmRedemption` | Server Action | Quầy xác nhận | `{ qrToken }` | `{ status, item, user }` | PER-018 | FR-040 |
 | API-051 | `listSolaceItems` | Server Action | Danh mục + giá điểm | — | `{ items }` | PER-018 | FR-039 |
@@ -846,6 +882,14 @@ Server Actions cho thao tác ghi và truy vấn từ giao diện; Route Handlers
 | API-054 | `GET /api/health` | GET | Healthcheck Coolify | — | `{ status }` | Public | — |
 | API-055 | `saveWorkSchedule` | Server Action | HR đặt giờ làm việc từ một ngày (M12-02) | `{ effectiveFrom, checkOpen, workStart, lateLimit, lunchStart, lunchEnd, workEnd, checkClose, note? }` ("HH:mm") | `{ id, effectiveFrom }` hoặc lỗi kèm `field` | PER-011 | FR-011, FR-008 |
 | API-056 | `deleteWorkSchedule` | Server Action | Xoá bộ giờ chưa tới ngày áp dụng | `{ id }` | `{ ok }` | PER-011 | FR-011 |
+| API-057 | `listEmployees` / `listOrganization` | Server (đọc ở SCR-024, SCR-025) | Nhân viên + công ty, phòng ban, vị trí, manager, onboarding, có thiết bị; danh mục tổ chức | — | `{ items }` | PER-022 | FR-048 |
+| API-058 | `updateEmployee` | Server Action | Lưu nháp / Hoàn tất onboarding / sửa thông tin | `{ userId, companyId, departmentId, positionId, managerId, employeeCode, complete? }` | `{ onboarded }` / lỗi theo ô | PER-022 | FR-048 |
+| API-059 | `upsertPosition` | Server Action | Thêm / đổi tên chức vụ | `{ id?, name }` | `{ id }` | PER-022 | FR-048 |
+| API-060 | `deletePosition` | Server Action | Xoá chức vụ không còn ai giữ | `{ id }` | `{ id }` / `CONFLICT` | PER-022 | FR-048 |
+| API-061 | `upsertCompany` | Server Action | Thêm / đổi tên công ty | `{ id?, name }` | `{ id }` | PER-022 | FR-048 |
+| API-062 | `deleteCompany` | Server Action | Xoá công ty không còn người, phòng ban | `{ id }` | `{ id }` / `CONFLICT` | PER-022 | FR-048 |
+| API-063 | `upsertDepartment` | Server Action | Thêm / sửa phòng ban, trưởng phòng | `{ id?, companyId, name, headId }` | `{ id }` | PER-022 | FR-048 |
+| API-064 | `deleteDepartment` | Server Action | Xoá phòng ban không còn người | `{ id }` | `{ id }` / `CONFLICT` | PER-022 | FR-048 |
 
 ### 5.4 API Validation Rules
 
@@ -874,7 +918,7 @@ Mỗi action gọi `requireRole()` theo cột Permission và `scopeWhere()` (§3
 | `NOT_CHECKED_IN` | 409 | UC-004 E1 | "Bạn chưa chấm vào hôm nay — tạo đơn bù công" |
 | `REQUEST_DEADLINE_PASSED` · `TIME_OUT_OF_RANGE` | 422 | BR-022 | "Đã quá 3 ngày làm việc" · "Giờ phải trong 07:30–20:00" |
 | `REQUEST_OVERLAP` | 409 | BR-025, BR-026 | "Trùng ngày với đơn khác" (kèm đơn bị trùng) |
-| `REASON_REQUIRED` | 422 | BR-023, BR-027 | "Vui lòng nhập lý do" |
+| `REASON_REQUIRED` | 422 | BR-027 | "Vui lòng nhập lý do" |
 | `RULES_LIMIT_EXCEEDED` | 422 | BR-016 | "Vượt giới hạn cứng: …" |
 | `INSUFFICIENT_POINTS` · `DAILY_REDEMPTION_LIMIT` · `ITEM_UNAVAILABLE` | 422 | BR-029 | "Chưa đủ điểm" · "Tối đa 2 món mỗi ngày" · "Món đã tạm hết" |
 | `VOUCHER_USED` · `VOUCHER_EXPIRED` | 409 | BR-029 | "Phiếu đã dùng" · "Phiếu đã hết hạn" |
@@ -978,8 +1022,8 @@ Thêm dependency phải có lý do và ghi ADR-001; chỉ bản stable; `pnpm au
 | UC-013 | FR-023 | BR-020, BR-032 | API-023, API-024 | `selfies` | PER-009 | SCR-016 | AC-079, AC-080 |
 | UC-002 | FR-024 | BR-021 | API-014 | `policy_versions`, `policy_acceptances` | PER-001, PER-015 | SCR-005 | AC-081, AC-082 |
 | UC-010 | FR-025 | BR-022 | API-029, API-035 | `correction_requests` | PER-005 | SCR-008 | AC-083, AC-084, AC-085 |
-| UC-010, UC-015, UC-016 | FR-026 | BR-001, BR-027 | API-032, API-033, API-034 | đơn (3 bảng), `attendance_events`, `audit_logs` | PER-005, PER-006 | SCR-008, SCR-012 | AC-086 → AC-089 |
-| UC-011 | FR-027 | BR-001, BR-023 | API-025 | `attendance_events`, `audit_logs` | PER-007 | SCR-013 | AC-090 → AC-093 |
+| UC-010, UC-015, UC-016 | FR-026 | BR-001, BR-027, BR-034 | API-032, API-033, API-034 | đơn (4 bảng), `attendance_events`, `audit_logs` | PER-005, PER-006 | SCR-008, SCR-012 | AC-086 → AC-089, AC-127 |
+| ~~UC-011~~ | ~~FR-027~~ — **Bỏ 16/11/2026** | ~~BR-023~~ | — | — | — | — | ~~AC-090 → AC-093~~ (thay bằng AC-130 ở UC-010) |
 | UC-012 | FR-028 | BR-024 | API-026 | `incidents`, `incident_users`, `attendance_events` | PER-008 | SCR-014 | AC-094, AC-095 |
 | UC-012 | FR-029 | — | API-027, API-028 | `error_reports` | PER-020 | SCR-009, SCR-014 | AC-096 |
 | UC-014 | FR-030 | BR-028 | API-044, API-045, API-046 | `telegram_link_codes`, `telegram_links` | PER-021 | SCR-009 | AC-097, AC-098, AC-099 |
@@ -994,6 +1038,8 @@ Thêm dependency phải có lý do và ghi ADR-001; chỉ bản stable; `pnpm au
 | UC-018 | FR-039 | BR-029 | API-047, API-048, API-051 | `solace_items` | PER-017, PER-018 | SCR-010, SCR-021, SCR-022 | AC-114 |
 | UC-018 | FR-040 | BR-029 | API-049, API-050 | `redemptions`, `point_transactions` | PER-018 | SCR-010, SCR-022 | AC-115 → AC-119 |
 | UC-018 | FR-041 | BR-030 | API-052, API-053 | `monthly_budgets` | PER-019, PER-015 | SCR-017, SCR-019 | AC-120 |
+| UC-023 | FR-048 | BR-034, BR-035, BR-001 | API-057 → API-064, API-033, API-034 | `users`, `companies`, `departments`, `positions`, `audit_logs` | PER-022, PER-006 | SCR-024, SCR-025, SCR-012 | AC-127, AC-131, AC-132, AC-134 |
+| UC-017 | FR-035 → FR-037 | BR-036 | API-041 → API-043 | — (tính khi đọc) | PER-010, PER-011 | SCR-007, SCR-015 | AC-133 |
 
 ### 7.2 BRD Coverage
 
@@ -1045,6 +1091,9 @@ Thêm dependency phải có lý do và ghi ADR-001; chỉ bản stable; `pnpm au
 | ADR-012 | Tác vụ theo lịch: chỉ cron xoá selfie, còn lại tính lười | Architecture | Accepted | — |
 | ADR-013 | Một bảng sự kiện chấm, sửa bằng sự kiện mới + `voided_at` | Database | Accepted | — |
 | ADR-014 | `audit_logs`, `point_transactions` chỉ thêm, giữ bằng trigger | Database | Accepted | — |
+| ADR-015 | Quản lý trực tiếp suy ra từ `users.manager_id`; chức vụ là bảng riêng, không cấp quyền | Database, Security | Accepted (PO 16/11/2026) | — |
+| ADR-016 | "Không chấm công" đi theo vai trò BOD (trigger giữ `attendance_exempt`) | Database | Accepted (PO 16/11/2026) | — |
+| ADR-017 | Quyền cố định theo vai trò trong `lib/permissions.ts` (phương án A); Admin tự cấu hình quyền để sau hạn | Security | Accepted (PO 16/11/2026) | — |
 
 ### 8.1 Architecture Decisions
 
@@ -1146,7 +1195,7 @@ Thêm dependency phải có lý do và ghi ADR-001; chỉ bản stable; `pnpm au
 
 #### ADR-013 — Một bảng sự kiện chấm
 - **Status:** Accepted · **Date:** 2026-11-12
-- **Decision:** mọi nguồn (tự chấm, ngoại lệ, chấm hộ, bù công, sự cố) là dòng `attendance_events` với `source`; sửa sai bằng sự kiện mới + `voided_at` trên sự kiện cũ, không UPDATE giờ.
+- **Decision:** mọi nguồn (tự chấm, ngoại lệ, bù công, sự cố — chấm hộ bỏ 16/11/2026) là dòng `attendance_events` với `source`; sửa sai bằng sự kiện mới + `voided_at` trên sự kiện cũ, không UPDATE giờ.
 - **Rejected alternatives:** bảng riêng cho từng nguồn (engine phải gộp nhiều nguồn).
 - **Consequences:** lịch sử đầy đủ cho HR (SCR-016).
 
@@ -1155,6 +1204,26 @@ Thêm dependency phải có lý do và ghi ADR-001; chỉ bản stable; `pnpm au
 - **Decision:** trigger `BEFORE UPDATE OR DELETE` trên `audit_logs`, `point_transactions` báo lỗi.
 - **Rejected alternatives:** chỉ dựa vào code không có action sửa (không chặn script, lỗi code).
 - **Consequences:** sửa dữ liệu sai phải bằng giao dịch điều chỉnh.
+
+#### ADR-015 — Quản lý trực tiếp suy ra từ tuyến báo cáo; chức vụ tách khỏi vai trò
+- **Status:** Accepted (PO yêu cầu 16/11/2026: "giữ role và position khác nhau", làm gọn) · **Date:** 2026-11-16
+- **Context:** đơn chuyển từ HR sang quản lý của nhân viên duyệt; công ty chưa có danh sách chức vụ; HR gán quản lý khi onboarding; BOD không chấm công.
+- **Decision:** (1) `users.manager_id` (tự tham chiếu, một quản lý trực tiếp) là nguồn duy nhất cho người duyệt đơn; vai trò `MANAGER` không lưu mà suy ra trong `getCurrentUser()` khi có người báo cáo — gán / gỡ quản lý có hiệu lực ngay, không cần Admin. (2) Chức vụ là bảng `positions` HR tự quản lý (seed 5 chức vụ), chỉ để hiển thị / lọc, không bao giờ dùng để kiểm quyền. (3) "Không chấm công" giữ ở `users.attendance_exempt` (theo người, HR đặt cạnh chức vụ), không suy từ chức vụ.
+- **Rejected alternatives:** thêm `MANAGER` vào `user_roles` (Admin phải gán hai nơi, dễ lệch với tuyến báo cáo); quyền duyệt theo chức vụ (đổi chức danh vô tình đổi quyền, trộn vai trò với chức vụ); cờ miễn chấm theo chức vụ (lưu trùng hoặc truy vấn phức tạp ở 8 nơi đang lọc `attendance_exempt`); phòng ban + nhiều cấp duyệt (tốn công, không kịp hạn).
+- **Consequences:** CHECK không tự quản lý + trigger chặn vòng; người chưa có quản lý vẫn gửi đơn nhưng không ai duyệt tới khi HR gán (SCR-024 lọc "Chưa có người duyệt đơn", số đếm trên menu). Đổi quản lý khi đơn đang chờ → đơn sang quản lý mới. Mỗi request đọc thêm một `COUNT` người báo cáo.
+
+#### ADR-016 — "Không chấm công" đi theo vai trò BOD
+- **Status:** Accepted · **Date:** 2026-11-16 (PO: chia vai trò HR, BOD, Admin, Nhân viên, Quản lý Solace)
+- **Decision:** BOD là vai trò Admin gán. Trigger `user_roles_sync_bod` đặt `users.attendance_exempt` = có vai trò BOD; cột giữ lại vì 8 truy vấn (bảng công, sự cố, chốt hạng, nội quy…) đang lọc theo nó. Không còn ô "Không chấm công" tự đặt tay. Migration cấp vai trò BOD cho người đang `attendance_exempt` và bỏ vị trí "BOD" (trùng vai trò).
+- **Rejected alternatives:** cờ đặt tay ở SCR-024 (hai nguồn dễ lệch với vai trò); suy ra trong từng truy vấn qua `user_roles` (sửa 8 nơi, chậm hơn).
+- **Consequences:** muốn miễn chấm cho người không phải BOD phải gán vai trò BOD (hiện chưa có nhu cầu).
+
+#### ADR-017 — Quyền cố định theo vai trò (phương án A)
+- **Status:** Accepted · **Date:** 2026-11-16
+- **Decision:** `lib/permissions.ts` liệt kê quyền → các vai trò có quyền đó; server kiểm `requirePermission()` / `can()`; menu khu quản lý nhóm theo việc (Quản lý, Nhân sự, Báo cáo, Solace, Hệ thống) và hiện theo quyền.
+- **Rejected alternatives:** bảng `roles` + `role_permissions` do Admin tự cấu hình (phương án B — linh hoạt nhưng thêm 1–2 ngày, dễ cấu hình sai trước hạn 18/11; để sau hạn).
+- **Consequences:** thêm vai trò / đổi bộ quyền phải sửa code (một file) và deploy.
+
 
 ### 8.4 API Decisions
 
@@ -1165,7 +1234,7 @@ Không áp dụng — theo chuẩn §5 (Server Actions + Route Handlers cho webh
 #### ADR-006 — Phân phase theo ngày và đường cắt
 - **Status:** Accepted · **Date:** 2026-11-12
 - **Context:** BRD 1.5, C-02, R-03.
-- **Decision:** Phase 0 → 5 theo ngày; Passkey làm đầu tiên; cắt theo thứ tự: đổi quà (Phase 4) → Telegram → selfie; không cắt Phase 0–1, khóa thiết bị, bù công, chấm hộ, sự cố, Excel.
+- **Decision:** Phase 0 → 5 theo ngày; Passkey làm đầu tiên; cắt theo thứ tự: đổi quà (Phase 4) → Telegram → selfie; không cắt Phase 0–1, khóa thiết bị, bù công, sự cố, Excel (chấm hộ bỏ khỏi phạm vi 16/11/2026).
 - **Consequences:** xem `BACKLOG.md` §1–3.
 
 ---
@@ -1187,6 +1256,9 @@ Không áp dụng — theo chuẩn §5 (Server Actions + Route Handlers cho webh
 
 | 1.0 | 2026-11-14 | **M12 (PO góp ý sau dùng thử 14/11):** BR-006 mỗi ngày một lần ra (unique một phần `attendance_events_one_out_per_day`, dữ liệu cũ giữ lần ra cuối); BR-007 / BR-008 tách khung chấm (07:30–20:00, chấm ngoài khung → `OUTSIDE_CHECK_WINDOW`) khỏi giờ làm theo quy định (08:30–17:30 — đúng giờ ≤ giờ vào), vào sau hạn vào muộn (10:15 = nửa buổi sáng) tối đa ½ công; bảng `work_schedules` + API-055 / API-056 + SCR-023 cho HR (PER-011); CHECK giờ đơn bù công chỉ còn "đúng ngày công", khung giờ kiểm ở server theo `work_schedules`; BR-009 Thứ 7 từ 14/11/2026; FR-022 selfie cả lần ra (camera `getUserMedia` trong app, dự phòng chọn ảnh); SCR-005 tab Quy tắc chấm công sinh từ `work_schedules` | AI agent |
 | 1.0 | 2026-11-14 | **M10 đổi quà Solace:** `solace_items` (seed Phụ lục B), `redemptions` thêm `item_name` (snapshot), `short_code` (6 số, unique một phần khi HELD), `closed_at`, `idempotency_key`, trạng thái `CANCELLED` (nhân viên tự huỷ) [Giả định]; CHECK Đã giao ⇔ có người xác nhận, `confirmed_by_id <> user_id`; `point_transactions.redemption_id` UNIQUE + CHECK nguồn REDEMPTION ⇔ có phiếu; `monthly_budgets` CHECK ngày 1; `openBox` không quay khi tháng vượt ngân sách và `on_exceed = PAUSE_BOX`; form ngân sách đặt ở SCR-017 (Admin) | AI agent |
+| 1.1 | 2026-11-16 | **Bỏ HR chấm hộ** (BRD v1.1, PROPOSAL v1.1): gỡ FR-027 / UC-011 / BR-023, SCR-013 `/hr/proxy`, API-025 `proxyCheck`, PER-007, action cờ "Không có máy phù hợp"; migration `remove_proxy_check` bỏ giá trị `PROXY` của `event_source` (dừng nếu còn dữ liệu PROXY), CHECK lý do chấm hộ và cột `users.no_suitable_device`. `computeDay` chỉ coi PASSKEY / DEVICE_EXCEPTION là tự chấm; bỏ hậu tố CH, `proxyCount`, cột "Số lần chấm hộ" (SCR-015, Excel). Quên / hỏng máy → đơn bù công (AC-130) | Nguyễn Minh Thuận (PO) |
+| 1.2 | 2026-11-16 | **Quản lý trực tiếp duyệt đơn, HR onboarding (BRD v1.2, M13):** `positions` + `users.position_id`, `users.manager_id` (CHECK, trigger chặn vòng, migration `employees_positions_managers`); `MANAGER` suy ra (ADR-015); API-033/034 lọc Team, `requireRole(MANAGER)`; SCR-012 chuyển `/hr/requests` → `/team/requests` (nhóm menu "Quản lý"); SCR-024 `/hr/employees` + API-057 → API-060, PER-022; API-004 thay bằng API-058; SCR-021 `/admin/solace` → `/hr/solace`, PER-017 → HR | Nguyễn Minh Thuận (PO) |
+| 1.3 | 2026-11-16 | **Vai trò, onboarding, chốt công (BRD v1.3):** vai trò `BOD` mới, `SOLACE_STAFF` → `SOLACE_MANAGER` (migration `roles_bod_solace_manager`), trigger BOD → `attendance_exempt` (`bod_attendance_exempt`, ADR-016); `lib/permissions.ts` + `requirePermission()` thay `requireRole()` ở mọi trang / action (ADR-017), menu nhóm theo việc; `companies`, `departments`, `users.company_id/department_id/onboarded_at/onboarded_by_id` (migration `companies_departments_onboarding`, BR-035); SCR-024 làm lại thành form onboarding, SCR-025 Tổ chức, API-061 → API-064; SCR-021 `/hr/solace` → `/solace/catalog`; kỳ công 28 → 27 + khoá kỳ đã chốt (BR-036) cho API-041 → API-043, đơn, sự cố | Nguyễn Minh Thuận (PO) |
 
 ### 9.2 Open Issues & Pending Decisions
 

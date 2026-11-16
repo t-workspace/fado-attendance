@@ -56,3 +56,7 @@ export function registrationErrorMessage(error: unknown): string {
       return "Không đăng ký được, vui lòng thử lại"
   }
 }
+
+/** BR-035 — chưa được HR hoàn tất onboarding thì chưa đăng ký thiết bị / chưa được duyệt. */
+export const MSG_NOT_ONBOARDED =
+  "Hồ sơ của bạn chưa được HR hoàn tất (công ty, phòng ban, vị trí, manager). Liên hệ HR rồi đăng ký thiết bị sau."

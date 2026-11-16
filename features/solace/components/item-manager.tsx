@@ -16,7 +16,7 @@ import { formatVnd, pointsFor } from "../engine"
 type Draft = { id?: string; name: string; price: string; isAddon: boolean; active: boolean }
 const EMPTY: Draft = { name: "", price: "", isAddon: false, active: true }
 
-/** SCR-021 — Admin quản lý danh mục Solace (FR-039, API-047): thêm / sửa tên, giá, phụ thu, ẩn; giá điểm xem trước theo BR-029. */
+/** SCR-021 — Quản lý Solace: danh mục món (FR-039, API-047): thêm / sửa tên, giá, phụ thu, ẩn; giá điểm xem trước theo BR-029. */
 export function ItemManager({ items, vndPerPoint }: { items: CatalogItem[]; vndPerPoint: number }) {
   const router = useRouter()
   const [q, setQ] = useState("")

@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache"
 import { z } from "zod"
 import { writeAudit } from "@/lib/audit"
-import { requireRole, requireUser } from "@/lib/auth"
+import { requirePermission, requireUser } from "@/lib/auth"
 import { db } from "@/lib/db"
 import { env } from "@/lib/env"
 import { AppError, FieldError, toActionError, type ActionResult } from "@/lib/errors"
@@ -14,7 +14,7 @@ import { upsertMonthlyBudget as saveBudget } from "./budget"
 import { cancelRedemption as cancel, confirmRedemption as confirm, createRedemption as create, lookupRedemption as lookup, type CounterView, type Voucher } from "./redemptions"
 
 /**
- * MOD-07 Solace — server action (API-047 → API-053). Quyền kiểm ở server: Admin quản lý món (PER-017), Admin / Quầy
+ * MOD-07 Solace — server action (API-047 → API-053). Quyền kiểm ở server: Quản lý Solace quản lý món và
  * cập nhật Còn / Tạm hết, mọi người tạo phiếu của mình (PER-018), Quầy xác nhận (PER-018), Admin đặt ngân sách (PER-015).
  */
 
@@ -29,7 +29,7 @@ const fail = (e: unknown): FieldResult<never> =>
   e instanceof FieldError ? { ok: false, error: { code: e.code, message: e.message }, field: e.field } : toActionError(e)
 
 function revalidateSolace() {
-  for (const p of ["/rewards/solace", "/rewards", "/solace/counter", "/admin/solace", "/hr/rewards-report"]) revalidatePath(p)
+  for (const p of ["/rewards/solace", "/rewards", "/solace/counter", "/solace/catalog", "/hr/rewards-report"]) revalidatePath(p)
 }
 
 // ===== FR-039 danh mục =====
@@ -42,9 +42,9 @@ const itemSchema = z.object({
   active: z.boolean(),
 })
 
-/** API-047 upsertSolaceItem — Admin. */
+/** API-047 upsertSolaceItem — Quản lý Solace. */
 export async function upsertSolaceItem(input: z.input<typeof itemSchema>): Promise<FieldResult<{ id: string }>> {
-  const actor = await requireRole("ADMIN")
+  const actor = await requirePermission("solace.catalog")
   const v = itemSchema.safeParse(input)
   if (!v.success) return invalid(v.error)
   try {
@@ -58,9 +58,9 @@ export async function upsertSolaceItem(input: z.input<typeof itemSchema>): Promi
 
 const availSchema = z.object({ id: uuid, availability: z.enum(["AVAILABLE", "OUT_OF_STOCK"]) })
 
-/** API-048 setItemAvailability — Admin hoặc Quầy Solace. */
+/** API-048 setItemAvailability — Quản lý Solace. */
 export async function setItemAvailability(input: z.input<typeof availSchema>): Promise<ActionResult<{ id: string }>> {
-  const actor = await requireRole("ADMIN", "SOLACE_STAFF")
+  const actor = await requirePermission("solace.catalog")
   const v = availSchema.safeParse(input)
   if (!v.success) return invalid(v.error)
   try {
@@ -110,7 +110,7 @@ const codeSchema = z.string().trim().min(1, "Vui lòng nhập mã phiếu").max(
 
 /** Quầy quét / gõ mã → xem phiếu (chưa trừ điểm). */
 export async function lookupRedemption(input: { code: string }): Promise<ActionResult<CounterView>> {
-  await requireRole("SOLACE_STAFF")
+  await requirePermission("solace.counter")
   const v = codeSchema.safeParse(input?.code)
   if (!v.success) return invalid(v.error)
   try {
@@ -120,9 +120,9 @@ export async function lookupRedemption(input: { code: string }): Promise<ActionR
   }
 }
 
-/** API-050 confirmRedemption — Quầy Solace. Tự xác nhận phiếu của mình → chặn + nhật ký `.denied` (BR-001). */
+/** API-050 confirmRedemption — Quản lý Solace. Tự xác nhận phiếu của mình → chặn + nhật ký `.denied` (BR-001). */
 export async function confirmRedemption(input: { id: string }): Promise<ActionResult<CounterView>> {
-  const actor = await requireRole("SOLACE_STAFF")
+  const actor = await requirePermission("solace.counter")
   const id = uuid.safeParse(input?.id)
   if (!id.success) return invalid(id.error)
   try {
@@ -147,7 +147,7 @@ const budgetSchema = z.object({
 
 /** API-053 upsertMonthlyBudget — Admin. */
 export async function upsertMonthlyBudget(input: z.input<typeof budgetSchema>): Promise<FieldResult<{ month: string }>> {
-  const actor = await requireRole("ADMIN")
+  const actor = await requirePermission("budget.manage")
   const v = budgetSchema.safeParse(input)
   if (!v.success) return invalid(v.error)
   try {

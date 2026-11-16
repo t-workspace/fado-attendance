@@ -7,7 +7,7 @@ product_category: "Chấm công & nhân sự cơ bản + Quy trình phê duyệt
 preset: "Quy trình duyệt & biểu mẫu nội bộ (mobile-first) + §9.1 Mobile & field use, §9.2 Reward feedback (gamification), §9.3 Approval workflow, §9.4 Back-office HR, §9.5 Print & export, §9.6 Notification (Telegram), §9.7 Sensitive personal data, §9.8 Counter mode (quầy Solace)"
 owner: "Nguyễn Minh Thuận (Product Owner)"
 reviewer: "Nguyễn Minh Thuận (Technical Supporter)"
-source_brd: "BRD.md v1.0"
+source_brd: "BRD.md v1.1"
 created: "2026-11-12"
 updated: "2026-11-12"
 language: "vi"
@@ -33,8 +33,8 @@ AI đọc file này **trước mọi thay đổi giao diện**. Muốn đổi ph
 
 ## 2. Information Architecture
 
-- **Navigation model:** app nhân viên — **thanh điều hướng dưới** 4 mục: Chấm công · Thành tích · Đơn · Tôi (Đổi quà là thẻ trong Thành tích, Phase 4). Khu HR/Admin/Quầy — **sidebar** trên máy tính, tự thu thành menu trên điện thoại; người có nhiều vai trò chuyển khu bằng mục "Khu quản lý" trong tab Tôi.
-- **Sitemap:** Đăng nhập → Chấm công (trang chủ) → Thành tích (ví, chuỗi, hạng, đổi quà) → Đơn (của tôi, tạo mới) → Tôi (lịch công, thiết bị, Telegram, báo lỗi, nội quy) · HR: Thiết bị · Đơn chờ duyệt · Chấm hộ · Sự cố & báo lỗi · Bảng công · Báo cáo quà · Admin: Người dùng · Cấu hình · Nhật ký · Danh mục Solace · Quầy Solace: Xác nhận phiếu.
+- **Navigation model:** app nhân viên — **thanh điều hướng dưới** 4 mục: Chấm công · Thành tích · Đơn · Tôi (Đổi quà là thẻ trong Thành tích, Phase 4). Khu Quản lý/HR/Admin/Quầy — **sidebar** trên máy tính, tự thu thành menu trên điện thoại; người có nhiều vai trò chuyển khu bằng mục "Khu quản lý" trong tab Tôi.
+- **Sitemap:** Đăng nhập → Chấm công (trang chủ) → Thành tích (ví, chuỗi, hạng, đổi quà) → Đơn (của tôi, tạo mới) → Tôi (công ty / phòng ban / vị trí / manager, lịch công theo kỳ, thiết bị, Telegram, báo lỗi, nội quy) · Khu quản lý — menu nhóm theo việc, hiện theo quyền: **Quản lý** (Đơn chờ duyệt — manager) · **Nhân sự** (Nhân viên, Tổ chức, Thiết bị, Sự cố & báo lỗi, Giờ làm việc — HR) · **Báo cáo** (Bảng công — HR, BOD; Báo cáo chi phí quà — HR, BOD, Admin, Quản lý Solace) · **Solace** (Danh mục Solace, Xác nhận phiếu — Quản lý Solace) · **Hệ thống** (Người dùng & vai trò, Cấu hình, Nhật ký — Admin).
 
 **Screen inventory**
 
@@ -44,25 +44,27 @@ AI đọc file này **trước mọi thay đổi giao diện**. Muốn đổi ph
 | SCR-002 | Chấm công (trang chủ) | `/` | Mọi người | UC-003, UC-004 · FR-003, FR-008 → FR-011, FR-016, FR-022 | Chấm vào / Chấm ra |
 | SCR-003 | Biên nhận & mở hộp (lớp phủ trên SCR-002) | `/` (sheet) | Mọi người | UC-003, UC-004 · FR-013, FR-014, FR-015, FR-016 | Mở hộp / Xong |
 | SCR-004 | Thiết bị của tôi | `/me/device` | Mọi người | UC-002 · FR-005, FR-021 | Đăng ký thiết bị này |
-| SCR-005 | Nội quy & điều khoản dữ liệu | `/policy` | Mọi người | UC-002 · FR-024 | Tôi đã đọc và đồng ý |
+| SCR-005 | Quy tắc, nội quy & điều khoản dữ liệu (một trang, M12-07) | `/policy` | Mọi người | UC-002 · FR-024 | Tôi đã đọc và đồng ý |
 | SCR-006 | Thành tích & ví | `/rewards` | Mọi người | UC-007 · FR-016 → FR-019 | Xem lịch sử điểm |
 | SCR-007 | Lịch công của tôi | `/me/calendar` | Mọi người | UC-017 · FR-035 | Đổi tháng |
 | SCR-008 | Đơn của tôi + tạo đơn | `/requests`, `/requests/new` | Mọi người | UC-010, UC-015, UC-016 · FR-025, FR-026 (hủy), FR-033, FR-034 | Tạo đơn |
 | SCR-009 | Tôi (cài đặt cá nhân) | `/me` | Mọi người | UC-014, UC-012 · FR-003 (hướng dẫn cài app), FR-029, FR-030 | Kết nối Telegram |
 | SCR-010 | Đổi quà Solace | `/rewards/solace` | Mọi người | UC-018 · FR-039, FR-040 | Đổi món |
 | SCR-011 | HR — Thiết bị & ngoại lệ | `/hr/devices` | HR | UC-002 · FR-006, FR-007 | Duyệt |
-| SCR-012 | HR — Đơn chờ duyệt | `/hr/requests` | HR | UC-010, UC-015, UC-016 · FR-026 | Duyệt / Từ chối |
-| SCR-013 | HR — Chấm hộ | `/hr/proxy` | HR | UC-011 · FR-027 | Chấm hộ |
+| SCR-012 | Quản lý — Đơn chờ duyệt (đổi 16/11/2026: HR không duyệt) | `/team/requests` | Quản lý trực tiếp | UC-010, UC-015, UC-016, UC-023 · FR-026, FR-048 | Duyệt / Từ chối |
+| SCR-013 | ~~HR — Chấm hộ~~ — **Bỏ 16/11/2026** | ~~`/hr/proxy`~~ | — | ~~UC-011 · FR-027~~ | — |
 | SCR-014 | HR — Sự cố & báo lỗi | `/hr/incidents` | HR | UC-012 · FR-028, FR-029 | Khai báo sự cố |
-| SCR-015 | HR — Bảng công tháng | `/hr/timesheet` | HR | UC-017 · FR-036, FR-037 | Xuất Excel |
+| SCR-015 | Bảng công theo kỳ 28 → 27 | `/hr/timesheet` | HR, BOD (chỉ xem, không mở SCR-016) | UC-017 · FR-036, FR-037 | Xuất Excel |
 | SCR-016 | HR — Chi tiết ngày công | `/hr/timesheet/[userId]/[date]` | HR | UC-013, UC-017 · FR-019 (điều chỉnh điểm), FR-023, FR-036 | Điều chỉnh điểm |
-| SCR-017 | Báo cáo chi phí quà | `/hr/rewards-report` | HR, Admin | UC-018 · FR-041 | Đổi tháng |
-| SCR-018 | Admin — Người dùng & vai trò | `/admin/users` | Admin | UC-001 · FR-002 | Lưu vai trò |
+| SCR-017 | Báo cáo chi phí quà | `/hr/rewards-report` | HR, BOD, Admin, Quản lý Solace | UC-018 · FR-041 | Đổi tháng |
+| SCR-018 | Admin — Người dùng & vai trò | `/admin/users` | Admin | UC-001 · FR-002 | Lưu vai trò (lọc theo vai trò) |
 | SCR-019 | Admin — Cấu hình | `/admin/settings` | Admin | UC-008 · FR-010, FR-012, FR-013, FR-020 (chỉ đọc), FR-024, FR-041 | Lưu |
 | SCR-020 | Admin — Nhật ký | `/admin/audit` | Admin | UC-009 · FR-004 | Lọc |
-| SCR-021 | Admin — Danh mục Solace | `/admin/solace` | Admin | UC-018 · FR-039 | Thêm món |
-| SCR-022 | Quầy Solace — Xác nhận phiếu | `/solace/counter` | Quầy Solace | UC-018 · FR-039 (còn/hết), FR-040 | Quét phiếu |
+| SCR-021 | Quản lý Solace — Danh mục Solace (đổi 16/11/2026) | `/solace/catalog` | Quản lý Solace | UC-018 · FR-039 | Thêm món |
+| SCR-022 | Quản lý Solace — Xác nhận phiếu | `/solace/counter` | Quản lý Solace | UC-018 · FR-039 (còn/hết), FR-040 | Quét phiếu |
 | SCR-023 | HR — Giờ làm việc (M12-02) | `/hr/work-schedule` | HR | UC-008 · FR-011, FR-008 | Lưu giờ làm việc |
+| SCR-024 | HR — Nhân viên / onboarding (M13-01) | `/hr/employees` | HR | UC-023 · FR-048 | Hoàn tất onboarding |
+| SCR-025 | HR — Tổ chức (M13-04) | `/hr/organization` | HR | UC-023 · FR-048 | Thêm công ty / phòng ban / vị trí |
 
 **Main user flows**
 
@@ -73,12 +75,13 @@ AI đọc file này **trước mọi thay đổi giao diện**. Muốn đổi ph
 | UC-003 | SCR-002 Chấm vào → (selfie) → vân tay → SCR-003 lời chúc + mở hộp + 🔥 → SCR-002 |
 | UC-004 | SCR-002 Chấm ra → vân tay → SCR-003 lời tạm biệt + giờ làm + dư công → SCR-002 |
 | UC-007 | SCR-002 → tab Thành tích SCR-006 (ví, chuỗi, hạng) |
-| UC-010, UC-015, UC-016 | SCR-008 → Tạo đơn (chọn loại) → gửi → "Chờ duyệt" · HR: SCR-012 → Duyệt / Từ chối (lý do) |
-| UC-011 | SCR-013 → chọn người → Vào/Ra → lý do → Chấm hộ |
+| UC-010, UC-015, UC-016 | SCR-008 (thấy "Người duyệt đơn: …") → Tạo đơn (chọn loại) → gửi → "Chờ duyệt" · Quản lý trực tiếp: SCR-012 → Duyệt / Từ chối (lý do) |
+| UC-023 | Đăng nhập lần đầu → SCR-004 báo "Chờ HR hoàn tất hồ sơ" · HR: SCR-024 tab Chờ onboarding → bấm người → ngăn phải: Công ty → Phòng ban (gợi ý trưởng phòng làm manager) → Vị trí → Manager → Mã NV → Hoàn tất onboarding · Nhân viên: SCR-004 đăng ký thiết bị → HR SCR-011 duyệt → chấm công · Manager: nhóm menu "Quản lý" → SCR-012 |
+| ~~UC-011~~ | Bỏ 16/11/2026 — quên / hỏng máy: SCR-008 tạo đơn bù công (UC-010) |
 | UC-012 | SCR-014 → Khai báo sự cố → chọn người → Bù hàng loạt · NV: SCR-009 → Báo lỗi chấm công |
 | UC-013 | SCR-015 → chọn người, ngày → SCR-016 (ảnh, nguồn, cờ) |
 | UC-014 | SCR-009 → Kết nối Telegram → mở bot → Start → quay lại "Đã kết nối" |
-| UC-017 | SCR-007 (nhân viên) · SCR-015 → Xuất Excel (HR) |
+| UC-017 | SCR-007 (nhân viên, theo kỳ 28 → 27) · SCR-015 lọc công ty / phòng ban → Xuất Excel (HR, BOD) |
 | UC-018 | SCR-006 → Đổi quà SCR-010 → chọn món → phiếu QR đếm ngược · Quầy: SCR-022 → quét → Đã giao |
 | UC-008, UC-009 | SCR-019 cấu hình · SCR-020 nhật ký |
 
@@ -186,7 +189,7 @@ Thư viện: shadcn/ui (Base UI). Chỉ thêm component khi màn hình cần; co
 ## 7. Content & Formatting
 
 - **Voice & tone:** xưng "bạn", gọi tên ("Chào buổi sáng Thuận!"); câu ngắn, vui vừa phải, không trẻ con; nhãn nút là động từ: "Chấm vào", "Gửi đơn", "Duyệt", "Đổi món".
-- **Thuật ngữ hiển thị** đúng BRD 7.1: Chấm vào/Chấm ra, Đúng giờ, Đi muộn, Đủ công, Nửa ngày, Dư công, Hộp điểm, Điểm treo, Chuỗi đúng giờ, Mốc chuỗi, Hạng chuyên cần (💎 Kim cương, 🥇 Vàng, 🥈 Bạc), Bù công, Chấm hộ, Sự cố, Ngoại lệ thiết bị.
+- **Thuật ngữ hiển thị** đúng BRD 7.1: Chấm vào/Chấm ra, Đúng giờ, Đi muộn, Đủ công, Nửa ngày, Dư công, Hộp điểm, Điểm treo, Chuỗi đúng giờ, Mốc chuỗi, Hạng chuyên cần (💎 Kim cương, 🥇 Vàng, 🥈 Bạc), Bù công, Sự cố, Ngoại lệ thiết bị (không còn "Chấm hộ" — bỏ 16/11/2026).
 - **Locale vi-VN:** ngày `dd/MM/yyyy`, giờ 24h `HH:mm`, số `1.234.567`, tiền `1.234.567 ₫`, điểm "1.095 điểm"; thời lượng "8 giờ 19 phút".
 - **UI languages:** Tiếng Việt — nhãn dài, chừa chỗ, không cắt chữ.
 - **Error messages:** nói điều gì xảy ra và người dùng cần làm gì (theo `SYSTEM_DESIGN.md` §5.6).
@@ -224,9 +227,12 @@ Thư viện: shadcn/ui (Base UI). Chỉ thêm component khi màn hình cần; co
 
 | Item | Convention |
 |---|---|
-| Hàng chờ HR | SCR-011, SCR-012 có số đếm; mỗi dòng: người, loại, ngày, thời điểm gửi; Duyệt / Từ chối ngay trên dòng |
+| Hàng chờ | SCR-011 (HR), SCR-012 (quản lý trực tiếp — chỉ đơn của nhân viên mình), SCR-024 (HR — người chưa có quản lý) có số đếm; mỗi dòng: người, loại, ngày, thời điểm gửi; Duyệt / Từ chối ngay trên dòng |
 | Từ chối | `AlertDialog` bắt buộc lý do (BR-027) |
-| Tự duyệt | Dòng của chính HR hiện badge "Của bạn — cần người khác duyệt", nút Duyệt khoá (BR-001) |
+| Tự duyệt | Thiết bị: dòng của chính HR hiện badge "Của bạn — cần người khác duyệt", nút Duyệt khoá (BR-001). Đơn: không ai là quản lý của chính mình nên đơn của mình không bao giờ vào hàng chờ của mình. SCR-024: dòng của chính HR khoá, badge "Bạn — HR khác sửa" |
+| Màn hình Nhân viên (SCR-024) | Lọc: Chờ onboarding (mặc định khi có người chờ, số đếm trên menu) · Chưa đăng ký thiết bị · Tất cả + ô tìm. Mỗi dòng: tên + badge (Chờ onboarding · Chưa đăng ký thiết bị · BOD — không chấm công · Manager của N người), email · mã NV, "công ty · phòng ban · vị trí · Manager: …"; bấm dòng → `Sheet` bên phải: 4 ô chọn + Mã NV, lỗi dưới từng ô; nút chính "Hoàn tất onboarding" (người đã onboarding: "Lưu"), phụ "Lưu nháp". Dòng của chính HR khoá |
+| Tổ chức (SCR-025) | 3 tab Công ty · Phòng ban · Vị trí; mỗi mục: tên + số người (+ số phòng ban, trưởng phòng), Sửa / Xoá (khoá khi còn người, `AlertDialog` khi xoá); form thêm ở cuối |
+| Chốt công (BR-036) | Đơn còn chờ có ngày thuộc kỳ đã chốt: thay nút Duyệt / Hủy bằng badge "Quá hạn chốt công"; SCR-012 nhắc "duyệt trước hết ngày 27"; SCR-015 ghi kỳ đã chốt / đang mở |
 | Đơn đã xử lý | Khoá form, hiện người duyệt, thời điểm, ghi chú |
 | Dòng thời gian | Chi tiết đơn/thiết bị: Gửi → Duyệt/Từ chối (ai, khi nào, ý kiến) |
 
@@ -286,3 +292,6 @@ Thư viện: shadcn/ui (Base UI). Chỉ thêm component khi màn hình cần; co
 |---|---|---|---|
 | 0.1 | 2026-11-12 | Bản đầu theo preset Quy trình duyệt & biểu mẫu nội bộ + 8 phần mở rộng | design-docs |
 | 1.0 | 2026-11-12 | Product Owner duyệt sau khi xem prototype trang Chấm công: chốt Xanh dương, Cam, chế độ tối theo máy | Nguyễn Minh Thuận |
+| 1.0 | 2026-11-16 | Bỏ SCR-013 Chấm hộ (menu HR, sitemap, thuật ngữ); hướng dẫn "Quên điện thoại" ở SCR-005 trỏ tới đơn bù công; bỏ hậu tố ·CH và cột "Chấm hộ" ở SCR-015 | Nguyễn Minh Thuận (PO) |
+| 1.0 | 2026-11-16 | Quản lý trực tiếp duyệt đơn: SCR-012 → `/team/requests` (nhóm menu "Quản lý", hiện cho người có người báo cáo); thêm SCR-024 HR — Nhân viên; SCR-021 Danh mục Solace chuyển sang HR `/hr/solace`; SCR-008 hiện người duyệt đơn | Nguyễn Minh Thuận (PO) |
+| 1.0 | 2026-11-16 | Vai trò BOD, Quản lý Solace; menu khu quản lý nhóm theo việc, hiện theo quyền; SCR-024 thành form onboarding trong ngăn phải, thêm SCR-025 Tổ chức; SCR-021 → `/solace/catalog`; SCR-007, SCR-015 theo kỳ công 28 → 27, lọc công ty / phòng ban; badge "Quá hạn chốt công" | Nguyễn Minh Thuận (PO) |

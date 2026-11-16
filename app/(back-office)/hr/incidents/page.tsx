@@ -6,7 +6,7 @@ import { HandleReportButton, IncidentForm } from "@/features/attendance/componen
 import { formatYmd } from "@/features/attendance/engine/workday"
 import { countOpenErrorReports, listErrorReports } from "@/features/attendance/error-reports"
 import { listIncidents } from "@/features/attendance/incidents"
-import { requireRole } from "@/lib/auth"
+import { requirePermission } from "@/lib/auth"
 import { db } from "@/lib/db"
 import { env } from "@/lib/env"
 import { formatDateTime } from "@/lib/format"
@@ -32,7 +32,7 @@ function clientSummary(info: unknown) {
 
 /** SCR-014 — HR: sự cố & báo lỗi (UC-012 · FR-028, FR-029; BR-024; API-026 → API-028). `?tab=` */
 export default async function IncidentsPage({ searchParams }: PageProps<"/hr/incidents">) {
-  await requireRole("HR")
+  await requirePermission("incident.manage")
   const sp = await searchParams
   const tab = TABS.find((t) => t.key === sp.tab)?.key ?? "incidents"
   const today = localDate(new Date(), env.APP_TIMEZONE)

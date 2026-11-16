@@ -19,10 +19,12 @@ import {
   type RangeKind,
   type RequestKind,
 } from "./engine/requests"
+import { isLocked, lockedThrough } from "@/features/attendance/engine/timesheet"
+import { formatYmd } from "@/features/attendance/engine/workday"
 
 /**
  * MOD-03 — đơn nghỉ phép (FR-033, BR-025, M9-01), làm việc tại nhà (BR-033, M9-07), công tác (FR-034, BR-026, M9-02),
- * bù công (FR-025, BR-022, M7-01) + khung chung: hủy (API-032), HR duyệt / từ chối (API-033, BR-001, BR-027),
+ * bù công (FR-025, BR-022, M7-01) + khung chung: hủy (API-032), quản lý trực tiếp duyệt / từ chối (API-033, BR-034, BR-001, BR-027),
  * hàng chờ (API-034), đơn của tôi (API-035). Mỗi hàm ghi chạy trong transaction do action mở; công / chuỗi tự tính lại
  * khi đọc (ADR-007), mốc chuỗi trả ngay khi duyệt (FR-016).
  */
@@ -58,6 +60,31 @@ type Delegate = {
 const model = (c: Client, kind: RequestKind) =>
   ({ LEAVE: c.leaveRequest, WFH: c.wfhRequest, TRIP: c.businessTripRequest, CORRECTION: c.correctionRequest })[kind] as unknown as Delegate
 const STATUS_SELECT = { id: true, userId: true, status: true } as const
+
+/**
+ * BR-036 — chốt công ngày 27: ngày thuộc kỳ đã chốt thì không tạo, hủy, duyệt / từ chối đơn (PO 16/11/2026).
+ * Đơn có bất kỳ ngày nào trong kỳ đã chốt bị khoá cả đơn.
+ */
+export function assertPeriodOpen(firstDate: string, today: string, verb: string) {
+  if (isLocked(firstDate, today)) {
+    throw new AppError("PERIOD_LOCKED", `Kỳ công đến ${formatYmd(lockedThrough(today), false)} đã chốt — không ${verb} đơn cho ngày đã chốt`)
+  }
+}
+
+/** Ngày đầu của đơn (nghỉ / WFH / công tác: từ ngày; bù công: ngày cần bù). */
+async function firstDateOf(client: Client, kind: RequestKind, id: string): Promise<string> {
+  const where = { where: { id }, select: { fromDate: true } } as const
+  const d =
+    kind === "CORRECTION"
+      ? (await client.correctionRequest.findUnique({ where: { id }, select: { workDate: true } }))?.workDate
+      : kind === "LEAVE"
+        ? (await client.leaveRequest.findUnique(where))?.fromDate
+        : kind === "WFH"
+          ? (await client.wfhRequest.findUnique(where))?.fromDate
+          : (await client.businessTripRequest.findUnique(where))?.fromDate
+  if (!d) throw new AppError("NOT_FOUND", "Không tìm thấy đơn")
+  return toYmd(d)
+}
 
 export type SubmitInput = {
   kind: RequestKind
@@ -145,6 +172,7 @@ async function validate(tx: Tx, input: SubmitInput, today: string, opts: Require
 export async function submitRequest(tx: Tx, actor: Actor, input: SubmitInput, today: string, options: Options = {}) {
   const opts = { now: options.now ?? new Date(), timeZone: options.timeZone ?? DEFAULT_TZ }
   const v = await validate(tx, input, today, opts)
+  assertPeriodOpen(v.kind === "CORRECTION" ? v.workDate : v.fromDate, today, "tạo")
 
   await lockUser(tx, actor.id)
 
@@ -206,9 +234,10 @@ async function setStatus(tx: Tx, kind: RequestKind, id: string, where: { userId?
 }
 
 /** API-032 cancelRequest — người tạo hủy đơn đang chờ. */
-export async function cancelRequest(tx: Tx, actor: Actor, kind: RequestKind, id: string) {
+export async function cancelRequest(tx: Tx, actor: Actor, kind: RequestKind, id: string, today = localDate(new Date(), DEFAULT_TZ)) {
   const row = await loadRequest(tx, kind, id)
   if (row.userId !== actor.id) throw new AppError("FORBIDDEN", "Bạn chỉ hủy được đơn của mình")
+  assertPeriodOpen(await firstDateOf(tx, kind, id), today, "hủy")
   await setStatus(tx, kind, id, { userId: actor.id }, { status: "CANCELLED" })
   await writeAudit(tx, {
     actorId: actor.id, action: `${AUDIT_TYPE[kind]}.cancel`, targetType: AUDIT_TYPE[kind], targetId: id,
@@ -238,7 +267,10 @@ async function applyCorrection(tx: Tx, actor: Actor, id: string) {
   return req
 }
 
-/** API-033 reviewRequest — HR duyệt / từ chối (BR-001 không tự duyệt, BR-027 từ chối phải có lý do). */
+/**
+ * API-033 reviewRequest — quản lý trực tiếp duyệt / từ chối (BR-034: chỉ người đang là `manager_id` của người tạo đơn;
+ * HR không duyệt đơn — PO đổi 16/11/2026). BR-001 không tự duyệt, BR-027 từ chối phải có lý do.
+ */
 export async function reviewRequest(
   tx: Tx, actor: Actor, kind: RequestKind, id: string, decision: "APPROVE" | "REJECT", note?: string, options: Options & { today?: string } = {},
 ) {
@@ -247,7 +279,11 @@ export async function reviewRequest(
   const reviewNote = note?.trim() || null
   if (decision === "REJECT" && !reviewNote) throw new AppError("REASON_REQUIRED", "Vui lòng nhập lý do từ chối")
   if (row.status !== "PENDING") throw notPending()
+  assertPeriodOpen(await firstDateOf(tx, kind, id), options.today ?? localDate(new Date(), options.timeZone ?? DEFAULT_TZ), "duyệt / từ chối")
+  // Khoá người tạo đơn trước khi đọc quản lý: HR đổi quản lý cùng lúc thì một trong hai chờ (SCR-024 cũng khoá dòng này)
   await lockUser(tx, row.userId)
+  const owner = await tx.user.findUniqueOrThrow({ where: { id: row.userId }, select: { managerId: true } })
+  if (owner.managerId !== actor.id) throw new AppError("FORBIDDEN", "Chỉ quản lý trực tiếp của nhân viên này mới duyệt được đơn")
   const status = decision === "APPROVE" ? "APPROVED" : "REJECTED"
   await setStatus(tx, kind, id, {}, { status, reviewedById: actor.id, reviewedAt: new Date(), reviewNote })
   if (decision === "APPROVE" && kind === "CORRECTION") await applyCorrection(tx, actor, id)
@@ -361,15 +397,26 @@ async function listAll(client: Client, where: object, orderBy: "asc" | "desc", t
 /** API-035 listMyRequests — 50 đơn mới nhất của tôi. */
 export const listMyRequests = (client: Client, userId: string) => listAll(client, { userId }, "desc", 50)
 
-/** API-034 listPendingRequests — hàng chờ HR, cũ trước; lọc theo loại. */
-export const listPendingRequests = (client: Client, kinds?: RequestKind[]) => listAll(client, { status: "PENDING" }, "asc", 100, kinds)
+/** Phạm vi Team (BR-034): đơn của những người nhận `managerId` là quản lý trực tiếp. */
+const team = (managerId: string) => ({ user: { managerId } })
 
-/** Đơn HR xử lý gần đây (đã duyệt / từ chối). */
-export const listReviewedRequests = (client: Client) => listAll(client, { status: { in: ["APPROVED", "REJECTED"] } }, "desc", 30)
+/** API-034 listPendingRequests — hàng chờ của quản lý trực tiếp, cũ trước; lọc theo loại. */
+export const listPendingRequests = (client: Client, managerId: string, kinds?: RequestKind[]) =>
+  listAll(client, { status: "PENDING", ...team(managerId) }, "asc", 100, kinds)
 
-/** Số đơn chờ duyệt (menu HR). */
-export async function countPendingRequests(client: Client) {
-  const where = { status: "PENDING" as const }
+/** Đơn của nhóm đã xử lý gần đây (đã duyệt / từ chối). */
+export const listReviewedRequests = (client: Client, managerId: string) =>
+  listAll(client, { status: { in: ["APPROVED", "REJECTED"] }, ...team(managerId) }, "desc", 30)
+
+/** Số đơn chờ quản lý này duyệt (menu). */
+export async function countPendingRequests(client: Client, managerId: string) {
+  const where = { status: "PENDING" as const, ...team(managerId) }
   const counts = await Promise.all((["LEAVE", "WFH", "TRIP", "CORRECTION"] as const).map((k) => model(client, k).count({ where })))
   return counts.reduce((a, b) => a + b, 0)
+}
+
+/** Người duyệt đơn của tôi (SCR-008) — null: chưa được HR gán quản lý, đơn vẫn gửi được và chờ tới khi có người duyệt. */
+export async function approverOf(client: Client, userId: string) {
+  const u = await client.user.findUnique({ where: { id: userId }, select: { manager: { select: { id: true, fullName: true } } } })
+  return u?.manager ?? null
 }

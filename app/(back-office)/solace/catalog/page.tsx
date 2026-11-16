@@ -3,18 +3,18 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { listItems, vndPerPoint } from "@/features/solace/catalog"
 import { AvailabilityList } from "@/features/solace/components/availability-list"
 import { ItemManager } from "@/features/solace/components/item-manager"
-import { requireRole } from "@/lib/auth"
+import { requirePermission } from "@/lib/auth"
 import { db } from "@/lib/db"
 import { env } from "@/lib/env"
 import { findBackOfficeScreen } from "@/lib/navigation"
 import { localDate } from "@/lib/time"
 
-const screen = findBackOfficeScreen("/admin/solace")
+const screen = findBackOfficeScreen("/solace/catalog")
 export const metadata: Metadata = { title: screen.title }
 
-/** SCR-021 — Admin quản lý danh mục Solace (UC-018 · FR-039; API-047, API-048; PER-017). */
-export default async function AdminSolacePage() {
-  await requireRole("ADMIN")
+/** SCR-021 — Quản lý Solace: danh mục món (PO đổi 16/11/2026) (UC-018 · FR-039; API-047, API-048; PER-017). */
+export default async function SolaceCatalogPage() {
+  await requirePermission("solace.catalog")
   const today = localDate(new Date(), env.APP_TIMEZONE)
   const [items, rate] = await Promise.all([listItems(db, today, { all: true }), vndPerPoint(db, today)])
 
@@ -38,7 +38,7 @@ export default async function AdminSolacePage() {
         <Card>
           <CardHeader>
             <CardTitle>Còn / Tạm hết</CardTitle>
-            <CardDescription>Quầy Solace cũng đổi được ở màn hình quầy.</CardDescription>
+            <CardDescription>Cũng đổi được ở màn hình Xác nhận phiếu.</CardDescription>
           </CardHeader>
           <CardContent>
             <AvailabilityList items={items} />

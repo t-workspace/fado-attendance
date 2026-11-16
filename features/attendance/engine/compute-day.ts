@@ -1,7 +1,7 @@
 /**
  * FR-011 — tính công một ngày (hàm thuần, không gọi database — ADR-007 tính khi đọc, không lưu kết quả).
  * BR-007 phút làm thực · BR-008 phân loại ngày + công 0 / 0,5 / 1 (A-37) · BR-009 ngày làm việc · BR-031 giờ VN.
- * Ký hiệu theo PROPOSAL Phụ lục A.13 (X, M, ½, P, P½, CT, L, V; hậu tố ·BC ·CH ·SC).
+ * Ký hiệu theo PROPOSAL Phụ lục A.13 (X, M, ½, P, P½, CT, L, V; hậu tố ·BC ·SC).
  */
 
 import { isWorkday, type CalendarEntry } from "./workday"
@@ -12,12 +12,12 @@ export const HALF_DAY_MINUTES = HALF_DAY
 /** Vào ≤ giờ vào theo quy định (08:30 từ 14/11; 09:00 trước đó — Q-01) là đúng giờ; so theo phút, bỏ giây [Giả định]. HR đổi ở SCR-023 (M12-02). */
 export const ON_TIME_LIMIT = DEFAULT_WORK_RULES.workStart
 
-export type EventSourceKind = "PASSKEY" | "DEVICE_EXCEPTION" | "PROXY" | "CORRECTION" | "INCIDENT"
+export type EventSourceKind = "PASSKEY" | "DEVICE_EXCEPTION" | "CORRECTION" | "INCIDENT"
 export type DayEvent = { kind: "IN" | "OUT"; occurredAt: Date; source: EventSourceKind }
 
 export type DayStatus =
   | "ON_TIME" // Đúng giờ — X
-  | "FULL" // Đủ công (vào ≤ 09:00, ≥ 480 phút nhưng qua bù công / chấm hộ / sự cố) — X
+  | "FULL" // Đủ công (vào ≤ 09:00, ≥ 480 phút nhưng qua bù công / sự cố) — X
   | "LATE" // Đi muộn (vào sau giờ vào theo quy định, ≥ 480 phút) — M
   | "HALF" // Nửa ngày (240–479 phút, hoặc vào sau hạn vào muộn — M12-03) — ½
   | "SHORT" // Thiếu công (< 240 phút) — V, 0 công
@@ -33,7 +33,7 @@ export type DayStatus =
   | "DAY_OFF" // Ngày nghỉ hằng tuần (Chủ nhật; Thứ 7 trước 14/11/2026) không phải ngày làm bù
   | "UPCOMING" // Ngày chưa tới
 
-export type DaySuffix = "BC" | "CH" | "SC"
+export type DaySuffix = "BC" | "SC"
 
 export type DayInput = {
   /** Ngày công "YYYY-MM-DD" (giờ VN) */
@@ -44,8 +44,6 @@ export type DayInput = {
   calendar?: CalendarEntry | null
   /** Sự kiện còn hiệu lực (chưa voided) của ngày đó */
   events: DayEvent[]
-  /** Cờ "Không có máy phù hợp": chấm hộ tính như chấm thường (BR-023) */
-  noSuitableDevice?: boolean
   /** Đơn nghỉ phép đã duyệt (FR-033, M9-01) */
   leave?: "FULL" | "HALF" | null
   /** Đơn công tác đã duyệt (FR-034, M9-02) */
@@ -86,11 +84,11 @@ export type DayResult = {
   outSource: EventSourceKind | null
 }
 
-const SUFFIX: Partial<Record<EventSourceKind, DaySuffix>> = { CORRECTION: "BC", PROXY: "CH", INCIDENT: "SC" }
+const SUFFIX: Partial<Record<EventSourceKind, DaySuffix>> = { CORRECTION: "BC", INCIDENT: "SC" }
 
-/** Chấm "hợp lệ" để được Đúng giờ: tự chấm, hoặc chấm hộ người không có máy phù hợp (BR-008, BR-023). */
-function selfValid(e: DayEvent, noSuitableDevice: boolean) {
-  return e.source === "PASSKEY" || e.source === "DEVICE_EXCEPTION" || (e.source === "PROXY" && noSuitableDevice)
+/** Chấm "hợp lệ" để được Đúng giờ: nhân viên tự chấm (Passkey hoặc ngoại lệ thiết bị — BR-008). Không có chấm hộ (bỏ 16/11/2026). */
+function selfValid(e: DayEvent) {
+  return e.source === "PASSKEY" || e.source === "DEVICE_EXCEPTION"
 }
 
 export function computeDay(input: DayInput): DayResult {
@@ -153,7 +151,7 @@ export function computeDay(input: DayInput): DayResult {
   if (tooLate) return minutes >= HALF_DAY_MINUTES ? r("HALF", 0.5, "½") : r("SHORT", 0, "V")
   if (minutes >= FULL_DAY_MINUTES) {
     if (late) return r("LATE", 1, "M")
-    const ok = used.every((e) => selfValid(e, !!input.noSuitableDevice))
+    const ok = used.every(selfValid)
     return ok ? { ...r("ON_TIME", 1, "X"), onTime: true } : r("FULL", 1, "X")
   }
   if (minutes >= HALF_DAY_MINUTES) return r("HALF", 0.5, "½")

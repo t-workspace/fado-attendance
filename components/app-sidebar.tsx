@@ -17,12 +17,14 @@ import {
   SidebarMenuItem,
 } from "@/components/ui/sidebar"
 import { BACK_OFFICE_GROUPS } from "@/lib/navigation"
-import type { AppRole } from "@/lib/rbac"
+import type { Permission } from "@/lib/permissions"
 
-/** Menu khu quản lý — nhóm theo vai trò/module, chỉ hiện nhóm người dùng có quyền (quyền thật kiểm ở server). */
-export function AppSidebar({ roles, counts = {} }: { roles: AppRole[]; counts?: Record<string, number> }) {
+/** Menu khu quản lý — nhóm theo việc, chỉ hiện màn hình người dùng có quyền (quyền thật kiểm ở server — lib/permissions.ts). */
+export function AppSidebar({ permissions, counts = {} }: { permissions: Permission[]; counts?: Record<string, number> }) {
   const pathname = usePathname()
-  const groups = BACK_OFFICE_GROUPS.filter((g) => g.roles.some((r) => roles.includes(r)))
+  const groups = BACK_OFFICE_GROUPS.map((g) => ({ ...g, items: g.items.filter((s) => permissions.includes(s.permission)) })).filter(
+    (g) => g.items.length > 0,
+  )
   return (
     <Sidebar>
       <SidebarHeader>
@@ -42,9 +44,7 @@ export function AppSidebar({ roles, counts = {} }: { roles: AppRole[]; counts?: 
             <SidebarGroupLabel>{g.label}</SidebarGroupLabel>
             <SidebarGroupContent>
               <SidebarMenu>
-                {g.items
-                  .filter((s) => s.roles.some((r) => roles.includes(r)))
-                  .map((s) => (
+                {g.items.map((s) => (
                     <SidebarMenuItem key={s.href}>
                       <SidebarMenuButton isActive={pathname === s.href} render={<Link href={s.href} />}>
                         <span>{s.title}</span>

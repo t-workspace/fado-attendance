@@ -6,7 +6,7 @@ import { WorkDayTimeline } from "@/features/attendance/components/work-day-timel
 import { formatHm } from "@/features/attendance/engine/work-minutes"
 import { formatYmd } from "@/features/attendance/engine/workday"
 import { rulesAt, workSchedules } from "@/features/attendance/work-rules"
-import { requireRole } from "@/lib/auth"
+import { requirePermission } from "@/lib/auth"
 import { db } from "@/lib/db"
 import { env } from "@/lib/env"
 import { formatDateTime } from "@/lib/format"
@@ -21,7 +21,7 @@ export const metadata: Metadata = { title: screen.title }
  * Ngày D dùng bộ có ngày áp dụng gần nhất ≤ D — đổi giờ không tính lại ngày cũ (ADR-007).
  */
 export default async function WorkSchedulePage() {
-  await requireRole("HR")
+  await requirePermission("schedule.manage")
   const today = localDate(new Date(), env.APP_TIMEZONE)
   const rows = await workSchedules(db)
   const current = rulesAt(rows, today)

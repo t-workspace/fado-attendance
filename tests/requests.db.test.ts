@@ -24,9 +24,9 @@ describe.skipIf(!hasDb)("M9-01 / M9-07 đơn nghỉ phép + WFH (database)", asy
       }, { timeout: 120_000, maxWait: 10_000 }),
     ).rejects.toBeInstanceOf(Rollback)
 
-  const newUser = (tx: Tx, name: string) => {
+  const newUser = (tx: Tx, name: string, managerId?: string) => {
     const t = randomUUID().slice(0, 8)
-    return tx.user.create({ data: { ssoSubject: `vitest-${t}`, email: `vitest-${t}@example.test`, fullName: name } })
+    return tx.user.create({ data: { ssoSubject: `vitest-${t}`, email: `vitest-${t}@example.test`, fullName: name, managerId } })
   }
   const leave = (fromDate: string, toDate = fromDate, part: "FULL" | "AM" | "PM" = "FULL") =>
     ({ kind: "LEAVE" as const, fromDate, toDate, part, leaveType: "ANNUAL" as const, reason: "Việc nhà" })
@@ -36,7 +36,7 @@ describe.skipIf(!hasDb)("M9-01 / M9-07 đơn nghỉ phép + WFH (database)", asy
   it("AC-105 tạo đơn nghỉ → Chờ duyệt, ghi nhật ký; HR duyệt → ngày tính P; idempotency trả đơn cũ", () =>
     inRollback(async (tx) => {
       const hr = await newUser(tx, "HR")
-      const c = await newUser(tx, "C")
+      const c = await newUser(tx, "C", hr.id)
       const input = { ...leave("2026-11-19"), idempotencyKey: randomUUID() }
       const r = await req.submitRequest(tx, c, input, TODAY)
       expect(r.status).toBe("PENDING")
@@ -44,17 +44,17 @@ describe.skipIf(!hasDb)("M9-01 / M9-07 đơn nghỉ phép + WFH (database)", asy
       expect(await tx.leaveRequest.count({ where: { userId: c.id } })).toBe(1)
       expect(await tx.auditLog.count({ where: { actorId: c.id, action: "leave_request.create" } })).toBe(1)
 
-      await req.reviewRequest(tx, hr, "LEAVE", r.id, "APPROVE")
+      await req.reviewRequest(tx, hr, "LEAVE", r.id, "APPROVE", undefined, { today: "2026-11-20", timeZone: TZ })
       const [day] = await computeDays(tx, { userId: c.id, from: "2026-11-19", to: "2026-11-19", today: "2026-11-20", timeZone: TZ })
       expect(day).toMatchObject({ status: "LEAVE", symbol: "P" })
-      await expect(req.reviewRequest(tx, hr, "LEAVE", r.id, "REJECT", "x")).rejects.toMatchObject({ code: "INVALID_STATE" })
+      await expect(req.reviewRequest(tx, hr, "LEAVE", r.id, "REJECT", "x", { today: "2026-11-20", timeZone: TZ })).rejects.toMatchObject({ code: "INVALID_STATE" })
     }))
 
   it("AC-105 nửa sáng 17/11 duyệt, làm 13:00–17:30 → 0,5 công + P½, chuỗi giữ; AC-107 phép cả ngày 18/11 duyệt → P, chuỗi giữ", () =>
     inRollback(async (tx) => {
       const { streakFor } = await import("@/features/rewards/streak")
       const hr = await newUser(tx, "HR")
-      const c = await newUser(tx, "C")
+      const c = await newUser(tx, "C", hr.id)
       const cham = (date: string, inHm: string, outHm: string) =>
         tx.$executeRaw`INSERT INTO attendance_events (id, user_id, kind, occurred_at, source, created_by_id) VALUES
           (gen_random_uuid(), ${c.id}::uuid, 'IN', ${new Date(`${date}T${inHm}:00+07:00`)}, 'DEVICE_EXCEPTION', ${c.id}::uuid),
@@ -63,8 +63,8 @@ describe.skipIf(!hasDb)("M9-01 / M9-07 đơn nghỉ phép + WFH (database)", asy
       await cham("2026-11-17", "13:00", "17:30")
       const half = await req.submitRequest(tx, c, leave("2026-11-17", "2026-11-17", "AM"), "2026-11-16")
       const full = await req.submitRequest(tx, c, leave("2026-11-18"), "2026-11-16")
-      await req.reviewRequest(tx, hr, "LEAVE", half.id, "APPROVE")
-      await req.reviewRequest(tx, hr, "LEAVE", full.id, "APPROVE")
+      await req.reviewRequest(tx, hr, "LEAVE", half.id, "APPROVE", undefined, { today: "2026-11-19", timeZone: TZ })
+      await req.reviewRequest(tx, hr, "LEAVE", full.id, "APPROVE", undefined, { today: "2026-11-19", timeZone: TZ })
       const days = await computeDays(tx, { userId: c.id, from: "2026-11-16", to: "2026-11-18", today: "2026-11-19", timeZone: TZ })
       expect(days.map((d) => [d.status, d.credit, d.symbol])).toEqual([["ON_TIME", 1, "X"], ["LEAVE_HALF", 0.5, "P½"], ["LEAVE", 0, "P"]])
       const { streak } = await streakFor(tx, { userId: c.id, today: "2026-11-18", timeZone: TZ })
@@ -92,10 +92,11 @@ describe.skipIf(!hasDb)("M9-01 / M9-07 đơn nghỉ phép + WFH (database)", asy
       await expect(req.reviewRequest(tx, hr, "WFH", r.id, "APPROVE")).rejects.toMatchObject({ code: "SELF_ACTION_FORBIDDEN" })
       const other = await newUser(tx, "HR 2")
       await expect(req.reviewRequest(tx, other, "WFH", r.id, "REJECT", "  ")).rejects.toMatchObject({ code: "REASON_REQUIRED" })
-      await expect(req.cancelRequest(tx, other, "WFH", r.id)).rejects.toMatchObject({ code: "FORBIDDEN" })
-      expect(await req.cancelRequest(tx, hr, "WFH", r.id)).toEqual({ status: "CANCELLED" })
+      await expect(req.cancelRequest(tx, other, "WFH", r.id, TODAY)).rejects.toMatchObject({ code: "FORBIDDEN" })
+      expect(await req.cancelRequest(tx, hr, "WFH", r.id, TODAY)).toEqual({ status: "CANCELLED" })
       expect((await req.submitRequest(tx, hr, wfh("2026-11-21"), TODAY)).status).toBe("PENDING")
-      expect(await req.countPendingRequests(tx)).toBeGreaterThanOrEqual(1)
+      await tx.user.update({ where: { id: hr.id }, data: { managerId: other.id } })
+      expect(await req.countPendingRequests(tx, other.id)).toBe(1)
     }))
 
   it("không có ngày làm việc (Chủ nhật) → báo lỗi; WFH ngày đã qua → báo lỗi", () =>
@@ -108,10 +109,10 @@ describe.skipIf(!hasDb)("M9-01 / M9-07 đơn nghỉ phép + WFH (database)", asy
   it("BR-033 WFH đã duyệt → ngày gắn cờ wfh, đơn của tôi + hàng chờ HR hiện đúng", () =>
     inRollback(async (tx) => {
       const hr = await newUser(tx, "HR")
-      const c = await newUser(tx, "C")
+      const c = await newUser(tx, "C", hr.id)
       const r = await req.submitRequest(tx, c, wfh("2026-11-19", "2026-11-19", "AM"), TODAY)
-      expect((await req.listPendingRequests(tx)).some((x) => x.id === r.id && x.kind === "WFH")).toBe(true)
-      await req.reviewRequest(tx, hr, "WFH", r.id, "APPROVE", "OK")
+      expect((await req.listPendingRequests(tx, hr.id)).some((x) => x.id === r.id && x.kind === "WFH")).toBe(true)
+      await req.reviewRequest(tx, hr, "WFH", r.id, "APPROVE", "OK", { today: TODAY, timeZone: TZ })
       expect(await req.approvedWfhPart(tx, c.id, "2026-11-19")).toBe("AM")
       expect(await req.approvedWfhPart(tx, c.id, "2026-11-20")).toBeNull()
       const mine = await req.listMyRequests(tx, c.id)

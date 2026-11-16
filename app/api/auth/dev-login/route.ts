@@ -4,7 +4,7 @@ import { devLoginEnabled } from "@/lib/env"
 import { safeReturnTo } from "@/lib/oidc"
 import { createSession } from "@/lib/session"
 
-const DEV_USERS = ["employee", "employee2", "hr", "admin", "solace"] as const
+const DEV_USERS = ["employee", "employee2", "newbie", "manager", "bod", "hr", "admin", "solace"] as const
 
 /**
  * Đăng nhập thử theo vai trò — CHỈ cho máy làm việc (DEV_LOGIN=1, không phải production).

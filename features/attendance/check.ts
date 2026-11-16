@@ -240,7 +240,7 @@ async function receiptOf(client: Client, eventId: string, userId: string, timeZo
     calendarEntry(client, date),
     dayRewards(client, userId, date),
     streakView(client, { userId, today: date, timeZone }),
-    client.user.findUnique({ where: { id: userId }, select: { noSuitableDevice: true, fullName: true } }),
+    client.user.findUnique({ where: { id: userId }, select: { fullName: true } }),
     rulesFor(client, date),
   ])
   const r: CheckReceipt = {
@@ -261,7 +261,7 @@ async function receiptOf(client: Client, eventId: string, userId: string, timeZo
       select: { kind: true, occurredAt: true, source: true },
     })
     const events = [...ins, { kind: ev.kind, occurredAt: ev.occurredAt, source: ev.source }]
-    const day = computeDay({ date, today: date, timeZone, calendar, events, rules, noSuitableDevice: !!user?.noSuitableDevice, ...(await dayRequestFlags(client, userId, date)) })
+    const day = computeDay({ date, today: date, timeZone, calendar, events, rules, ...(await dayRequestFlags(client, userId, date)) })
     if (day.inAt) {
       Object.assign(r, {
         inTime: localTime(day.inAt, timeZone), workMinutes: day.workMinutes ?? 0, after20h: day.after20h,
@@ -391,7 +391,7 @@ export async function getTodayStatus(client: typeof db, userId: string, timeZone
   const date = localDate(new Date(), timeZone) // ngày công theo giờ VN (BR-031)
   const [today, user, devices, calendar, rewards, streak, flags, rules] = await Promise.all([
     todayEvents(client, userId, timeZone),
-    client.user.findUnique({ where: { id: userId }, select: { attendanceExempt: true, noSuitableDevice: true } }),
+    client.user.findUnique({ where: { id: userId }, select: { attendanceExempt: true } }),
     client.device.findMany({
       where: { userId, ...DEVICE_SCOPE },
       select: { status: true, label: true, createdAt: true },
@@ -408,7 +408,7 @@ export async function getTodayStatus(client: typeof db, userId: string, timeZone
   const active = devices.find((d) => d.status === "ACTIVE")
   const pending = devices.find((d) => d.status === "PENDING")
   // FR-011 — trạng thái ngày hôm nay (Đang làm, Đúng giờ, Đi muộn…), tính khi đọc (ADR-007)
-  const day = computeDay({ date, today: date, timeZone, calendar, events: toDayEvents(today.rows), rules, noSuitableDevice: !!user?.noSuitableDevice, ...flags })
+  const day = computeDay({ date, today: date, timeZone, calendar, events: toDayEvents(today.rows), rules, ...flags })
   return {
     day,
     attendanceExempt: !!user?.attendanceExempt,

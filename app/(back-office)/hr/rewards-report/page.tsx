@@ -9,11 +9,11 @@ import { POINT_SOURCE, type PointSourceValue } from "@/features/rewards/labels"
 import { costReport } from "@/features/solace/budget"
 import { BudgetForm } from "@/features/solace/components/budget-form"
 import { formatVnd } from "@/features/solace/engine"
-import { requireRole } from "@/lib/auth"
+import { requirePermission } from "@/lib/auth"
 import { db } from "@/lib/db"
 import { env } from "@/lib/env"
 import { findBackOfficeScreen } from "@/lib/navigation"
-import { hasRole } from "@/lib/rbac"
+import { can } from "@/lib/permissions"
 import { localDate } from "@/lib/time"
 import { cn } from "@/lib/utils"
 
@@ -25,13 +25,13 @@ export const metadata: Metadata = { title: screen.title }
  * (API-053, PER-015) [thiết kế ghi SCR-019 — đặt cạnh báo cáo cho dễ so].
  */
 export default async function RewardsReportPage({ searchParams }: PageProps<"/hr/rewards-report">) {
-  const user = await requireRole("HR", "ADMIN")
+  const user = await requirePermission("rewards_report.view")
   const today = localDate(new Date(), env.APP_TIMEZONE)
   const sp = await searchParams
   const asked = typeof sp.month === "string" ? sp.month : ""
   const month = monthBounds(asked) ? asked : today.slice(0, 7)
   const r = await costReport(db, `${month}-01`, today)
-  const isAdmin = hasRole(user, "ADMIN")
+  const isAdmin = can(user, "budget.manage")
   const href = (m: string) => `/hr/rewards-report?month=${m}`
   const fmt = (n: number) => new Intl.NumberFormat("vi-VN").format(n)
 

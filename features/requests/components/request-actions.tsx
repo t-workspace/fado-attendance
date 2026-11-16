@@ -40,7 +40,7 @@ export function CancelRequestButton({ kind, id }: { kind: Kind; id: string }) {
   )
 }
 
-/** SCR-012 — HR duyệt / từ chối ngay trên dòng (API-033). Từ chối bắt buộc lý do (BR-027); đơn của chính mình khoá nút (BR-001). */
+/** SCR-012 — quản lý trực tiếp duyệt / từ chối ngay trên dòng (API-033, BR-034). Từ chối bắt buộc lý do (BR-027); đơn của chính mình khoá nút (BR-001). */
 export function ReviewRequestActions({ kind, id, owner, isMine }: { kind: Kind; id: string; owner: string; isMine: boolean }) {
   const [pending, start] = useTransition()
   const [open, setOpen] = useState(false)

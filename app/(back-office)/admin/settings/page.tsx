@@ -14,7 +14,7 @@ import { GreetingsManager } from "@/features/rewards/components/greetings-manage
 import { RuleSetSummary } from "@/features/rewards/components/rule-set-card"
 import { listGreetings } from "@/features/rewards/greetings"
 import { currentRuleSets } from "@/features/rewards/rules"
-import { requireRole } from "@/lib/auth"
+import { requirePermission } from "@/lib/auth"
 import { clientIpFrom } from "@/lib/client-ip"
 import { db } from "@/lib/db"
 import { env } from "@/lib/env"
@@ -29,7 +29,7 @@ const MATCH_LABEL = { ALLOW: "Đang ở mạng văn phòng", BLOCK: "Mạng bị
  * quy tắc điểm chỉ đọc (FR-020, M4-01). Nội quy (M6-01), ngân sách (M10-03) thêm vào trang này ở các task đó.
  */
 export default async function SettingsPage({ searchParams }: PageProps<"/admin/settings">) {
-  await requireRole("ADMIN")
+  await requirePermission("settings.manage")
   const today = localDate(new Date(), env.APP_TIMEZONE)
   const thisYear = Number(today.slice(0, 4))
   const yearParam = Number((await searchParams).year)

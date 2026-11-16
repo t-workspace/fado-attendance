@@ -50,7 +50,7 @@ describe("BR-022 — đơn bù công", () => {
   })
 })
 
-describe("BR-026 / BR-024 / BR-023 — công tác, sự cố, chấm hộ", () => {
+describe("BR-026 / BR-024 / BR-022 — công tác, sự cố, quên máy (không có chấm hộ)", () => {
   it("đơn công tác luôn cả ngày, tạo lùi tối đa 30 ngày", () => {
     expect(rangeError({ kind: "TRIP", from: "2026-11-17", to: "2026-11-18", part: "FULL", today: "2026-11-16" })).toBeNull()
     expect(rangeError({ kind: "TRIP", from: "2026-11-17", to: "2026-11-17", part: "AM", today: "2026-11-16" })).toMatch(/cả ngày/)
@@ -69,11 +69,10 @@ describe("BR-026 / BR-024 / BR-023 — công tác, sự cố, chấm hộ", () =
     expect(streakEffect(d)).toBe("HOLD")
   })
 
-  it("AC-090 chấm hộ người không có máy phù hợp → Đúng giờ; AC-091 người quên máy → đủ công ·CH, giữ có hạn mức", () => {
-    const events = [ev("IN", "2026-11-16", "08:20", "PROXY"), ev("OUT", "2026-11-16", "17:30", "PROXY")]
-    expect(day("2026-11-16", events, { noSuitableDevice: true })).toMatchObject({ status: "ON_TIME", onTime: true, suffixes: ["CH"] })
-    const e = day("2026-11-16", events)
-    expect(e).toMatchObject({ status: "FULL", credit: 1, suffixes: ["CH"] })
+  it("quên điện thoại: không chấm → Vắng; bù công cả vào + ra → đủ công X·BC, không Đúng giờ, chuỗi giữ có hạn mức", () => {
+    expect(day("2026-11-16", [])).toMatchObject({ status: "ABSENT", credit: 0, symbol: "V" })
+    const e = day("2026-11-16", [ev("IN", "2026-11-16", "08:20", "CORRECTION"), ev("OUT", "2026-11-16", "17:30", "CORRECTION")])
+    expect(e).toMatchObject({ status: "FULL", credit: 1, suffixes: ["BC"], onTime: false })
     expect(streakEffect(e)).toBe("QUOTA_HOLD")
   })
 })
@@ -92,7 +91,7 @@ describe("A.13 — tổng tháng (FR-035 → FR-037)", () => {
     ]
     expect(days.map((d) => d?.symbol ?? null)).toEqual([null, "X", "X", "X", "M", "½", "P", ""])
     expect(summarizeMonth(days)).toMatchObject({
-      credit: 4.5, leaveDays: 1, lateCount: 1, overtimeMinutes: 10 + 15, missingMinutes: 480 - 270, correctionCount: 1, proxyCount: 0,
+      credit: 4.5, leaveDays: 1, lateCount: 1, overtimeMinutes: 10 + 15, missingMinutes: 480 - 270, correctionCount: 1,
     })
   })
 

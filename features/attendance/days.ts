@@ -53,13 +53,12 @@ export async function computeDays(
 ): Promise<DayResult[]> {
   const { userId, from, to, today, timeZone } = input
   if (from > to) return []
-  const [events, calendar, user, parts, rulesOf] = await Promise.all([
+  const [events, calendar, parts, rulesOf] = await Promise.all([
     client.attendanceEvent.findMany({
       where: { userId, voidedAt: null, workDate: { gte: toDate(from), lte: toDate(to) } },
       select: { userId: true, kind: true, occurredAt: true, source: true, workDate: true },
     }),
     calendarMap(client, from, to),
-    client.user.findUnique({ where: { id: userId }, select: { noSuitableDevice: true } }),
     approvedDayParts(client, [userId], from, to),
     rulesResolver(client),
   ])
@@ -67,7 +66,7 @@ export async function computeDays(
   return dateRange(from, to).map((date) =>
     computeDay({
       date, today, timeZone, calendar: calendar.get(date) ?? null, events: byKey.get(`${userId}|${date}`) ?? [], rules: rulesOf(date),
-      noSuitableDevice: !!user?.noSuitableDevice, ...requestFlags(parts, `${userId}|${date}`),
+      ...requestFlags(parts, `${userId}|${date}`),
     }),
   )
 }
@@ -78,7 +77,7 @@ export async function computeDays(
  */
 export async function computeDaysForUsers(
   client: Client,
-  input: { users: { id: string; startFrom: string; noSuitableDevice: boolean }[]; from: string; to: string; today: string; timeZone: string },
+  input: { users: { id: string; startFrom: string }[]; from: string; to: string; today: string; timeZone: string },
 ): Promise<Map<string, DayResult[]>> {
   const { users, from, to, today, timeZone } = input
   const out = new Map<string, DayResult[]>()
@@ -100,7 +99,7 @@ export async function computeDaysForUsers(
       dateRange(start, to).map((date) =>
         computeDay({
           date, today, timeZone, calendar: calendar.get(date) ?? null, events: byKey.get(`${u.id}|${date}`) ?? [], rules: rulesOf(date),
-          noSuitableDevice: u.noSuitableDevice, ...requestFlags(parts, `${u.id}|${date}`),
+          ...requestFlags(parts, `${u.id}|${date}`),
         }),
       ),
     )
@@ -109,7 +108,7 @@ export async function computeDaysForUsers(
 }
 
 /*
- * "Ngày bắt đầu dùng app" của BR-015 = ngày của lần chấm đầu tiên (mọi nguồn: tự chấm, ngoại lệ, chấm hộ, bù công…),
+ * "Ngày bắt đầu dùng app" của BR-015 = ngày của lần chấm đầu tiên (mọi nguồn: tự chấm, ngoại lệ, bù công, sự cố…),
  * không phải ngày đăng nhập lần đầu (`users.first_seen_on`): ngày đăng nhập để đăng ký thiết bị, chờ HR duyệt mà chưa
  * chấm được không bị tính vắng (PO chốt 13/11/2026). Chưa chấm lần nào → không có ngày nào để tính chuỗi / hạng.
  */

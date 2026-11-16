@@ -1,13 +1,13 @@
 ---
 title: BRD — Fado Attendance (Ứng dụng chấm công vui vẻ)
-version: 1.0
+version: 1.3
 status: Baseline
 scale: L (vượt ngưỡng L — 39 yêu cầu, 7 module)
 feasibility: "Phase 1: 65% · Vàng — Toàn bộ: 75% · Xanh"
 requester: Nguyễn Minh Thuận — Admin hệ thống (đồng thời là nhân viên chấm công)
 source_proposal: "PROPOSAL.md v1.0 — Verified 2026-11-12 bởi Nguyễn Minh Thuận (Technical Supporter)"
 created: 2026-11-12
-updated: 2026-11-12
+updated: 2026-11-16
 standard: FDVC-S04
 ---
 
@@ -54,15 +54,16 @@ standard: FDVC-S04
 | Nhóm người dùng | Số lượng | Việc chính | Mức quen công nghệ |
 |---|---|---|---|
 | Nhân viên | 50–100 | Chấm vào/ra, xem điểm, chuỗi, tạo đơn, đổi quà | Dùng điện thoại hằng ngày |
-| HR | 1 (hiện là Nguyễn Minh Thuận) | Duyệt thiết bị, duyệt đơn, chấm hộ, khai báo sự cố, xem bảng công, xuất Excel | Cao |
-| Admin hệ thống | 1 | Vai trò, lịch, IP, quy tắc điểm, nhật ký | Cao |
-| Nhân viên quầy Solace | [Chưa xác nhận — Q-03] | Xác nhận phiếu đổi quà | Trung bình |
-| Quản lý trực tiếp | Sau hạn (REQ-38) | Xem công, duyệt đơn của nhân viên mình | — |
+| HR | Nhóm HR (nhiều người cùng vai trò; hiện là Nguyễn Minh Thuận) | Onboarding nhân viên (công ty, phòng ban, vị trí, manager), danh mục tổ chức, duyệt thiết bị, khai báo sự cố, giờ làm việc, bảng công, xuất Excel, điều chỉnh điểm | Cao |
+| Admin hệ thống | 1 | Gán vai trò, lịch, IP, quy tắc điểm, nội quy, ngân sách quà, nhật ký | Cao |
+| BOD (người dùng) | Ban giám đốc | Không chấm công; xem bảng công và báo cáo chi phí quà; có thể là manager duyệt đơn | Trung bình |
+| Quản lý Solace | [Chưa xác nhận — Q-03] | Danh mục món, Còn / Tạm hết, xác nhận phiếu đổi quà, xem báo cáo chi phí quà | Trung bình |
+| Manager (quản lý trực tiếp) | Bất kỳ ai được HR chọn làm manager của ít nhất một nhân viên — không phải vai trò (REQ-38, trong hạn từ 16/11/2026) | Duyệt đơn của nhân viên mình trước ngày chốt công 27 | Dùng điện thoại hằng ngày |
 
 ### 1.5 Project Scope — Phạm vi dự án
-- **Trong phạm vi (trong hạn 1 tuần):** đăng nhập SSO, vai trò, PWA, nhật ký; đăng ký thiết bị Passkey + HR duyệt + ngoại lệ thiết bị + khóa thiết bị bổ sung; chấm vào/ra trên điện thoại khi dùng Wi-Fi văn phòng; tự tính công (giờ linh hoạt, nửa ngày); lịch lễ; 4 tiêu chí vui (lời chúc, điểm dư công, điểm ngẫu nhiên, chuỗi đúng giờ + hạng tháng); ví điểm; quy tắc điểm cấu hình được có giới hạn cứng; selfie; nội quy & điều khoản dữ liệu; đơn bù công, nghỉ phép (cả/nửa ngày), công tác; HR chấm hộ; khai báo sự cố; bảng công + Excel. **Mục tiêu mở rộng:** Telegram (biên nhận, chúc mừng, báo việc cho HR), đổi quà Solace.
+- **Trong phạm vi (trong hạn 1 tuần):** đăng nhập SSO, vai trò, PWA, nhật ký; đăng ký thiết bị Passkey + HR duyệt + ngoại lệ thiết bị + khóa thiết bị bổ sung; chấm vào/ra trên điện thoại khi dùng Wi-Fi văn phòng; tự tính công (giờ linh hoạt, nửa ngày); lịch lễ; 4 tiêu chí vui (lời chúc, điểm dư công, điểm ngẫu nhiên, chuỗi đúng giờ + hạng tháng); ví điểm; quy tắc điểm cấu hình được có giới hạn cứng; selfie; nội quy & điều khoản dữ liệu; đơn bù công (kể cả khi quên / hỏng máy), nghỉ phép (cả/nửa ngày), công tác — **quản lý trực tiếp duyệt** (HR gán quản lý, chức vụ khi onboarding — bản gọn, 16/11/2026); khai báo sự cố; bảng công + Excel. **Mục tiêu mở rộng:** Telegram (biên nhận, chúc mừng, báo việc cho HR), đổi quà Solace.
 - **Ngoài phạm vi (người yêu cầu đã xác nhận không cần):** đối chiếu khuôn mặt 1:1 (InsightFace/MediaPipe), thử thách liveness quay đầu/chớp mắt; tính công Thứ 7, Chủ nhật, ngày lễ; app cài từ cửa hàng ứng dụng; **chấm công qua Telegram** (bot hoặc Mini App); trả thêm tiền khi đổi quà thiếu điểm; dư công cộng dồn để bù ngày thiếu giờ.
-- **Phase sau (sau hạn, 19/11 → 30/11 và sau đó):** phát hiện bất thường, màn hình cấu hình điểm, kiosk QR (6 tầng), GPS phụ, nhắc nhở và vinh danh nhóm qua Telegram, phòng ban & quản lý trực tiếp duyệt đơn, số dư phép năm, hạn dùng điểm, so trùng selfie, chặn proxy/tách Wi-Fi (IT).
+- **Phase sau (sau hạn, 19/11 → 30/11 và sau đó):** phát hiện bất thường, màn hình cấu hình điểm, kiosk QR (6 tầng), GPS phụ, nhắc nhở và vinh danh nhóm qua Telegram, phòng ban, quản lý xem công của nhóm, số dư phép năm, hạn dùng điểm, so trùng selfie, chặn proxy/tách Wi-Fi (IT).
 
 **Lộ trình phase**
 | Phase | Chức năng | Thời gian | Điều kiện bắt đầu | Ghi chú |
@@ -102,8 +103,8 @@ standard: FDVC-S04
 | 2 | Nhân viên | Mỗi sáng: mở app trên Wi-Fi văn phòng → mở khóa vân tay/FaceID → (selfie) → nhận lời chúc, mở hộp điểm, xem chuỗi | UC-003 | Thay máy chấm công; thêm phần thưởng tức thì |
 | 3 | Nhân viên | Khi về: chấm ra → nhận lời tạm biệt, điểm dư công, điểm treo được cộng | UC-004 | Thêm ghi nhận dư công |
 | 4 | Hệ thống | Tự tính công, chuỗi, hạng tháng; chốt hạng đầu tháng | UC-005, UC-006 | Thay tổng hợp tay |
-| 5 | Nhân viên → HR | Tạo đơn bù công / nghỉ phép / công tác trong app; HR duyệt; công và chuỗi tự tính lại | UC-010, UC-015, UC-016 | Có nơi tạo – duyệt – lưu |
-| 6 | HR | Chấm hộ người không có máy phù hợp; khai báo sự cố khi hệ thống lỗi | UC-011, UC-012 | Có phương án khi thiết bị/hệ thống lỗi |
+| 5 | Nhân viên → Quản lý trực tiếp | Tạo đơn bù công / nghỉ phép / công tác trong app; quản lý trực tiếp duyệt (HR không duyệt đơn — 16/11/2026); công và chuỗi tự tính lại | UC-010, UC-015, UC-016, UC-023 | Có nơi tạo – duyệt – lưu; người hiểu việc của nhân viên duyệt |
+| 6 | HR | Khai báo sự cố khi hệ thống lỗi; người quên / hỏng máy tạo đơn bù công, quản lý trực tiếp duyệt (không có chấm hộ — bỏ 16/11/2026) | UC-010, UC-012 | Có phương án khi thiết bị/hệ thống lỗi |
 | 7 | HR | Xem bảng công tháng, xuất Excel tính lương | UC-017 | Thay tổng hợp tay |
 | 8 | Nhân viên, quầy Solace | Đổi điểm lấy đồ ăn uống bằng phiếu QR; quầy xác nhận | UC-018 | Mới (Phase 4) |
 | 9 | Nhân viên, HR | Nhận biên nhận, chúc mừng, việc cần duyệt qua Telegram | UC-014 | Mới (mở rộng) |
@@ -126,10 +127,13 @@ standard: FDVC-S04
 | Tác nhân | Vai trò & trách nhiệm | Mục đích sử dụng | Quyền hạn & phạm vi thao tác | Xem được dữ liệu của |
 |---|---|---|---|---|
 | Nhân viên | Mọi người chấm công, kể cả Admin và HR | Chấm công, xem điểm, tạo đơn, đổi quà | Thao tác dữ liệu của chính mình | Chỉ của mình |
-| HR | Quản lý công | Duyệt thiết bị, đơn; chấm hộ; sự cố; bảng công; xem selfie | Mọi nhân viên, **trừ duyệt cho chính mình** (BR-001) | Toàn bộ dữ liệu công |
-| Admin hệ thống | Quản trị | Vai trò, hồ sơ người dùng, lịch, IP, quy tắc điểm, kho lời chúc, nhật ký | Cấu hình toàn hệ thống; không tự đổi vai trò của mình (BR-001) | Cấu hình, nhật ký; dữ liệu công qua vai trò HR nếu được gán |
-| Nhân viên quầy Solace | Giao quà | Xác nhận phiếu đổi quà, cập nhật còn/hết | Phiếu đổi quà, danh mục | Phiếu đổi quà (tên, món) |
-| Quản lý trực tiếp *(sau hạn)* | Quản lý nhóm | Xem công, duyệt đơn nhân viên mình | Nhân viên được gán | Của nhóm mình |
+| HR | Quản lý công | Onboarding (chức vụ, quản lý trực tiếp, không chấm công); duyệt thiết bị; sự cố; giờ làm việc; bảng công; xem selfie; danh mục Solace. **Không duyệt đơn** (16/11/2026) | Mọi nhân viên, **trừ thao tác cho chính mình** (BR-001) | Toàn bộ dữ liệu công |
+| Admin hệ thống | Quản trị | Gán vai trò, lịch, IP, quy tắc điểm, kho lời chúc, nội quy, ngân sách quà, nhật ký | Cấu hình toàn hệ thống; không tự đổi vai trò của mình (BR-001) | Cấu hình, nhật ký, báo cáo chi phí quà |
+| BOD | Ban giám đốc | Xem bảng công, báo cáo chi phí quà; **không chấm công** | Chỉ xem | Bảng công (không có selfie), báo cáo chi phí quà |
+| Quản lý Solace | Quầy & danh mục Solace | Thêm / sửa món, Còn / Tạm hết, xác nhận phiếu đổi quà | Danh mục quà, phiếu đổi quà | Phiếu đổi quà (tên, món), báo cáo chi phí quà |
+| Manager | Duyệt đơn của nhóm (không phải vai trò — suy ra từ ô Manager HR chọn) | Duyệt / từ chối đơn của nhân viên nhận mình là manager, trước ngày chốt công 27 | Nhân viên được HR gán cho mình, **trừ đơn của chính mình** (BR-001, BR-034) | Đơn của nhân viên mình |
+
+> **Vai trò ≠ vị trí ≠ manager (16/11/2026, BRD 1.3).** *Vai trò* là nhóm quyền trong hệ thống — **Nhân viên** (User, mặc định cho mọi người), **HR**, **BOD**, **Admin**, **Quản lý Solace** — Admin gán, một người nhiều vai trò, nhiều người cùng một vai trò; quyền của từng vai trò cố định trong hệ thống. *Vị trí* (Trưởng nhóm, Nhân viên, Thực tập sinh… — HR tự thêm) chỉ là chức danh, không cấp quyền. *Manager* không gán tay: ai được HR chọn làm manager của ít nhất một nhân viên thì có quyền duyệt đơn của người đó — bất kể là Nhân viên, HR hay BOD. Vai trò BOD tự động không chấm công.
 | Hệ thống | Tác vụ tự động | Tính công, chuỗi, chốt tháng, gửi thông báo | — | — |
 
 #### 2.1.2 External Systems
@@ -144,9 +148,9 @@ standard: FDVC-S04
 | Thành phần | Chức năng | Tác nhân sử dụng |
 |---|---|---|
 | App nhân viên (PWA, điện thoại) | Chấm công, thành tích, ví, đơn, đổi quà, kết nối Telegram | Nhân viên |
-| Màn hình HR (máy tính/điện thoại) | Thiết bị, đơn, chấm hộ, sự cố, selfie, bảng công | HR |
+| Màn hình HR (máy tính/điện thoại) | Thiết bị, đơn, sự cố, selfie, bảng công | HR |
 | Màn hình Admin | Người dùng, lịch, IP, quy tắc điểm, lời chúc, nhật ký | Admin |
-| Màn hình quầy Solace | Quét/xác nhận phiếu, cập nhật món | Nhân viên quầy Solace |
+| Màn hình quầy Solace | Quét/xác nhận phiếu, cập nhật món | Quản lý Solace |
 | Bot Telegram | Biên nhận, chúc mừng, báo việc | Nhân viên, HR, quầy |
 
 ### 2.2 Use Case
@@ -163,20 +167,20 @@ standard: FDVC-S04
 | UC-007 | Xem ví điểm & thành tích | Nhân viên | FR-019, FR-016, FR-017 | P0 | 1 |
 | UC-008 | Quản trị lịch, IP, quy tắc điểm, lời chúc | Admin | FR-012, FR-010, FR-020, FR-013 | P0 | 1 |
 | UC-009 | Xem nhật ký thao tác | Admin | FR-004 | P0 | 0 |
-| UC-010 | Đơn bù công | Nhân viên, HR | FR-025, FR-026 | P0 | 2 |
-| UC-011 | HR chấm hộ | HR | FR-027 | P0 | 2 |
+| UC-010 | Đơn bù công | Nhân viên, Quản lý trực tiếp | FR-025, FR-026 | P0 | 2 |
+| UC-011 | ~~HR chấm hộ~~ — **Bỏ 16/11/2026** (thay bằng UC-010 đơn bù công) | — | ~~FR-027~~ | — | — |
 | UC-012 | Khai báo sự cố & báo lỗi chấm công | HR, Nhân viên | FR-028, FR-029 | P0 | 2 |
 | UC-013 | HR xem selfie | HR | FR-023 | P0 | 2 |
 | UC-014 | Kết nối & nhận thông báo Telegram | Nhân viên, HR, quầy Solace | FR-030, FR-031, FR-032, FR-038 | P1 | 2+, 3+ |
-| UC-015 | Đơn nghỉ phép | Nhân viên, HR | FR-033, FR-026 | P0 | 3 |
-| UC-016 | Đơn công tác | Nhân viên, HR | FR-034, FR-026 | P0 | 3 |
+| UC-015 | Đơn nghỉ phép | Nhân viên, Quản lý trực tiếp | FR-033, FR-026 | P0 | 3 |
+| UC-016 | Đơn công tác | Nhân viên, Quản lý trực tiếp | FR-034, FR-026 | P0 | 3 |
 | UC-017 | Xem lịch công, bảng công, xuất Excel | Nhân viên, HR | FR-035, FR-036, FR-037 | P0 | 3 |
-| UC-018 | Đổi quà Solace | Nhân viên, quầy Solace, HR | FR-039, FR-040, FR-041 | P1 | 4 |
+| UC-018 | Đổi quà Solace | Nhân viên, Quản lý Solace, HR, Admin, BOD (báo cáo) | FR-039, FR-040, FR-041 | P1 | 4 |
 | UC-019 | Phát hiện & xử lý bất thường | Hệ thống, HR | FR-042 | P2 | Sau hạn |
 | UC-020 | Cấu hình điểm trên màn hình | Admin | FR-043 | P2 | Sau hạn |
 | UC-021 | Chấm công có QR kiosk + GPS phụ | Nhân viên | FR-044, FR-045 | P2 | Sau hạn |
 | UC-022 | Nhắc nhở & vinh danh qua Telegram | Hệ thống | FR-046, FR-047 | P2 | Sau hạn |
-| UC-023 | Phòng ban & quản lý trực tiếp duyệt đơn | Admin, Quản lý trực tiếp | FR-048 | P1 | Sau hạn |
+| UC-023 | Onboarding nhân viên (công ty, phòng ban, vị trí, manager) & manager duyệt đơn | HR, Manager | FR-048, FR-026 | P0 | Trong hạn (đổi 16/11/2026); phòng ban con, manager xem công của nhóm: sau hạn |
 | UC-024 | Số dư phép năm & hạn dùng điểm | Nhân viên, HR | FR-049, FR-050 | P2 | Sau hạn |
 
 #### 2.2.2 Use Case Specification
@@ -196,7 +200,7 @@ standard: FDVC-S04
 3. Hệ thống đọc hoặc tạo hồ sơ (vai trò Nhân viên), mở màn hình Chấm công; menu hiện theo vai trò.
 
 *Alternative Flow:*
-- **A1:** Admin mở "Người dùng" → gán/bỏ vai trò HR, Admin, Quầy Solace; nhập mã nhân viên; đánh dấu "Không có máy phù hợp" (dùng cho chấm hộ, BR-023) hoặc "Không chấm công" → ghi nhật ký.
+- **A1:** Admin mở "Người dùng" → gán/bỏ vai trò HR, BOD, Admin, Quản lý Solace (mã nhân viên, công ty, phòng ban, vị trí, manager: HR ở FR-048); vai trò BOD tự động "Không chấm công" → ghi nhật ký.
 - **A2:** Nhân viên cài app lên màn hình chính (iPhone: Chia sẻ → Thêm vào MH chính; Android: Cài đặt ứng dụng).
 
 *Exception Flow:*
@@ -305,7 +309,7 @@ standard: FDVC-S04
 | Thành phần | Nội dung |
 |---|---|
 | Actor | Chính: Hệ thống |
-| Kích hoạt | Chấm ra; duyệt đơn; chấm hộ; khai báo sự cố; sửa lịch; mở lịch công/ví |
+| Kích hoạt | Chấm ra; duyệt đơn; khai báo sự cố; sửa lịch; mở lịch công/ví |
 | Preconditions | Có bản ghi chấm, đơn, lịch |
 | Postconditions | Trạng thái ngày, chuỗi, hạng tạm tính cập nhật; giao dịch điểm còn thiếu được ghi đúng một lần |
 | Truy vết | BO-01, BO-04 · FR-011, FR-016, FR-017 · BR-007, BR-008, BR-013 → BR-016, BR-031 · AC-027 → AC-035, AC-054 → AC-062 |
@@ -381,13 +385,13 @@ standard: FDVC-S04
 
 | UC | Preconditions | Main Flow | Ngoại lệ chính (phản hồi · dữ liệu) | Truy vết |
 |---|---|---|---|---|
-| UC-010 Đơn bù công | Ngày làm việc có thiếu vào/ra hoặc chấm lỗi | NV chọn ngày, giờ đề nghị, lý do → "Chờ duyệt" → HR duyệt/từ chối → ngày tính lại (ký hiệu BC) | Quá 3 ngày làm việc / giờ ngoài khung → chặn, không tạo · HR tự duyệt đơn mình → chặn | FR-025, FR-026 · BR-001, BR-022, BR-027 · AC-083 → AC-089 |
-| UC-011 HR chấm hộ | Người được chấm có mặt trước HR | HR chọn người, loại (vào/ra), lý do → ghi giờ = giờ bấm, gắn nhãn CH | Thiếu lý do → không lưu · chấm hộ chính mình → chặn | FR-027 · BR-001, BR-023 · AC-090 → AC-093 |
+| UC-010 Đơn bù công | Ngày làm việc có thiếu vào/ra hoặc chấm lỗi | NV chọn ngày, giờ đề nghị, lý do → "Chờ duyệt" → quản lý trực tiếp duyệt/từ chối → ngày tính lại (ký hiệu BC) | Quá 3 ngày làm việc / giờ ngoài khung → chặn, không tạo · Người không phải quản lý trực tiếp duyệt → chặn | FR-025, FR-026 · BR-001, BR-022, BR-027 · AC-083 → AC-089 |
+| ~~UC-011 HR chấm hộ~~ — **Bỏ 16/11/2026** | — | Không ai chấm thay người khác. Quên / hỏng / hết pin điện thoại → nhân viên tạo đơn bù công giờ vào / ra thật (UC-010), quản lý trực tiếp duyệt | — | ~~FR-027 · BR-023 · AC-090 → AC-093~~ → FR-025 · BR-022 · AC-130 |
 | UC-012 Sự cố & báo lỗi | HR xác định có sự cố | HR khai báo khung giờ + phạm vi → chọn người bị ảnh hưởng → bù công hàng loạt (ký hiệu SC). NV bấm "Báo lỗi chấm công" → HR nhận | Thiếu khung giờ → không lưu | FR-028, FR-029 · BR-024 · AC-094 → AC-096 |
 | UC-013 HR xem selfie | Ngày có selfie | HR mở chi tiết ngày → xem ảnh | NV khác xem ảnh → 403 · ảnh > 60 ngày → "Ảnh đã hết hạn lưu" | FR-023 · BR-020, BR-032 · AC-079, AC-080 |
 | UC-014 Telegram | Người dùng tự kết nối | Bấm "Kết nối Telegram" → mở bot bằng link có mã một lần → bot nhận /start → liên kết; nhận biên nhận, chúc mừng, (HR) việc cần duyệt; /stop để hủy | Mã hết hạn → không liên kết · Telegram lỗi → không ảnh hưởng chấm công | FR-030, FR-031, FR-032, FR-038 · BR-028 · AC-097 → AC-104, AC-113 |
-| UC-015 Đơn nghỉ phép | — | NV chọn ngày, cả ngày / nửa sáng / nửa chiều, loại phép, lý do → HR duyệt → ngày tính P / P½, chuỗi giữ | Trùng ngày với đơn khác → chặn | FR-033, FR-026 · BR-025, BR-027 · AC-105 → AC-107 |
-| UC-016 Đơn công tác | — | NV chọn ngày, nơi đến, mục đích → HR duyệt → ngày CT đủ công, chuỗi giữ, không điểm | Trùng ngày → chặn | FR-034, FR-026 · BR-026 · AC-108 |
+| UC-015 Đơn nghỉ phép | — | NV chọn ngày, cả ngày / nửa sáng / nửa chiều, loại phép, lý do → quản lý trực tiếp duyệt → ngày tính P / P½, chuỗi giữ | Trùng ngày với đơn khác → chặn | FR-033, FR-026 · BR-025, BR-027 · AC-105 → AC-107 |
+| UC-016 Đơn công tác | — | NV chọn ngày, nơi đến, mục đích → quản lý trực tiếp duyệt → ngày CT đủ công, chuỗi giữ, không điểm | Trùng ngày → chặn | FR-034, FR-026 · BR-026 · AC-108 |
 | UC-017 Lịch công & bảng công | — | NV xem lịch tháng của mình; HR xem bảng công tháng, lọc theo người, xuất Excel mẫu Phụ lục A.13 PROPOSAL | NV mở bảng công HR → 403 | FR-035, FR-036, FR-037 · BR-008, BR-032 · AC-109 → AC-112 |
 | UC-018 Đổi quà Solace | Số dư đủ; món còn hàng | NV chọn món → phiếu QR 15 phút, điểm bị giữ → quầy quét/xác nhận → trừ điểm; HR/Admin xem báo cáo tháng | Không đủ điểm / quá 2 món/ngày → chặn · phiếu hết hạn → trả điểm · xác nhận 2 lần → "Phiếu đã dùng" | FR-039, FR-040, FR-041 · BR-029, BR-030 · AC-114 → AC-120 |
 
@@ -401,7 +405,7 @@ standard: FDVC-S04
 | ID | Chức năng | Mô tả (ai làm, dữ liệu gì, kết quả gì) | REQ | UC | BO | Ưu tiên | Phase |
 |---|---|---|---|---|---|---|---|
 | FR-001 | Đăng nhập Fado SSO | Mọi người đăng nhập bằng Fado SSO; lần đầu tạo hồ sơ vai trò Nhân viên | REQ-01 | UC-001 | BO-01 | P0 | 0 |
-| FR-002 | Quản lý người dùng & vai trò | Admin gán vai trò (Nhân viên, HR, Admin, Quầy Solace; một người nhiều vai trò), mã nhân viên, cờ "Không có máy phù hợp", "Không chấm công"; kiểm quyền phía server | REQ-01, REQ-02, REQ-15, REQ-28 | UC-001 | BO-01 | P0 | 0 |
+| FR-002 | Quản lý người dùng & vai trò | Admin gán vai trò HR, BOD, Admin, Quản lý Solace (mọi người là Nhân viên; một người nhiều vai trò, nhiều người cùng vai trò; lọc theo vai trò); quyền của từng vai trò cố định, kiểm phía server. Vai trò BOD ⇒ không chấm công | REQ-01, REQ-02, REQ-15 | UC-001 | BO-01 | P0 | 0 |
 | FR-003 | Cài app lên màn hình chính | PWA: manifest, icon, mở thẳng màn hình Chấm công; không có chế độ offline cho chấm công | REQ-03 | UC-001 | BO-01 | P0 | 0 |
 | FR-004 | Nhật ký thao tác | Ghi mọi lần duyệt, sửa công, sửa điểm, đổi cấu hình, đổi vai trò, lần thử bị chặn: ai, lúc nào, cũ → mới, lý do; chỉ ghi thêm, không sửa/xóa; Admin xem và lọc | REQ-17 | UC-009 | BO-03 | P0 | 0 |
 | FR-005 | Đăng ký thiết bị bằng Passkey | Nhân viên tạo Passkey (vân tay/FaceID) trên điện thoại; thiết bị "Chờ duyệt" | REQ-04 | UC-002 | BO-03 | P0 | 1 |
@@ -425,15 +429,15 @@ standard: FDVC-S04
 | ID | Chức năng | Mô tả | REQ | UC | BO | Ưu tiên | Phase |
 |---|---|---|---|---|---|---|---|
 | FR-025 | Đơn bù công | Nhân viên tạo đơn (ngày, giờ vào/ra đề nghị, lý do) | REQ-13 | UC-010 | BO-01 | P0 | 2 |
-| FR-026 | Duyệt đơn | HR duyệt / từ chối (lý do bắt buộc) đơn bù công, nghỉ phép, công tác; người tạo hủy được khi đang chờ; duyệt xong tính lại công và chuỗi | REQ-13, REQ-12, REQ-14, REQ-02 | UC-010, UC-015, UC-016 | BO-02 | P0 | 2 |
-| FR-027 | HR chấm hộ | HR chấm vào/ra cho người có mặt trước mình, bắt buộc lý do | REQ-28 | UC-011 | BO-01 | P0 | 2 |
+| FR-026 | Duyệt đơn | Quản lý trực tiếp của người tạo đơn duyệt / từ chối (lý do bắt buộc) đơn bù công, nghỉ phép, công tác (HR không duyệt — 16/11/2026, BR-034); người tạo hủy được khi đang chờ; duyệt xong tính lại công và chuỗi | REQ-13, REQ-12, REQ-14, REQ-02 | UC-010, UC-015, UC-016 | BO-02 | P0 | 2 |
+| FR-027 | ~~HR chấm hộ~~ — **Bỏ 16/11/2026** | Không còn chức năng chấm hộ; không chấm được thì tạo đơn bù công (FR-025) | ~~REQ-28~~ | ~~UC-011~~ | — | — | — |
 | FR-028 | Khai báo sự cố & bù công hàng loạt | HR khai báo khung giờ, phạm vi sự cố; bù công hàng loạt cho người bị ảnh hưởng | REQ-39 | UC-012 | BO-01 | P0 | 2 |
 | FR-029 | Báo lỗi chấm công | Nhân viên gửi báo lỗi (mô tả, giờ, thiết bị, lỗi cuối cùng) cho HR | REQ-39 | UC-012 | BO-01 | P0 | 2 |
 | FR-033 | Đơn nghỉ phép | Cả ngày / nửa sáng / nửa chiều, loại phép, lý do; trong hạn chưa tính số dư | REQ-12 | UC-015 | BO-02 | P0 | 3 |
 | FR-034 | Đơn công tác | Ngày, nơi đến, mục đích | REQ-14 | UC-016 | BO-02 | P0 | 3 |
-| FR-035 | Lịch công cá nhân | Nhân viên xem lịch tháng của mình: ký hiệu, giờ vào/ra mỗi ngày | REQ-15 | UC-017 | BO-01 | P0 | 3 |
-| FR-036 | Bảng công tháng (HR) | HR xem bảng công toàn công ty theo tháng, lọc theo người | REQ-15 | UC-017 | BO-02 | P0 | 3 |
-| FR-037 | Xuất Excel bảng công | 2 sheet theo mẫu Phụ lục A.13 PROPOSAL | REQ-15 | UC-017 | BO-02 | P0 | 3 |
+| FR-035 | Lịch công cá nhân | Nhân viên xem lịch theo **kỳ công 28 → 27** (BR-036): ký hiệu, giờ vào/ra mỗi ngày | REQ-15 | UC-017 | BO-02 | P0 | 3 |
+| FR-036 | Bảng công (HR, BOD) | Bảng công theo **kỳ công 28 → 27** (BR-036), lọc theo người, công ty, phòng ban; BOD chỉ xem, không mở chi tiết ngày (selfie) | REQ-15 | UC-017 | BO-02 | P0 | 3 |
+| FR-037 | Xuất Excel bảng công | 2 sheet theo mẫu Phụ lục A.13 PROPOSAL, theo kỳ 28 → 27, thêm cột Công ty, Phòng ban, Vị trí | REQ-15 | UC-017 | BO-02 | P0 | 3 |
 
 **Module E — Hào hứng (gamification)**
 | ID | Chức năng | Mô tả | REQ | UC | BO | Ưu tiên | Phase |
@@ -458,7 +462,7 @@ standard: FDVC-S04
 **Module F — Đổi quà Solace (mở rộng)**
 | ID | Chức năng | Mô tả | REQ | UC | BO | Ưu tiên | Phase |
 |---|---|---|---|---|---|---|---|
-| FR-039 | Danh mục quà | Món, giá bán, giá điểm tự tính, Còn / Tạm hết; Admin hoặc quầy cập nhật | REQ-25 | UC-018 | BO-06 | P1 | 4 |
+| FR-039 | Danh mục quà | Món, giá bán, giá điểm tự tính, Còn / Tạm hết; **Quản lý Solace** quản lý món và Còn / Tạm hết (16/11/2026) | REQ-25 | UC-018 | BO-06 | P1 | 4 |
 | FR-040 | Đổi quà bằng phiếu QR | Phiếu 15 phút giữ điểm; quầy xác nhận mới trừ; hết hạn trả điểm | REQ-26 | UC-018 | BO-05 | P1 | 4 |
 | FR-041 | Báo cáo chi phí & ngân sách | Điểm phát theo nguồn, điểm đã đổi, quy ra tiền, món đổi nhiều; cảnh báo 80% ngân sách | REQ-27 | UC-018 | BO-06 | P1 | 4 |
 
@@ -471,7 +475,7 @@ standard: FDVC-S04
 | FR-045 | GPS phụ | Ghi vị trí lúc chấm nếu được phép; không chặn | REQ-09 | UC-021 | BO-03 | P2 | Sau hạn |
 | FR-046 | Nhắc nhở qua Telegram | Quên chấm ra (19:30), chuỗi sắp đạt mốc, điểm sắp hết hạn | REQ-32 | UC-022 | BO-01 | P2 | Sau hạn |
 | FR-047 | Vinh danh trên nhóm Telegram | Chỉ tin tích cực, chỉ người tự chọn tham gia | REQ-34 | UC-022 | BO-05 | P2 | Sau hạn |
-| FR-048 | Phòng ban & quản lý trực tiếp | Admin gán phòng ban, quản lý; quản lý xem công và duyệt đơn nhân viên mình | REQ-38 | UC-023 | BO-02 | P1 | Sau hạn |
+| FR-048 | Onboarding nhân viên & manager | Người đăng nhập lần đầu ở trạng thái "Chờ onboarding"; HR (quyền onboarding) chọn công ty, phòng ban (trưởng phòng gợi ý làm manager), vị trí, manager, mã NV rồi "Hoàn tất onboarding" — xong mới đăng ký thiết bị (BR-035); danh mục công ty, phòng ban, vị trí; manager duyệt đơn của nhân viên mình (BR-034). Phòng ban con, manager xem công nhóm: sau hạn | REQ-38 | UC-023 | BO-02 | P0 | Trong hạn (16/11/2026) |
 | FR-049 | Số dư phép năm | Số ngày phép năm, đã nghỉ, còn lại; chặn vượt (cần Q-06) | REQ-12 | UC-024 | BO-02 | P2 | Sau hạn |
 | FR-050 | Hạn dùng điểm | Điểm hết hạn 6 tháng (dùng cũ trước), nhắc trước 14 ngày | REQ-23 | UC-024 | BO-06 | P2 | Sau hạn |
 
@@ -487,11 +491,11 @@ standard: FDVC-S04
 | Ngày công | Chưa có dữ liệu | Đang làm | Chấm vào | BR-005 | FR-008 |
 | Ngày công | Đang làm | Đã tính | Chấm ra | BR-007, BR-008 | FR-009, FR-011 |
 | Ngày công | Đang làm | Thiếu chấm ra | 23:59 không có giờ ra | BR-008 | FR-011 |
-| Ngày công | Thiếu chấm ra / Vắng | Đã tính (BC / CH / SC / P / CT) | Đơn được duyệt, chấm hộ, sự cố | BR-022 → BR-026 | FR-026 → FR-028 |
+| Ngày công | Thiếu chấm ra / Vắng | Đã tính (BC / SC / P / CT) | Đơn được duyệt, sự cố | BR-022 → BR-026 | FR-026 → FR-028 |
 | Điểm treo | — | Treo | Mở hộp khi chấm vào đúng giờ | BR-010 | FR-014 |
 | Điểm treo | Treo | Đã cộng / Đã hủy | Chấm ra đủ công / thiếu công | BR-011 | FR-014 |
 | Đơn (bù công, nghỉ phép, công tác) | — | Chờ duyệt | Nhân viên gửi | BR-022, BR-025, BR-026 | FR-025, FR-033, FR-034 |
-| Đơn | Chờ duyệt | Đã duyệt / Từ chối / Đã hủy | HR / người tạo | BR-001, BR-027 | FR-026 |
+| Đơn | Chờ duyệt | Đã duyệt / Từ chối / Đã hủy | Quản lý trực tiếp / người tạo | BR-001, BR-027, BR-034 | FR-026 |
 | Tháng | Đang mở | Đã chốt | Yêu cầu đầu tiên sau khi hết tháng | BR-015 | FR-018 |
 | Phiếu đổi quà | — | Đang giữ | Nhân viên tạo | BR-029 | FR-040 |
 | Phiếu đổi quà | Đang giữ | Đã giao / Hết hạn | Quầy xác nhận / quá 15 phút | BR-029 | FR-040 |
@@ -499,7 +503,7 @@ standard: FDVC-S04
 #### 2.3.3 Input / Output
 | Dữ liệu | Trường chính | Bắt buộc | Ràng buộc | FR |
 |---|---|---|---|---|
-| Lần chấm | Loại (vào/ra), thời gian server, IP, thiết bị, nguồn (Passkey / ngoại lệ / chấm hộ / bù công / sự cố), chữ ký, selfie (từ Phase 2) | Có (selfie: lần vào đầu ngày) | BR-003 → BR-006, BR-019, BR-020 | FR-008, FR-009, FR-022 |
+| Lần chấm | Loại (vào/ra), thời gian server, IP, thiết bị, nguồn (Passkey / ngoại lệ / bù công / sự cố), chữ ký, selfie (từ Phase 2) | Có (selfie: lần vào đầu ngày) | BR-003 → BR-006, BR-019, BR-020 | FR-008, FR-009, FR-022 |
 | Thiết bị | Người dùng, passkey (credential), khóa thiết bị bổ sung, trạng thái, người duyệt | Có | BR-002 | FR-005, FR-006, FR-021 |
 | Đơn bù công | Ngày, giờ vào/ra đề nghị, lý do | Có | BR-022 | FR-025 |
 | Đơn nghỉ phép | Ngày, cả ngày / nửa sáng / nửa chiều, loại phép, lý do | Có | BR-025 | FR-033 |
@@ -518,7 +522,7 @@ standard: FDVC-S04
 | FR-009 | Chấm ra thành công | Lời tạm biệt, giờ làm, dư công, điểm cộng | Nhân viên — Telegram: "👋 Hẹn mai gặp lại! Ra 17:45 · 8h15 · ⏱ +2" |
 | FR-016 | Đạt mốc chuỗi | Hiệu ứng chúc mừng, +điểm | Nhân viên — Telegram: "🔥 10 ngày đúng giờ! +100 điểm" |
 | FR-005 | Thiết bị chờ duyệt | "Đã gửi HR duyệt" | HR — trong app; Telegram (FR-038) |
-| FR-025, FR-033, FR-034 | Đơn mới | "Đã gửi" | HR — trong app; Telegram (FR-038) kèm nút mở đơn |
+| FR-025, FR-033, FR-034 | Đơn mới | "Đã gửi" | Quản lý trực tiếp — trong app (số đếm menu); Telegram (FR-038) kèm nút mở đơn |
 | FR-026 | Đơn được duyệt / từ chối | Trạng thái đơn đổi | Người tạo — trong app; Telegram |
 | FR-031 | Bấm "Không phải tôi" | Lần chấm gắn cờ | HR — trong app; Telegram |
 | FR-029 | Báo lỗi chấm công | "Đã gửi HR" | HR — trong app; Telegram |
@@ -526,26 +530,29 @@ standard: FDVC-S04
 | FR-041 | Chi phí đạt 80% ngân sách | Cảnh báo trên báo cáo | Admin, HR — trong app; Telegram |
 
 #### 2.3.5 Authorization — Phân quyền
-| Chức năng / hành động | Nhân viên | HR | Admin | Quầy Solace |
+| Chức năng / hành động | Nhân viên | HR | Admin | Quản lý Solace |
+
+> Cột BOD: BOD có quyền của Nhân viên (trừ chấm công) cộng **xem bảng công, báo cáo chi phí quà**. Manager không phải cột — xem dòng FR-026.
 |---|---|---|---|---|
+| FR-048 Onboarding (công ty, phòng ban, vị trí, manager, mã NV); danh mục tổ chức | ❌ | ✅ (trừ dòng của mình) | ❌ | ❌ |
 | FR-008, FR-009 Chấm vào/ra | ✅ (của mình) | ✅ (của mình) | ✅ (của mình) | ✅ (của mình) |
 | FR-005 Đăng ký thiết bị | ✅ (của mình) | ✅ (của mình) | ✅ (của mình) | ✅ (của mình) |
 | FR-006 Duyệt / thu hồi thiết bị | ❌ | ✅ (trừ của mình) | ❌ | ❌ |
 | FR-007 Ngoại lệ thiết bị | ❌ | ✅ (trừ của mình) | ❌ | ❌ |
 | FR-025, FR-033, FR-034 Tạo đơn | ✅ (của mình) | ✅ (của mình) | ✅ (của mình) | ✅ (của mình) |
-| FR-026 Duyệt đơn | ❌ | ✅ (trừ của mình) | ❌ | ❌ |
-| FR-027 Chấm hộ | ❌ | ✅ (trừ cho mình) | ❌ | ❌ |
+| FR-026 Duyệt đơn | Chỉ **quản lý trực tiếp** của người tạo đơn (bất kể vai trò, trừ đơn của mình — BR-034) | ❌ (trừ khi là quản lý trực tiếp) | ❌ (trừ khi là quản lý trực tiếp) | ❌ (trừ khi là quản lý trực tiếp) |
+| ~~FR-027 Chấm hộ~~ (bỏ 16/11/2026) | ❌ | ❌ | ❌ | ❌ |
 | FR-028 Khai báo sự cố | ❌ | ✅ | ❌ | ❌ |
 | FR-023 Xem selfie | ❌ | ✅ | ❌ | ❌ |
 | FR-035 Lịch công cá nhân | ✅ (của mình) | ✅ | ❌ (trừ của mình) | ✅ (của mình) |
-| FR-036, FR-037 Bảng công, Excel | ❌ | ✅ | ❌ | ❌ |
+| FR-036, FR-037 Bảng công, Excel (kỳ 28 → 27) | ❌ (BOD: ✅ chỉ xem) | ✅ | ❌ | ❌ |
 | FR-019 Ví điểm | ✅ (của mình) | ✅ (xem mọi người) | ❌ (trừ của mình) | ✅ (của mình) |
-| FR-002 Vai trò, hồ sơ người dùng | ❌ | ❌ | ✅ (trừ vai trò của mình) | ❌ |
+| FR-002 Vai trò | ❌ | ❌ | ✅ (trừ vai trò của mình) | ❌ |
 | FR-010, FR-012, FR-013, FR-020 Cấu hình | ❌ | ❌ | ✅ | ❌ |
 | FR-004 Nhật ký | ❌ | ❌ | ✅ (chỉ xem) | ❌ |
-| FR-039 Danh mục quà | ❌ | ❌ | ✅ | ✅ (Còn / Tạm hết) |
+| FR-039 Danh mục quà | ❌ | ❌ | ❌ | ✅ |
 | FR-040 Xác nhận phiếu đổi quà | ❌ | ❌ | ❌ | ✅ |
-| FR-041 Báo cáo chi phí | ❌ | ✅ | ✅ | ❌ |
+| FR-041 Báo cáo chi phí | ❌ (BOD: ✅) | ✅ | ✅ | ✅ |
 | Điều chỉnh điểm tay | ❌ | ✅ (trừ của mình, lý do bắt buộc) | ❌ | ❌ |
 
 Mọi quyền được kiểm **phía server**, không chỉ ẩn nút (BR-032). Người giữ cả vai trò HR và Admin vẫn bị BR-001 chặn khi thao tác cho chính mình.
@@ -553,9 +560,9 @@ Mọi quyền được kiểm **phía server**, không chỉ ẩn nút (BR-032).
 #### 2.3.6 Data Handling — Tạo, đọc, sửa, xoá
 | Dữ liệu | Tạo | Đọc | Sửa (ai, ở trạng thái nào) | Xoá (mềm / cứng, ai) | Lưu lịch sử |
 |---|---|---|---|---|---|
-| Lần chấm | Nhân viên (chấm), HR (chấm hộ), hệ thống (bù công, sự cố) | Người đó, HR | Không sửa; sửa qua đơn bù công | Không xóa | Có |
+| Lần chấm | Nhân viên (tự chấm), hệ thống (bù công HR duyệt, sự cố) | Người đó, HR | Không sửa; sửa qua đơn bù công | Không xóa | Có |
 | Thiết bị | Nhân viên | Người đó, HR | HR: duyệt/từ chối/thu hồi | Không xóa (thu hồi) | Có |
-| Đơn | Nhân viên | Người đó, HR | Người tạo: hủy khi "Chờ duyệt"; HR: duyệt/từ chối | Không xóa (hủy) | Có |
+| Đơn | Nhân viên | Người đó, quản lý trực tiếp, HR (qua bảng công) | Người tạo: hủy khi "Chờ duyệt"; quản lý trực tiếp: duyệt/từ chối | Không xóa (hủy) | Có |
 | Selfie | Nhân viên | HR | Không sửa | **Cứng, tự động sau 60 ngày** | Ghi sự kiện xóa |
 | Giao dịch điểm | Hệ thống; HR (điều chỉnh) | Người đó, HR | Không sửa; điều chỉnh bằng giao dịch mới | Không xóa | Có (sổ cái) |
 | Quy tắc điểm | Admin | Admin | Phiên bản mới, hiệu lực từ ngày sau | Không xóa (giữ phiên bản cũ) | Có |
@@ -565,29 +572,29 @@ Mọi quyền được kiểm **phía server**, không chỉ ẩn nút (BR-032).
 ## PHẦN 3. BUSINESS RULES
 | ID | Rule Name | Description | Condition | Expected Behavior | Exception | Ví dụ | Áp dụng cho |
 |---|---|---|---|---|---|---|---|
-| BR-001 | Không tự duyệt | Không ai duyệt, chấm hộ, điều chỉnh công/điểm, đổi vai trò cho chính mình | Người thao tác = người được thao tác | Chặn ở server, báo "Không được tự duyệt cho chính mình", ghi lần thử vào nhật ký | Người duyệt thay khi Admin kiêm HR duy nhất: [Chưa xác nhận — Q-22] | Thuận (HR) duyệt thiết bị của Thuận → chặn | FR-002, FR-006, FR-007, FR-026, FR-027 |
+| BR-001 | Không tự duyệt | Không ai duyệt, điều chỉnh công/điểm, đổi vai trò cho chính mình | Người thao tác = người được thao tác | Chặn ở server, báo "Không được tự duyệt cho chính mình", ghi lần thử vào nhật ký | Người duyệt thay khi Admin kiêm HR duy nhất: [Chưa xác nhận — Q-22] | Thuận (HR) duyệt thiết bị của Thuận → chặn; HR tự chọn quản lý / tự đánh dấu không chấm công cho mình → chặn | FR-002, FR-006, FR-007, FR-026, FR-048 |
 | BR-002 | Một thiết bị đang dùng | Mỗi người tối đa 1 thiết bị "Đang dùng" | HR duyệt thiết bị mới | Thiết bị cũ chuyển "Đã thu hồi" | Không có | Có máy A đang dùng, duyệt máy B → A thu hồi | FR-006 |
-| BR-003 | Thiết bị đã duyệt mới chấm được | Lần chấm phải đến từ thiết bị "Đang dùng" của chính người đó | Khi chấm | Thiết bị khác trạng thái → từ chối | Ngoại lệ thiết bị (BR-018), chấm hộ (BR-023) | Máy "Chờ duyệt" bấm chấm → từ chối | FR-008, FR-009 |
+| BR-003 | Thiết bị đã duyệt mới chấm được | Lần chấm phải đến từ thiết bị "Đang dùng" của chính người đó | Khi chấm | Thiết bị khác trạng thái → từ chối | Ngoại lệ thiết bị (BR-018) | Máy "Chờ duyệt" bấm chấm → từ chối | FR-008, FR-009 |
 | BR-004 | Challenge dùng một lần | Mỗi challenge chỉ ký được một lần, hết hạn sau 60 giây [Giả định A-40] | Khi xác minh chữ ký | Đã dùng / hết hạn → từ chối | Không có | Gửi lại chữ ký cũ → từ chối | FR-008, FR-009 |
-| BR-005 | IP văn phòng | IP lấy từ header do proxy của Coolify gắn (không tin header từ trình duyệt) phải thuộc danh sách IP văn phòng (IPv4/IPv6) và không thuộc danh sách chặn | Mỗi lần chấm | Không đạt → từ chối, báo dùng Wi-Fi Fado | Chấm hộ, bù công, sự cố không cần IP | IP 4G → từ chối; IP VPN công ty trong danh sách chặn → từ chối | FR-008, FR-009, FR-010 |
+| BR-005 | IP văn phòng | IP lấy từ header do proxy của Coolify gắn (không tin header từ trình duyệt) phải thuộc danh sách IP văn phòng (IPv4/IPv6) và không thuộc danh sách chặn | Mỗi lần chấm | Không đạt → từ chối, báo dùng Wi-Fi Fado | Bù công, sự cố không cần IP | IP 4G → từ chối; IP VPN công ty trong danh sách chặn → từ chối | FR-008, FR-009, FR-010 |
 | BR-006 | Một lần vào mỗi ngày, ra lấy lần cuối | Mỗi ngày tối đa 1 bản ghi chấm vào; chấm ra nhiều lần thì giờ ra là lần cuối [Giả định A-41] | Khi chấm | Vào lần 2 → báo đã chấm, không ghi, không quay; ra lần 2 → cập nhật giờ ra, tính lại điểm | Không có | Vào 08:21, bấm lại 08:25 → "Đã chấm lúc 08:21" | FR-008, FR-009 |
 | BR-007 | Khung tính công | Phút làm thực = min(ra, 20:00) − max(vào, 07:30) − phần trùng 12:00–13:00; ghi giờ thật nhưng chỉ tính trong khung; ra sau 20:00 gắn cờ | Mỗi ngày làm việc | Tính theo công thức | Không có | Vào 07:10, ra 16:30 → 07:30–16:30 − 60 = 480; vào 08:30, ra 20:30 → 08:30–20:00 − 60 = 630, cờ "ra sau 20:00" | FR-011 |
 | BR-008 | Phân loại ngày | Đúng giờ: vào ≤ 09:00 và ≥ 480 phút và vào/ra hợp lệ (không qua bù công). Đi muộn: vào sau 09:00 (đủ 480 vẫn đủ công). Thiếu công: < 480. Nửa ngày: 240–479 phút = 0,5 công. Dưới 240 = 0 công [Giả định A-37]. Thiếu chấm ra: có vào, không ra tới 23:59. Vắng: không chấm, không đơn | Khi tính công | Gán trạng thái và số công | Nghỉ phép, công tác, lễ theo đơn/lịch | 08:00–17:00 = 480 Đúng giờ; 09:05–18:10 = 485 Đi muộn, 1 công; 08:30–13:30 = 240 → 0,5 công; 08:30–11:00 = 150 → 0 công | FR-011, FR-035, FR-036 |
 | BR-009 | Ngày làm việc | T2–T6, trừ ngày lễ/nghỉ bù; cộng ngày làm bù | Khi tính công | Ngày không làm việc: chấm vẫn ghi nhận nhưng không tính công, không điểm [Giả định A-42] | Ngày làm bù tính như ngày thường | Chấm Chủ nhật → ghi nhận, 0 công, 0 điểm | FR-008, FR-011, FR-012 |
 | BR-010 | Hộp điểm ngẫu nhiên | Chỉ lần chấm vào hợp lệ đầu tiên, ngày làm việc, vào ≤ 09:00. Bảng mặc định: 2–4 (70%), 5–8 (25%), 10–15 (4,5%), Jackpot 50 (0,5%). Số ngẫu nhiên sinh ở server. Trần 150/người/tháng. Jackpot ≤ 1 lần/người/tháng, ≤ 5 lần/công ty/tháng | Khi chấm vào | Quay, điểm ở trạng thái Treo; cắt phần vượt trần | Đi muộn, ngày nghỉ, thiếu selfie (A-45), ngày nửa phép (A-37) → không quay | Đã có 148 điểm ngẫu nhiên trong tháng, quay ra 6 → chỉ ghi 2 | FR-014 |
 | BR-011 | Điểm treo | Điểm hộp chỉ cộng vào ví khi ngày đó đủ công | Khi chấm ra / tính công | Đủ công → cộng; thiếu công → hủy, báo nhân viên | Ngày được duyệt bù công do sự cố (SC) → giữ điểm treo [Giả định A-53] | Treo 6, ra 16:00 thiếu 60 phút → hủy 6 | FR-014 |
-| BR-012 | Điểm dư công | Phút dư = phút làm thực − 480. 0–10: 0; 11–30: 2; 31–60: 5; 61–90: 8; 91–120: 12; > 120: 12. Trần 12/ngày, 150/tháng. Chỉ ngày làm việc, vào/ra hợp lệ | Khi chấm ra | Ghi điểm theo bậc, cắt phần vượt trần | Ngày bù công, chấm hộ (người ngoài danh sách), sự cố, nửa phép → 0 | Dư 10 → 0; dư 11 → 2; dư 75 → 8; dư 150 → 12 | FR-015 |
-| BR-013 | Chuỗi đúng giờ | Ngày Đúng giờ: +1. Giữ nguyên: T7, CN, lễ, nghỉ phép duyệt (cả hoặc nửa ngày, nửa còn lại ≥ 240 phút), công tác duyệt, sự cố. Bù công / chấm hộ (quên máy) được duyệt: giữ, tối đa 2 lần/tháng, lần 3 → đứt. Đứt về 0: đi muộn, thiếu công, vắng, đơn bị từ chối. Chuỗi luôn **tính lại từ dữ liệu ngày công** | Khi tính công | Cập nhật chuỗi | Không có | Chuỗi 8, vắng ngày 9 → 0; ngày 9 sau đó được duyệt bù công → chuỗi tính lại 8 | FR-016 |
+| BR-012 | Điểm dư công | Phút dư = phút làm thực − 480. 0–10: 0; 11–30: 2; 31–60: 5; 61–90: 8; 91–120: 12; > 120: 12. Trần 12/ngày, 150/tháng. Chỉ ngày làm việc, vào/ra hợp lệ | Khi chấm ra | Ghi điểm theo bậc, cắt phần vượt trần | Ngày bù công, sự cố, nửa phép → 0 | Dư 10 → 0; dư 11 → 2; dư 75 → 8; dư 150 → 12 | FR-015 |
+| BR-013 | Chuỗi đúng giờ | Ngày Đúng giờ: +1. Giữ nguyên: T7, CN, lễ, nghỉ phép duyệt (cả hoặc nửa ngày, nửa còn lại ≥ 240 phút), công tác duyệt, sự cố. Bù công được duyệt (kể cả quên / hỏng máy): giữ, tối đa 2 lần/tháng, lần 3 → đứt. Đứt về 0: đi muộn, thiếu công, vắng, đơn bị từ chối. Chuỗi luôn **tính lại từ dữ liệu ngày công** | Khi tính công | Cập nhật chuỗi | Không có | Chuỗi 8, vắng ngày 9 → 0; ngày 9 sau đó được duyệt bù công → chuỗi tính lại 8 | FR-016 |
 | BR-014 | Mốc chuỗi | 5 → 50, 10 → 100, 15 → 200, 20 → 300; sau 20 lặp chu kỳ 20 ngày (25 → 50 … 40 → 300). Mỗi mốc của một chuỗi chỉ trả một lần | Khi chuỗi chạm mốc | Ghi giao dịch điểm mốc | Tính lại chuỗi không trả mốc đã trả | Chuỗi 4 → 5: +50; chuỗi 24 → 25: +50 | FR-016 |
 | BR-015 | Hạng chuyên cần tháng | Ngày phải đi làm = ngày làm việc − phép duyệt − công tác duyệt (tính từ ngày bắt đầu dùng app). Tỉ lệ = ngày Đúng giờ / ngày phải đi làm. 💎 100%, không bù công, không vắng → 200; 🥇 ≥ 95%, ≤ 1 bù công, không vắng → 120; 🥈 ≥ 85%, không vắng không phép → 50. Cần ≥ 10 ngày phải đi làm (tháng 11/2026: ≥ 8 ngày). Chốt một lần | Tạm tính hằng ngày; chốt sau khi hết tháng | Hiện hạng tạm tính; cộng điểm khi chốt | Đơn duyệt sau khi chốt không chốt lại [Giả định A-51] | 20/21 = 95,2%, 1 bù công, không vắng → Vàng +120; tháng 11 có 9 ngày phải đi làm, 9/9 → Kim cương +200 | FR-017, FR-018 |
 | BR-016 | Giới hạn cứng điểm | Cấu hình không được vượt: một lần quay ≤ 20 (trừ Jackpot ≤ 50); kỳ vọng hộp/ngày ≤ 8; hộp/tháng ≤ 200; dư công ≤ 15/ngày, ≤ 200/tháng; một mốc ≤ 500, chu kỳ 20 ngày ≤ 1.000; hạng ≤ 300; **tổng mọi nguồn ≤ 1.500/người/tháng**. Cấu hình mới hiệu lực từ ngày hôm sau | Khi lưu cấu hình; khi ghi điểm | Vượt → từ chối lưu; điểm vượt trần tổng không được cộng | Giới hạn cứng chỉ đổi bằng sửa code | Bảng xác suất kỳ vọng 9/ngày → từ chối | FR-020 |
 | BR-017 | Sổ cái điểm | Giao dịch chỉ ghi thêm; điều chỉnh tay phải có lý do, người điều chỉnh khác người nhận; điểm không chuyển nhượng, không đổi tiền mặt | Mọi thay đổi điểm | Số dư = tổng giao dịch | Không có | +6 hộp, +50 mốc → số dư tăng 56, 2 dòng lịch sử | FR-019, FR-004 |
 | BR-018 | Ngoại lệ thiết bị | HR bật cho từng người, hiệu lực tối đa 14 ngày, gia hạn được [Giả định A-43]; chấm bằng phiên SSO + IP văn phòng; bản ghi gắn nhãn | Máy không chạy Passkey | Cho chấm không cần chữ ký | Hết hạn → phải đăng ký thiết bị | Bật 14 ngày từ 13/11 → hết hạn 27/11 | FR-007 |
-| BR-019 | Khóa thiết bị bổ sung | Từ Phase 2, mỗi lần chấm phải ký bằng cả Passkey và khóa thiết bị đã đăng ký | Khi chấm | Thiếu/sai khóa thiết bị → từ chối "Thiết bị chưa được đăng ký" | Ngoại lệ thiết bị, chấm hộ | Passkey đồng bộ sang máy tính, không có khóa → từ chối | FR-021, FR-008, FR-009 |
+| BR-019 | Khóa thiết bị bổ sung | Từ Phase 2, mỗi lần chấm phải ký bằng cả Passkey và khóa thiết bị đã đăng ký | Khi chấm | Thiếu/sai khóa thiết bị → từ chối "Thiết bị chưa được đăng ký" | Ngoại lệ thiết bị | Passkey đồng bộ sang máy tính, không có khóa → từ chối | FR-021, FR-008, FR-009 |
 | BR-020 | Selfie | Một ảnh khi chấm vào đầu ngày; nén ~200 KB; chỉ HR xem; tự xóa sau 60 ngày | Lần chấm vào đầu ngày (từ Phase 2) | Lưu ảnh kèm lần chấm | Không cho quyền camera → nhận lần chấm, gắn cờ "Thiếu selfie", không quay hộp [Giả định A-45] | Ảnh chụp 16/11 → tự xóa sau 15/01/2027 | FR-022, FR-023 |
 | BR-021 | Đồng ý nội quy & dữ liệu | Phải xác nhận nội quy chấm công và điều khoản dữ liệu trước khi chấm (từ Phase 2, áp dụng cả người đã đăng ký) | Lần mở app đầu tiên sau khi nội quy có hiệu lực | Chưa đồng ý → không có nút chấm, chỉ có liên hệ HR | Không có | Chưa đồng ý → không chấm được | FR-024 |
 | BR-022 | Bù công | Tạo trong 3 ngày làm việc kể từ ngày cần bù [Giả định A-46]; giờ đề nghị trong 07:30–20:00; ngày bù không có điểm hộp, điểm dư công; giữ chuỗi trong hạn mức 2 lần/tháng | Khi tạo / duyệt đơn | Ngoài điều kiện → chặn tạo | Sự cố (BR-024) không tính hạn mức | Cần bù 16/11 (T2), tạo 20/11 (T6, ngày làm việc thứ 4) → chặn | FR-025, FR-026 |
-| BR-023 | Chấm hộ | Chỉ HR; người được chấm có mặt; lý do bắt buộc; giờ = giờ HR bấm. Người có cờ "Không có máy phù hợp": tính như chấm thường. Người khác: tính công, giữ chuỗi như bù công, không điểm | Khi chấm hộ | Ghi bản ghi nguồn "Chấm hộ" | HR chấm hộ chính mình → chặn (BR-001) | D (không có máy) chấm hộ 08:20 → Đúng giờ, có hộp điểm; E (quên máy) → công 1, không điểm | FR-027 |
+| BR-023 | ~~Chấm hộ~~ — **Bỏ 16/11/2026** | Không ai (kể cả HR) chấm vào / ra thay người khác. Quên / hỏng / hết pin điện thoại → nhân viên tạo đơn bù công (BR-022) | — | — | — | E quên máy 16/11 → không chấm, tạo đơn bù công vào 08:20 / ra 17:40 → HR duyệt → X·BC | ~~FR-027~~ → FR-025 |
 | BR-024 | Sự cố | HR khai báo khung giờ, phạm vi; người bị ảnh hưởng được bù công hàng loạt theo giờ HR xác nhận (mặc định 08:30 / 17:30); không tính hạn mức bù công; giữ chuỗi; không quay bù hộp điểm | Khi khai báo sự cố | Ghi ký hiệu SC | Không có | Sự cố 08:00–08:40 ngày 16/11 → 20 người bù vào 08:30, chuỗi giữ | FR-028 |
 | BR-025 | Nghỉ phép | Cả ngày / nửa sáng / nửa chiều; không trùng ngày với đơn khác đang chờ hoặc đã duyệt; nửa phép + làm ≥ 240 phút → 0,5 công + 0,5 phép; chưa kiểm số dư trong hạn | Khi tạo / duyệt | Trùng → chặn tạo | Số dư phép: sau hạn (FR-049, Q-06) | Nửa sáng 17/11 duyệt, làm 13:00–17:30 = 270 phút → 0,5 công + P½ | FR-033, FR-026 |
 | BR-026 | Công tác | Ngày công tác được duyệt = 1 công, ký hiệu CT, giữ chuỗi, không điểm hộp/dư công | Khi duyệt | Ghi CT cho từng ngày làm việc trong khoảng | Không có | Công tác 17–18/11 duyệt → 2 ngày CT, 2 công | FR-034, FR-026 |
@@ -597,6 +604,9 @@ Mọi quyền được kiểm **phía server**, không chỉ ẩn nút (BR-032).
 | BR-030 | Ngân sách điểm | Chi phí = điểm đã đổi × 100 đ; cảnh báo khi đạt 80% ngân sách tháng; khi đạt 100% làm theo lựa chọn của Admin (chỉ cảnh báo / tạm dừng hộp điểm tới tháng sau) | Khi tính báo cáo / khi ghi điểm | Cảnh báo / tạm dừng | Chấm công không bao giờ bị dừng | Ngân sách 5.000.000 đ, đã đổi 41.000 điểm = 4.100.000 đ (82%) → cảnh báo | FR-041, FR-020 |
 | BR-031 | Giờ Việt Nam | Thời gian lưu theo UTC; mọi phép tính ngày, giờ, đúng giờ theo Asia/Ho_Chi_Minh | Mọi phép tính thời gian | Ngày công cắt lúc 00:00 giờ Việt Nam | Không có | Chấm lúc 01:21 UTC → 08:21 giờ VN, Đúng giờ | FR-011 |
 | BR-032 | Phạm vi dữ liệu | Nhân viên chỉ xem dữ liệu của mình; HR xem toàn bộ dữ liệu công; mọi kiểm tra ở server | Mọi yêu cầu đọc/ghi | Sai phạm vi → 403, không trả dữ liệu | Không có | Nhân viên gọi ví của người khác → 403 | FR-002, FR-019, FR-023, FR-035, FR-036 |
+| BR-034 | Người duyệt đơn | Đơn của một người chỉ do **quản lý trực tiếp hiện tại** của người đó duyệt / từ chối (HR không duyệt). HR gán quản lý ở FR-048; không tự làm quản lý của mình, tuyến quản lý không tạo vòng. Đổi quản lý khi đơn đang chờ → đơn chuyển sang quản lý mới | Khi duyệt / từ chối; khi HR gán quản lý | Người khác duyệt → 403 "Chỉ quản lý trực tiếp của nhân viên này mới duyệt được đơn"; chọn chính mình / tạo vòng → báo lỗi tại ô | Chưa có quản lý: đơn vẫn gửi được, nằm chờ tới khi HR gán (người tạo được báo) | C có quản lý M → M duyệt được, HR và quản lý khác bị chặn; BOD → M → C: chọn C làm quản lý của BOD → chặn | FR-026, FR-048 |
+| BR-035 | Onboarding trước khi chấm công | Chưa "Hoàn tất onboarding" (đủ công ty, phòng ban thuộc công ty đó, vị trí, manager — BOD được trống manager) thì không đăng ký thiết bị, HR không duyệt thiết bị / bật ngoại lệ. Người đã đăng ký thiết bị trước 16/11/2026 coi như đã onboarding | Đăng ký / duyệt thiết bị, bật ngoại lệ | Báo "Hồ sơ chưa được HR hoàn tất — liên hệ HR" | Không có | C đăng nhập lần đầu → Chờ onboarding → HR chọn đủ 4 mục, bấm Hoàn tất → C đăng ký thiết bị → HR duyệt | FR-005, FR-006, FR-007, FR-048 |
+| BR-036 | Kỳ công & chốt công | Kỳ công tháng M = 28/(M−1) → 27/M; chốt công hết ngày 27, từ ngày 28 là kỳ mới. Từ ngày 28, mọi ngày của kỳ đã chốt bị khoá: không tạo, hủy, duyệt / từ chối đơn có ngày thuộc kỳ đó, không khai báo sự cố cho ngày đó; manager phải duyệt trước hết ngày 27. Chỉ áp cho bảng công, Excel, lịch công; hạng chuyên cần, trần điểm tháng, ngân sách quà vẫn theo tháng dương lịch | Mọi thao tác đơn, sự cố | Báo "Kỳ công đến dd/MM/yyyy đã chốt"; đơn còn chờ của kỳ cũ hiện "Quá hạn chốt công" | Không có | Đơn nghỉ 27/11 còn chờ: 27/11 duyệt được; 28/11 → khoá | FR-025, FR-026, FR-028, FR-033, FR-034, FR-035 → FR-037 |
 
 ## PHẦN 4. NON-FUNCTIONAL REQUIREMENTS
 
@@ -718,10 +728,10 @@ Mọi quyền được kiểm **phía server**, không chỉ ẩn nút (BR-032).
 | AC-087 | FR-026 | Từ chối thiếu lý do | Có đơn "Chờ duyệt" | HR bấm Từ chối, không nhập lý do | Không lưu, yêu cầu nhập lý do | BR-027 |
 | AC-088 | FR-026 | Tự duyệt đơn | Đơn của Thuận "Chờ duyệt", Thuận là HR | Thuận bấm Duyệt | Chặn "Không được tự duyệt cho chính mình" | BR-001 |
 | AC-089 | FR-026 | Hủy đơn | Đơn của C "Chờ duyệt" | C bấm Hủy | Đơn "Đã hủy"; HR không còn thấy trong danh sách chờ | BR-027 |
-| AC-090 | FR-027 | Chấm hộ người không có máy | D có cờ "Không có máy phù hợp", có mặt trước HR | HR chấm vào cho D lúc 08:20, lý do "Không có máy phù hợp" | Ngày của D Đúng giờ khi đủ công; có hộp điểm | BR-023 |
-| AC-091 | FR-027 | Chấm hộ người quên máy | E không có cờ | HR chấm vào cho E, lý do "Quên máy" | E được tính công; không có điểm ngày đó; chuỗi giữ (tính vào hạn mức 2 lần) | BR-023 |
-| AC-092 | FR-027 | Thiếu lý do | — | HR chấm hộ không chọn lý do | Không lưu | BR-023 |
-| AC-093 | FR-027 | Chấm hộ chính mình | Thuận là HR | Thuận chọn chấm hộ cho Thuận | Chặn (BR-001) | BR-001 |
+| AC-090 | ~~FR-027~~ | ~~Chấm hộ người không có máy~~ — **Bỏ 16/11/2026** | — | — | — | ~~BR-023~~ |
+| AC-091 | ~~FR-027~~ | ~~Chấm hộ người quên máy~~ — **Bỏ 16/11/2026** (thay bằng AC-130) | — | — | — | ~~BR-023~~ |
+| AC-092 | ~~FR-027~~ | ~~Thiếu lý do chấm hộ~~ — **Bỏ 16/11/2026** | — | — | — | ~~BR-023~~ |
+| AC-093 | ~~FR-027~~ | ~~Chấm hộ chính mình~~ — **Bỏ 16/11/2026** | — | — | — | ~~BR-001~~ |
 | AC-094 | FR-028 | Sự cố toàn công ty | Server lỗi 08:00–08:40 ngày 16/11 | HR khai báo sự cố, chọn bù vào 08:30 cho 20 người không chấm được | 20 ngày có ký hiệu SC, vào 08:30; không tính hạn mức bù công; chuỗi giữ | BR-024 |
 | AC-095 | FR-028 | Thiếu khung giờ | — | HR lưu sự cố không có giờ bắt đầu | Không lưu, báo lỗi tại trường | BR-024 |
 | AC-096 | FR-029 | Báo lỗi | Nhân viên chấm bị lỗi | Bấm "Báo lỗi chấm công", nhập mô tả | HR thấy báo lỗi kèm giờ, thiết bị, thông báo lỗi cuối | — |
@@ -755,9 +765,14 @@ Mọi quyền được kiểm **phía server**, không chỉ ẩn nút (BR-032).
 | AC-124 | FR-045 | GPS phụ (sau hạn) | Nhân viên tắt vị trí | Chấm vào | Lần chấm vẫn hợp lệ; không có tọa độ | — |
 | AC-125 | FR-046 | Nhắc quên chấm ra (sau hạn) | Đã chấm vào, chưa chấm ra lúc 19:30, đã kết nối Telegram | Đến 19:30 | Nhận tin nhắc chấm ra | BR-028 |
 | AC-126 | FR-047 | Vinh danh (sau hạn) | Nhân viên đã chọn tham gia vinh danh | Đạt chuỗi 20 | Bot đăng lên nhóm công ty; người không tham gia không bao giờ được đăng | BR-028 |
-| AC-127 | FR-048 | Quản lý duyệt (sau hạn) | C có quản lý trực tiếp M | C gửi đơn nghỉ phép | M thấy đơn và duyệt được; quản lý khác không thấy | BR-001 |
+| AC-127 | FR-048, FR-026 | Quản lý trực tiếp duyệt | C có quản lý trực tiếp M | C gửi đơn nghỉ phép | M thấy đơn và duyệt được; quản lý khác và HR không thấy, bấm duyệt (gọi thẳng) → bị chặn | BR-034, BR-001 |
 | AC-128 | FR-049 | Số dư phép (sau hạn) | Quỹ phép [Chưa xác nhận — Q-06], còn 2 ngày | Tạo đơn phép năm 3 ngày | Chặn "Không đủ ngày phép (còn 2 ngày)" | BR-025 |
 | AC-129 | FR-050 | Hạn dùng điểm (sau hạn) | Điểm nhận ngày 17/11/2026 | Tới 17/05/2027 chưa dùng | Điểm hết hạn; nhắc trước 14 ngày | BR-017 |
+| AC-130 | FR-025, FR-026 | Quên điện thoại cả ngày (thay chấm hộ — 16/11/2026) | E quên điện thoại ở nhà ngày T2 16/11, không chấm vào / ra; không ai được chấm thay | 17/11 E tạo đơn bù công vào 08:20, ra 17:40, lý do "Quên điện thoại"; quản lý trực tiếp duyệt | Trước khi duyệt ngày 16/11 là Vắng (V); sau khi duyệt: X·BC, 1 công, không hộp điểm, không điểm dư công, chuỗi giữ (tính vào hạn mức 2 lần/tháng) | BR-022, BR-013 |
+| AC-131 | FR-048, FR-026 | Chưa có / đổi quản lý | C mới vào, chưa có quản lý | C gửi đơn nghỉ 20/11; HR gán M1, rồi đổi sang M2 trước khi duyệt | Khi chưa có quản lý: đơn "Chờ duyệt", C thấy "Bạn chưa có quản lý duyệt đơn", HR thấy C trong lọc "Chưa có người duyệt đơn"; sau khi đổi: đơn ở hàng chờ M2, M1 không thấy, không duyệt được | BR-034 |
+| AC-132 | FR-048 | HR onboarding | C đăng nhập lần đầu (Chờ onboarding); HR mở SCR-024 | Bấm "Hoàn tất onboarding" khi thiếu công ty / phòng ban / vị trí / manager; chọn phòng ban của công ty khác; chọn đủ + mã NV rồi Hoàn tất; thử chọn chính C làm manager, tạo vòng, mã NV trùng, sửa dòng của chính HR | Thiếu → lỗi dưới ô, không lưu; đủ → lưu người bấm, thời điểm, nhật ký; C hết "Chờ onboarding", đăng ký thiết bị được; các trường hợp sai báo lỗi, dòng của HR bị khoá | BR-035, BR-034, BR-001 |
+| AC-133 | FR-026, FR-036 | Chốt công ngày 27 | C có đơn nghỉ 26/11 và 27/11 đang chờ | Ngày 27/11 manager M duyệt đơn 26/11; ngày 28/11 M duyệt đơn 27/11, C hủy đơn 27/11, C tạo đơn bù công 27/11 | 27/11 duyệt được; 28/11 cả ba bị chặn "Kỳ công đến 27/11/2026 đã chốt", đơn hiện "Quá hạn chốt công"; bảng công kỳ 12/2026 bắt đầu 28/11 | BR-036 |
+| AC-134 | FR-002, FR-048 | Vai trò BOD | Admin gán vai trò BOD cho B | B mở app; HR onboarding B không chọn manager; mở bảng công | B không có nút chấm, không vào bảng công; onboarding B hoàn tất được; B (BOD) xem được bảng công nhưng không mở chi tiết ngày / selfie | BR-035, BR-020 |
 
 ### 5.2 Overall Acceptance — Nghiệm thu tổng thể
 - **Người nghiệm thu:** Nguyễn Minh Thuận (người yêu cầu, HR, Technical Supporter); BOD nghiệm thu cuối.
@@ -863,7 +878,7 @@ Các giả định của PROPOSAL đã chốt ở v0.9 (A-01, A-03, A-04, A-06 �
 | 1 | FR-019, FR-020 Ví, quy tắc + giới hạn cứng | 1 | B | 75% |
 | 1 | Thử trên máy thật, sửa, deploy | 5–6 | | |
 | **1** | **Tổng Phase 1** | **20–27** | | **65%** (77,2% − 5 hạn gấp − 5 câu hỏi mở) |
-| 2 | FR-021 → FR-029 Khóa thiết bị, selfie, nội quy, bù công, duyệt, chấm hộ, sự cố | 9–12 | A/B | ~80% |
+| 2 | FR-021 → FR-029 (trừ FR-027 đã bỏ) Khóa thiết bị, selfie, nội quy, bù công, duyệt, sự cố | 9–12 | A/B | ~80% |
 | 2+ | FR-030 → FR-032 Telegram | 3–5 | A/B | ~85% |
 | 3 | FR-033 → FR-037 Đơn từ, bảng công, Excel | 7–10 | A/B | ~85% |
 | 3+ | FR-038 Telegram cho HR | 1–2 | A | 95% |
@@ -903,8 +918,13 @@ Các giả định của PROPOSAL đã chốt ở v0.9 (A-01, A-03, A-04, A-06 �
 | Hạng chuyên cần | 💎 Kim cương / 🥇 Vàng / 🥈 Bạc theo tỉ lệ ngày Đúng giờ trong tháng |
 | Giới hạn cứng | Mức trần trong code mà cấu hình điểm không vượt được |
 | Bù công | Đơn xin ghi lại giờ vào/ra khi quên chấm hoặc chấm lỗi |
-| Chấm hộ | HR chấm thay cho người có mặt trước HR |
+| Chấm hộ | Người khác chấm thay — **không được phép** (gian lận, BR-021). Chức năng HR chấm hộ đã bỏ 16/11/2026 |
 | Sự cố | Khoảng thời gian hệ thống/mạng lỗi do HR khai báo |
+| Vai trò | Nhóm quyền trong hệ thống: Nhân viên (User), HR, BOD, Admin hệ thống, Quản lý Solace (Admin gán; nhiều người cùng vai trò) |
+| Chức vụ | Chức danh trong công ty (BOD, Quản lý, Trưởng nhóm, Nhân viên…) do HR gán; không cấp quyền |
+| Manager (quản lý trực tiếp) | Người HR chọn làm người duyệt đơn của một nhân viên; ai có ít nhất một người báo cáo thì thấy màn hình Đơn chờ duyệt. Không phải vai trò |
+| Onboarding | HR cập nhật công ty, phòng ban, vị trí, manager cho người mới rồi bấm Hoàn tất — sau đó mới đăng ký thiết bị chấm công |
+| Kỳ công | Từ ngày 28 tháng trước đến hết ngày 27 tháng này; chốt công ngày 27 |
 | Solace | Quầy đồ uống, đồ ăn nhỏ trong Fado |
 
 ### 7.2 Abbreviations — Từ viết tắt
@@ -915,7 +935,7 @@ Các giả định của PROPOSAL đã chốt ở v0.9 (A-01, A-03, A-04, A-06 �
 | HR | Bộ phận nhân sự |
 | BOD | Ban giám đốc |
 | NV | Nhân viên |
-| BC · CH · SC | Bù công · Chấm hộ · Sự cố |
+| BC · SC | Bù công · Sự cố (CH — chấm hộ — bỏ 16/11/2026) |
 | P · P½ · CT · L · V · M | Phép · Phép nửa ngày · Công tác · Lễ · Vắng · Đi muộn |
 | VPN | Mạng riêng ảo |
 
@@ -950,7 +970,7 @@ Các giả định của PROPOSAL đã chốt ở v0.9 (A-01, A-03, A-04, A-06 �
 | REQ-10 | FR-011 | UC-005 | BO-01 | BR-007, BR-008, BR-009, BR-031 | AC-027, AC-028, AC-029, AC-030, AC-031, AC-032, AC-033, AC-034, AC-035 | — |
 | REQ-11 | FR-012 | UC-008 | BO-01 | BR-009 | AC-036, AC-037, AC-038 | — |
 | REQ-12 | FR-026, FR-033, FR-049 | UC-010, UC-015, UC-016, UC-024 | BO-02 | BR-001, BR-022, BR-025, BR-026, BR-027 | AC-086, AC-087, AC-088, AC-089, AC-105, AC-106, AC-107, AC-128 | — |
-| REQ-13 | FR-025, FR-026 | UC-010, UC-015, UC-016 | BO-01, BO-02 | BR-001, BR-022, BR-025, BR-026, BR-027 | AC-083, AC-084, AC-085, AC-086, AC-087, AC-088, AC-089 | — |
+| REQ-13 | FR-025, FR-026 | UC-010, UC-015, UC-016 | BO-01, BO-02 | BR-001, BR-022, BR-025, BR-026, BR-027 | AC-083, AC-084, AC-085, AC-086, AC-087, AC-088, AC-089, AC-130 | — |
 | REQ-14 | FR-026, FR-034 | UC-010, UC-015, UC-016 | BO-02 | BR-001, BR-022, BR-025, BR-026, BR-027 | AC-086, AC-087, AC-088, AC-089, AC-108 | — |
 | REQ-15 | FR-002, FR-035, FR-036, FR-037 | UC-001, UC-017 | BO-01, BO-02 | BR-001, BR-008, BR-032 | AC-003, AC-004, AC-109, AC-110, AC-111, AC-112 | — |
 | REQ-16 | FR-042 | UC-019 | BO-03 | — | AC-121 | — |
@@ -965,7 +985,7 @@ Các giả định của PROPOSAL đã chốt ở v0.9 (A-01, A-03, A-04, A-06 �
 | REQ-25 | FR-039 | UC-018 | BO-06 | BR-029 | AC-114 | — |
 | REQ-26 | FR-040 | UC-018 | BO-05 | BR-029 | AC-115, AC-116, AC-117, AC-118, AC-119 | NFR-005 |
 | REQ-27 | FR-041 | UC-018 | BO-06 | BR-030 | AC-120 | — |
-| REQ-28 | FR-002, FR-027 | UC-001, UC-011 | BO-01 | BR-001, BR-023, BR-032 | AC-003, AC-004, AC-090, AC-091, AC-092, AC-093 | — |
+| REQ-28 | ~~FR-027~~ (bỏ 16/11/2026) | ~~UC-011~~ | BO-01 | ~~BR-023~~ | ~~AC-090 → AC-093~~ | — |
 | REQ-29 | FR-030 | UC-014 | BO-05 | BR-028 | AC-097, AC-098, AC-099 | NFR-008 |
 | REQ-30 | FR-031 | UC-014 | BO-03, BO-05 | BR-028 | AC-100, AC-101, AC-102, AC-103 | — |
 | REQ-31 | FR-032 | UC-014 | BO-05 | BR-028 | AC-104 | — |
@@ -975,10 +995,10 @@ Các giả định của PROPOSAL đã chốt ở v0.9 (A-01, A-03, A-04, A-06 �
 | REQ-35 | FR-021 | UC-002 | BO-03 | BR-019 | AC-073, AC-074, AC-075 | NFR-002, NFR-007 |
 | REQ-36 | FR-024 | UC-002 | BO-03 | BR-021 | AC-081, AC-082 | NFR-008 |
 | REQ-37 | FR-010 | UC-003, UC-004, UC-008 | BO-03 | BR-005 | AC-023, AC-024, AC-025, AC-026 | NFR-002 |
-| REQ-38 | FR-048 | UC-023 | BO-02 | BR-001 | AC-127 | — |
+| REQ-38 | FR-048, FR-026, FR-002 | UC-023 | BO-02 | BR-001, BR-034, BR-035, BR-036 | AC-127, AC-131 → AC-134 | — |
 | REQ-39 | FR-028, FR-029 | UC-012 | BO-01 | BR-024 | AC-094, AC-095, AC-096 | NFR-003 |
 
-> Ảnh chụp tại BRD v1.0 (Baseline); bản đang dùng ở `docs/TRACEABILITY.md`.
+> Ảnh chụp tại BRD v1.1 (Baseline); bản đang dùng ở `docs/TRACEABILITY.md`.
 
 ### 7.5 References — Tài liệu tham chiếu
 - `docs/PROPOSAL.md` v1.0 Verified — đặc biệt Phụ lục A (quy tắc tính công & kinh tế điểm, A.1 → A.14), Phụ lục B (bảng giá điểm Solace), §1.7 (đánh giá Telegram), §1.8 (chống chấm từ xa).
@@ -990,3 +1010,6 @@ Các giả định của PROPOSAL đã chốt ở v0.9 (A-01, A-03, A-04, A-06 �
 |---|---|---|---|
 | 0.1 | 2026-11-12 | generate-docs | Bản Draft đầu tiên, sinh từ PROPOSAL v1.0 |
 | 1.0 | 2026-11-12 | Nguyễn Minh Thuận | **Baseline** — phê duyệt bởi Nguyễn Minh Thuận (Product Owner, Technical Supporter, đại diện BOD theo ủy quyền). Từ đây BRD chỉ đọc; thay đổi đi qua PROPOSAL phiên bản mới |
+| 1.1 | 2026-11-16 | Nguyễn Minh Thuận (PO) | **Bỏ chức năng HR chấm hộ** (REQ-28 — PROPOSAL v1.1): UC-011, FR-027, BR-023, AC-090 → AC-093 → Bỏ (giữ ID, gạch ngang); bỏ cờ "Không có máy phù hợp" (FR-002); bỏ hậu tố CH và cột "số lần chấm hộ". Nhân viên tự chấm; quên / hỏng máy → đơn bù công (FR-025, BR-022), thêm AC-130. Sửa BR-001, BR-003, BR-005, BR-012, BR-013, BR-019 cho khớp. Các thay đổi khác ghi "Baseline — cập nhật ở lần sửa BRD sau" trong TRACEABILITY §3 chưa gộp vào bản này |
+| 1.2 | 2026-11-16 | Nguyễn Minh Thuận (PO) | **Quản lý trực tiếp duyệt đơn, HR onboarding (bản gọn)** (REQ-38 đưa vào trong hạn): FR-048, UC-023 → P0 trong hạn (phòng ban, quản lý xem công: sau hạn); FR-026 → quản lý trực tiếp duyệt, HR không duyệt; BR-034 mới (người duyệt đơn); AC-127 sửa, thêm AC-131, AC-132; FR-039 danh mục quà → HR quản lý; FR-002 mã NV, "Không chấm công" → HR (FR-048). Phân biệt vai trò (quyền) và chức vụ (chức danh) ở 2.1.1, 7.1. Sửa 1.4, 1.5, 1.8, 2.3.4 → 2.3.6, BR-001, BR-032 không đổi |
+| 1.3 | 2026-11-16 | Nguyễn Minh Thuận (PO) | **Vai trò, onboarding, chốt công** (PO 16/11): vai trò Nhân viên (User), HR, BOD, Admin, Quản lý Solace — nhiều người cùng vai trò, quyền cố định theo vai trò; BOD ⇒ không chấm công, xem bảng công + báo cáo quà; Quản lý Solace thay "Quầy Solace" và quản lý danh mục món (FR-039 HR → Quản lý Solace); Manager không phải vai trò. FR-048 mở rộng: công ty, phòng ban (trưởng phòng gợi ý manager), vị trí, "Hoàn tất onboarding" trước khi đăng ký thiết bị (BR-035 mới). Kỳ công 28 → 27, khoá kỳ đã chốt (BR-036 mới) cho FR-035 → FR-037 và đơn / sự cố; phần thưởng giữ tháng dương lịch. AC-132 sửa, thêm AC-133, AC-134 |

@@ -4,16 +4,17 @@ import { revalidatePath } from "next/cache"
 import { headers } from "next/headers"
 import type { PublicKeyCredentialCreationOptionsJSON, RegistrationResponseJSON } from "@simplewebauthn/server"
 import { z } from "zod"
+import { isOnboarded } from "@/features/identity/employees"
 import { assertPolicyAccepted } from "@/features/policy/policy"
 import { requireUser } from "@/lib/auth"
 import { db } from "@/lib/db"
 import { env } from "@/lib/env"
-import { toActionError, type ActionResult } from "@/lib/errors"
+import { AppError, toActionError, type ActionResult } from "@/lib/errors"
 import { Prisma, type DeviceStatus } from "@/lib/generated/prisma/client"
 import { deviceJwkSchema } from "@/lib/device-key"
 import { localDate } from "@/lib/time"
 import { buildRegistrationOptions, challengeOf, verifyRegistration, type RpConfig } from "@/lib/webauthn"
-import { MSG_DEVICE_KEY_UNSUPPORTED } from "./labels"
+import { MSG_DEVICE_KEY_UNSUPPORTED, MSG_NOT_ONBOARDED } from "./labels"
 import { liveCredentialsOf, saveRegisteredDevice, saveRegistrationChallenge } from "./registration"
 import { finishRegistrationSchema } from "./schema"
 
@@ -22,12 +23,14 @@ const rp = (): RpConfig => ({ rpID: env.WEBAUTHN_RP_ID, origin: env.WEBAUTHN_ORI
 /**
  * API-006 startDeviceRegistration — FR-005, PER-002 (của mình).
  * Tạo challenge REGISTER hết hạn 60 s (BR-004), trả options WebAuthn.
- * BR-021 (M6-01): chưa đồng ý nội quy đang hiệu lực → POLICY_NOT_ACCEPTED.
+ * BR-021 (M6-01): chưa đồng ý nội quy đang hiệu lực → POLICY_NOT_ACCEPTED. BR-035: chưa onboarding → NOT_ONBOARDED.
  */
 export async function startDeviceRegistration(): Promise<ActionResult<PublicKeyCredentialCreationOptionsJSON>> {
   const user = await requireUser() // redirect phải nằm ngoài try (Next.js)
   try {
     await assertPolicyAccepted(db, user.id, localDate(new Date(), env.APP_TIMEZONE))
+    // BR-035 — HR phải hoàn tất onboarding (công ty, phòng ban, vị trí, manager) trước
+    if (!(await isOnboarded(db, user.id))) throw new AppError("NOT_ONBOARDED", MSG_NOT_ONBOARDED)
     const options = await buildRegistrationOptions(rp(), user, await liveCredentialsOf(user.id))
     await saveRegistrationChallenge(user.id, options.challenge)
     return { ok: true, data: options }
@@ -44,6 +47,8 @@ export async function finishDeviceRegistration(input: unknown): Promise<ActionRe
   const user = await requireUser()
   try {
     await assertPolicyAccepted(db, user.id, localDate(new Date(), env.APP_TIMEZONE))
+    // BR-035 — HR phải hoàn tất onboarding (công ty, phòng ban, vị trí, manager) trước
+    if (!(await isOnboarded(db, user.id))) throw new AppError("NOT_ONBOARDED", MSG_NOT_ONBOARDED)
     const { attestation, label, deviceKeyJwk } = finishRegistrationSchema.parse(input)
     // FR-021 — khóa thiết bị bổ sung: sai định dạng → từ chối; thiếu → chỉ từ chối khi đã bắt buộc (BR-019)
     const deviceKey = deviceKeyJwk ? deviceJwkSchema.parse(deviceKeyJwk) : null

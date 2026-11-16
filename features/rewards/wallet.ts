@@ -3,7 +3,8 @@ import { isYmd } from "@/features/attendance/engine/workday"
 import { writeAudit } from "@/lib/audit"
 import type { db } from "@/lib/db"
 import { AppError } from "@/lib/errors"
-import { hasRole, type SessionUser } from "@/lib/rbac"
+import { can } from "@/lib/permissions"
+import { type SessionUser } from "@/lib/rbac"
 import { lockUser, type Tx } from "@/lib/transaction"
 import { heldPoints } from "@/features/solace/redemptions"
 import { balanceOf } from "./ledger"
@@ -14,12 +15,13 @@ import { balanceOf } from "./ledger"
  */
 
 type Client = Tx | typeof db
-export const WALLET_PAGE_SIZE = 20
+/** 10 dòng mỗi trang — vừa một màn hình điện thoại (PO 16/11) */
+export const WALLET_PAGE_SIZE = 10
 const toDate = (ymd: string) => new Date(`${ymd}T00:00:00.000Z`)
 
 /** BR-032, PER-012 — nhân viên chỉ xem ví của mình; HR xem mọi người (AC-068: gọi ví người khác → 403). */
 export function assertCanViewWallet(actor: Pick<SessionUser, "id" | "roles">, userId: string) {
-  if (actor.id !== userId && !hasRole(actor, "HR")) throw new AppError("FORBIDDEN", "Bạn không có quyền xem ví của người khác")
+  if (actor.id !== userId && !can(actor, "timesheet.detail")) throw new AppError("FORBIDDEN", "Bạn không có quyền xem ví của người khác")
 }
 
 export async function getWallet(client: Client, actor: Pick<SessionUser, "id" | "roles">, input: { userId: string; page: number }) {
@@ -46,6 +48,7 @@ export async function getWallet(client: Client, actor: Pick<SessionUser, "id" | 
     held,
     total,
     page,
+    pageSize: WALLET_PAGE_SIZE,
     pages: Math.max(1, Math.ceil(total / WALLET_PAGE_SIZE)),
     history: history.map((h) => ({
       ...h,

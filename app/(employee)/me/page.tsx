@@ -1,12 +1,16 @@
 import type { Metadata } from "next"
 import Link from "next/link"
-import { CalendarDays, ChevronRight, Clock, FileCheck, LayoutDashboard, LogOut, MessageCircle, Smartphone } from "lucide-react"
+import { CalendarDays, ChevronRight, FileCheck, LayoutDashboard, LogOut, MessageCircle, Smartphone } from "lucide-react"
 import { Badge } from "@/components/ui/badge"
 import { Card, CardContent } from "@/components/ui/card"
 import { ThemeSwitch } from "@/components/theme-switch"
 import { ErrorReportDialog } from "@/features/attendance/components/error-report-dialog"
 import { requireUser } from "@/lib/auth"
-import { BACK_OFFICE_ROLES, hasRole, ROLE_LABELS } from "@/lib/rbac"
+import { myProfile } from "@/features/identity/employees"
+import { db } from "@/lib/db"
+import { firstBackOfficeHref } from "@/lib/navigation"
+import { permissionsOf } from "@/lib/permissions"
+import { ROLE_LABELS } from "@/lib/rbac"
 
 export const metadata: Metadata = { title: "Tôi" }
 
@@ -14,11 +18,12 @@ export const metadata: Metadata = { title: "Tôi" }
 export default async function MePage({ searchParams }: PageProps<"/me">) {
   const user = await requireUser()
   const openReport = (await searchParams).report === "1"
+  const backOffice = firstBackOfficeHref(permissionsOf(user))
+  const profile = await myProfile(db, user.id)
   const rows = [
     { href: "/me/device", icon: Smartphone, label: "Thiết bị của tôi", note: "" },
     { href: "/me/calendar", icon: CalendarDays, label: "Lịch công của tôi", note: "" },
-    { href: "/policy?tab=rules", icon: Clock, label: "Quy tắc chấm công", note: "" },
-    { href: "/policy?tab=policy", icon: FileCheck, label: "Nội quy & điều khoản dữ liệu", note: "" },
+    { href: "/policy", icon: FileCheck, label: "Quy tắc, nội quy & điều khoản dữ liệu", note: "" },
   ]
   return (
     <>
@@ -32,10 +37,24 @@ export default async function MePage({ searchParams }: PageProps<"/me">) {
             </Badge>
           ))}
         </div>
+        {/* FR-048 — thông tin onboarding do HR cập nhật (chỉ xem) */}
+        <dl className="mt-3 grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-sm">
+          {[
+            ["Công ty", profile?.company],
+            ["Phòng ban", profile?.department],
+            ["Vị trí", profile?.position],
+            ["Manager", profile?.manager],
+          ].map(([k, v]) => (
+            <div key={k} className="contents">
+              <dt className="text-muted-foreground">{k}</dt>
+              <dd>{v ?? <span className="text-muted-foreground">Chưa cập nhật</span>}</dd>
+            </div>
+          ))}
+        </dl>
       </div>
 
-      {hasRole(user, ...BACK_OFFICE_ROLES) && (
-        <Link href={hasRole(user, "HR") ? "/hr/devices" : hasRole(user, "ADMIN") ? "/admin/users" : "/solace/counter"}>
+      {backOffice && (
+        <Link href={backOffice}>
           <Card className="transition-colors hover:bg-muted/50">
             <CardContent className="flex items-center gap-3">
               <LayoutDashboard className="size-5 text-primary" aria-hidden />

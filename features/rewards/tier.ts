@@ -63,11 +63,11 @@ export async function closeMonthIn(tx: Tx, input: { month: string; today: string
   if (!inserted) return { status: "ALREADY" as const, users: [] as ClosedUser[] }
 
   const rules = await ruleSetFor(tx, end)
-  const people = await tx.user.findMany({ where: { attendanceExempt: false }, select: { id: true, noSuitableDevice: true }, orderBy: { id: "asc" } })
+  const people = await tx.user.findMany({ where: { attendanceExempt: false }, select: { id: true }, orderBy: { id: "asc" } })
   const firsts = await firstDaysOf(tx, people.map((p) => p.id))
   const inMonth = people.filter((p) => (firsts.get(p.id) ?? "9999-12-31") <= end)
   const days = await computeDaysForUsers(tx, {
-    users: inMonth.map((p) => ({ id: p.id, startFrom: firsts.get(p.id)!, noSuitableDevice: p.noSuitableDevice })),
+    users: inMonth.map((p) => ({ id: p.id, startFrom: firsts.get(p.id)! })),
     from: month, to: end, today, timeZone,
   })
 

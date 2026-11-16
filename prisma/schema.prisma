@@ -11,12 +11,17 @@ datasource db {
   provider = "postgresql"
 }
 
-/// Vai trò cộng dồn (SYSTEM_DESIGN §3.2). EMPLOYEE là ngầm định cho mọi người dùng nên không lưu.
-/// MANAGER (Quản lý trực tiếp) để sau hạn — FR-048.
+/// Vai trò cộng dồn (SYSTEM_DESIGN §3.2) = nhóm quyền, Admin gán; nhiều người cùng một vai trò, một người nhiều vai trò.
+/// EMPLOYEE ("Nhân viên" — User) ngầm định cho mọi người dùng nên không lưu.
+/// Quản lý trực tiếp (MANAGER) KHÔNG lưu ở đây: suy ra từ `users.manager_id` (có người báo cáo) — ADR-015.
+/// Vai trò ≠ chức vụ: chức vụ (`positions`) chỉ là chức danh do HR gán, không cấp quyền.
 enum Role {
   HR
   ADMIN
-  SOLACE_STAFF
+  /// Ban giám đốc — không chấm công (trigger giữ `users.attendance_exempt` = có vai trò BOD; ADR-016)
+  BOD
+  /// Quản lý Solace — danh mục món, Còn / Tạm hết, xác nhận phiếu đổi quà (trước 16/11: SOLACE_STAFF "Quầy")
+  SOLACE_MANAGER
 
   @@map("role")
 }
@@ -31,10 +36,27 @@ model User {
   fullName             String                @map("full_name")
   /// Mã nhân viên cho Excel bảng công — Q-25
   employeeCode         String?               @unique @map("employee_code")
-  /// Cờ "Không có máy phù hợp" — chấm hộ vẫn được điểm (BR-023)
-  noSuitableDevice     Boolean               @default(false) @map("no_suitable_device")
-  /// Không chấm công (không hiện nút chấm, không vào bảng công)
+  /// Không chấm công (không hiện nút chấm, không vào bảng công). Không sửa tay: trigger `user_roles_sync_bod` đặt = có vai trò BOD (ADR-016)
   attendanceExempt     Boolean               @default(false) @map("attendance_exempt")
+  /// Công ty — HR gán khi onboarding (FR-048). Chỉ để phân loại, lọc / xuất bảng công; giờ làm, IP, lịch lễ dùng chung
+  companyId            String?               @map("company_id") @db.Uuid
+  company              Company?              @relation(fields: [companyId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  /// Phòng ban — phải thuộc đúng công ty (FK ghép `(department_id, company_id)`)
+  departmentId         String?               @map("department_id") @db.Uuid
+  department           Department?           @relation("DepartmentMembers", fields: [departmentId, companyId], references: [id, companyId], onDelete: Restrict, onUpdate: Restrict)
+  /// Vị trí (chức danh) — HR gán khi onboarding (FR-048). Không cấp quyền gì
+  positionId           String?               @map("position_id") @db.Uuid
+  position             Position?             @relation(fields: [positionId], references: [id], onDelete: Restrict)
+  /// Manager = người duyệt đơn của nhân viên này (FR-048, BR-034). CHECK khác chính mình; trigger chặn vòng
+  managerId            String?               @map("manager_id") @db.Uuid
+  manager              User?                 @relation("UserManager", fields: [managerId], references: [id], onDelete: Restrict)
+  reports              User[]                @relation("UserManager")
+  /// Hoàn tất onboarding (BR-035): có thì mới đăng ký thiết bị được. Đặt cùng lúc với người bấm
+  onboardedAt          DateTime?             @map("onboarded_at") @db.Timestamptz(6)
+  onboardedById        String?               @map("onboarded_by_id") @db.Uuid
+  onboardedBy          User?                 @relation("UserOnboarder", fields: [onboardedById], references: [id], onDelete: Restrict)
+  onboardedUsers       User[]                @relation("UserOnboarder")
+  headOfDepartments    Department[]          @relation("DepartmentHead")
   /// Ngày đăng nhập lần đầu (giờ VN). Chuỗi / hạng tính từ ngày chấm đầu tiên, không từ cột này (BR-015, PO chốt 13/11)
   firstSeenOn          DateTime              @default(now()) @map("first_seen_on") @db.Date
   roles                UserRole[]            @relation("UserRoles")
@@ -74,7 +96,54 @@ model User {
   createdAt            DateTime              @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt            DateTime              @updatedAt @map("updated_at") @db.Timestamptz(6)
 
+  @@index([managerId])
+  @@index([positionId])
+  @@index([companyId])
+  @@index([departmentId])
   @@map("users")
+}
+
+/// Công ty — danh mục HR quản lý (FR-048, SCR-025). Chỉ để phân loại; không có cấu hình riêng (PO 16/11/2026).
+model Company {
+  id          String       @id @default(uuid()) @db.Uuid
+  name        String       @unique
+  users       User[]
+  departments Department[]
+  createdAt   DateTime     @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt   DateTime     @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@map("companies")
+}
+
+/// Phòng ban — một cấp, thuộc một công ty (FR-048). Trưởng phòng (không bắt buộc) được gợi ý làm manager khi onboarding.
+model Department {
+  id        String   @id @default(uuid()) @db.Uuid
+  companyId String   @map("company_id") @db.Uuid
+  company   Company  @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  name      String
+  headId    String?  @map("head_id") @db.Uuid
+  head      User?    @relation("DepartmentHead", fields: [headId], references: [id], onDelete: Restrict)
+  members   User[]   @relation("DepartmentMembers")
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  /// Đích của FK ghép từ users — bảo đảm phòng ban thuộc đúng công ty của nhân viên
+  @@unique([id, companyId])
+  @@unique([companyId, name])
+  @@map("departments")
+}
+
+/// Chức vụ — danh mục HR tự quản lý (FR-048). Chỉ là chức danh để hiển thị / lọc; quyền đi theo vai trò, người duyệt đơn đi theo `manager_id`.
+model Position {
+  id        String   @id @default(uuid()) @db.Uuid
+  name      String   @unique
+  /// Thứ tự hiển thị (nhỏ trước)
+  sortOrder Int      @default(0) @map("sort_order")
+  users     User[]
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@map("positions")
 }
 
 /// Vai trò của người dùng — PK (user_id, role), BCNF.
@@ -225,10 +294,10 @@ enum AttendanceKind {
 }
 
 /// Nguồn của lần chấm — ADR-012: mọi nguồn là một dòng sự kiện; nhãn hiển thị STYLE_DESIGN §3.1.
+/// PROXY (chấm hộ) bỏ 16/11/2026 — migration `remove_proxy_check`.
 enum EventSource {
   PASSKEY
   DEVICE_EXCEPTION
-  PROXY
   CORRECTION
   INCIDENT
 

@@ -1,6 +1,6 @@
 import { headers } from "next/headers"
 import Link from "next/link"
-import { House, Wifi, WifiOff } from "lucide-react"
+import { ChevronRight, Clock, House, Wifi, WifiOff } from "lucide-react"
 import { Avatar, AvatarFallback } from "@/components/ui/avatar"
 import { Badge } from "@/components/ui/badge"
 import { Card, CardContent } from "@/components/ui/card"
@@ -75,9 +75,15 @@ export default async function HomePage() {
             {get("weekday")}, {get("day")}/{get("month")}/{get("year")}
           </p>
         </div>
-        <Avatar className="size-10">
-          <AvatarFallback className="bg-primary/15 font-bold text-primary">{firstName?.[0] ?? "?"}</AvatarFallback>
-        </Avatar>
+        <Link
+          href="/me"
+          aria-label="Mở trang Tôi"
+          className="flex size-11 items-center justify-center rounded-full outline-none transition-opacity hover:opacity-80 focus-visible:ring-3 focus-visible:ring-ring/50"
+        >
+          <Avatar className="size-10">
+            <AvatarFallback className="bg-primary/15 font-bold text-primary">{firstName?.[0] ?? "?"}</AvatarFallback>
+          </Avatar>
+        </Link>
       </header>
 
       <div className="flex items-end justify-between gap-3">
@@ -119,7 +125,7 @@ export default async function HomePage() {
           {!today.day.workday && (
             <p className="col-span-3 text-sm text-muted-foreground">
               {MSG_NOT_WORKDAY}
-              {today.day.calendarName ? ` (${today.day.calendarName})` : ""} — chấm công vẫn được ghi nhận nhưng không tính công.
+              {today.day.calendarName ? ` (${today.day.calendarName})` : ""} — có chấm cũng không tính công.
             </p>
           )}
           {today.day.workday && today.day.calendarName && (
@@ -127,7 +133,7 @@ export default async function HomePage() {
           )}
           {today.day.workday && today.wfh && (
             <p className="col-span-3 text-sm text-muted-foreground">
-              Hôm nay làm việc tại nhà ({WFH_PART_LABEL[today.wfh]}) — buổi này chấm được ngoài Wi-Fi văn phòng; chuỗi 🔥 được giữ, không cộng.
+              WFH {WFH_PART_LABEL[today.wfh]} — chấm được ngoài Wi-Fi văn phòng.
             </p>
           )}
           {today.after20h && (
@@ -140,13 +146,17 @@ export default async function HomePage() {
           )}
           {/* M12 — giờ làm theo quy định + khung chấm hôm nay (HR cấu hình ở SCR-023) */}
           {today.day.workday && (
-            <p className="col-span-3 border-t pt-2 text-xs text-muted-foreground">
-              Giờ làm {today.rules.workStart}–{today.rules.workEnd} · nghỉ trưa {today.rules.lunch} · chấm từ {today.rules.checkOpen} đến{" "}
-              {today.rules.checkClose} ·{" "}
-              <Link href="/policy?tab=rules" className="font-medium text-primary underline-offset-2 hover:underline">
-                Quy tắc chấm công
-              </Link>
-            </p>
+            <Link
+              href="/policy"
+              className="col-span-3 -mb-1 flex items-center gap-1.5 border-t pt-2 text-xs text-muted-foreground hover:text-foreground"
+            >
+              <Clock className="size-3.5" aria-hidden />
+              <span className="flex-1 tabular-nums">
+                Giờ làm {today.rules.workStart}–{today.rules.workEnd}
+              </span>
+              <span className="font-medium text-primary">Quy tắc</span>
+              <ChevronRight className="size-3.5 text-primary" aria-hidden />
+            </Link>
           )}
           {box && (
             <div className="col-span-3 empty:hidden">

@@ -1,9 +1,8 @@
 import type { Metadata } from "next"
-import Link from "next/link"
-import { CircleCheck, FileText } from "lucide-react"
+import { CircleCheck, FileCheck, FileText } from "lucide-react"
 import { Card, CardContent } from "@/components/ui/card"
 import { AcceptPolicyButton } from "@/features/policy/components/accept-policy-button"
-import { AttendanceRulesGuide } from "@/features/policy/components/attendance-rules-guide"
+import { AttendanceRulesGuide, RULE_ANCHORS, RulesSection } from "@/features/policy/components/attendance-rules-guide"
 import { PolicyContent } from "@/features/policy/components/policy-content"
 import { policyStatus } from "@/features/policy/policy"
 import { formatYmd } from "@/features/attendance/engine/workday"
@@ -14,83 +13,83 @@ import { env } from "@/lib/env"
 import { formatDateTime } from "@/lib/format"
 import { EMPLOYEE_SCREENS } from "@/lib/navigation"
 import { localDate } from "@/lib/time"
-import { cn } from "@/lib/utils"
 
 const screen = EMPLOYEE_SCREENS.policy!
 export const metadata: Metadata = { title: screen.title }
 
-const TABS = [
-  { key: "rules", label: "Quy tắc chấm công" },
-  { key: "policy", label: "Nội quy & dữ liệu" },
-] as const
-
 /**
- * SCR-005 — Nội quy & điều khoản dữ liệu (UC-002 · FR-024) + tab "Quy tắc chấm công" (M12-06): quy tắc chấm và tính công
- * sinh từ giờ làm việc HR đặt (SCR-023). Tab Nội quy: đọc phiên bản đang hiệu lực, "Tôi đã đọc và đồng ý" (API-014);
- * chưa đồng ý thì không chấm được (BR-021, AC-081, AC-082) — khi đó mở thẳng tab Nội quy.
+ * SCR-005 — Quy tắc, nội quy & điều khoản dữ liệu (UC-002 · FR-024, M12-06). Một trang (PO 16/11 gộp 2 tab): quy tắc chấm
+ * và tính công sinh từ giờ làm việc HR đặt (SCR-023) + nội quy đang hiệu lực, "Tôi đã đọc và đồng ý" (API-014). Chưa đồng ý
+ * thì không chấm được (BR-021, AC-081, AC-082) — khi đó phần nội quy lên đầu trang.
  */
-export default async function PolicyPage({ searchParams }: PageProps<"/policy">) {
+export default async function PolicyPage() {
   const user = await requireUser()
   const today = localDate(new Date(), env.APP_TIMEZONE)
-  const [{ policy, acceptedAt, required }, rules, sp] = await Promise.all([policyStatus(db, user.id, today), rulesFor(db, today), searchParams])
-  const asked = typeof sp.tab === "string" ? sp.tab : null
-  const tab = asked === "rules" || asked === "policy" ? asked : required ? "policy" : "rules"
+  const [{ policy, acceptedAt, required }, rules] = await Promise.all([policyStatus(db, user.id, today), rulesFor(db, today)])
+
+  const policyBlock = (
+    <RulesSection
+      id="noi-quy"
+      icon={FileCheck}
+      title="Nội quy & điều khoản dữ liệu"
+      description={policy ? `Phiên bản ${policy.version} · hiệu lực từ ${formatYmd(policy.effectiveFrom, false)}` : undefined}
+    >
+      {!policy ? (
+        <p className="flex items-center gap-3 text-sm text-muted-foreground">
+          <FileText className="size-5 shrink-0" aria-hidden /> Công ty chưa ban hành nội quy chấm công.
+        </p>
+      ) : (
+        <div className="flex flex-col gap-4">
+          <PolicyContent contentMd={policy.contentMd} />
+          {acceptedAt ? (
+            <p className="flex items-center gap-2 border-t pt-3 text-sm text-muted-foreground">
+              <CircleCheck className="size-4 text-success" aria-hidden /> Đã đồng ý lúc {formatDateTime(acceptedAt, env.APP_TIMEZONE)}
+            </p>
+          ) : (
+            <div className="flex flex-col gap-2 border-t pt-4">
+              <AcceptPolicyButton policyVersionId={policy.id} />
+              <p className="text-center text-xs text-muted-foreground">Đồng ý xong là chấm công được. Thắc mắc thì hỏi HR nhé.</p>
+            </div>
+          )}
+        </div>
+      )}
+    </RulesSection>
+  )
+
+  const anchors = required ? [{ id: "noi-quy", label: "Nội quy" }, ...RULE_ANCHORS] : [...RULE_ANCHORS, { id: "noi-quy", label: "Nội quy" }]
 
   return (
     <>
-      <div className="flex flex-col gap-1">
-        <h1 className="text-lg font-bold tracking-tight">{screen.title}</h1>
-        <p className="text-sm text-muted-foreground">Cách chấm công, cách tính công và điều khoản dữ liệu của Fado.</p>
-      </div>
+      <h1 className="text-lg font-bold tracking-tight">{screen.title}</h1>
 
-      <nav className="grid grid-cols-2 gap-1 rounded-xl bg-muted p-1" aria-label="Chọn mục">
-        {TABS.map((t) => (
-          <Link
-            key={t.key}
-            href={`/policy?tab=${t.key}`}
-            aria-current={tab === t.key ? "page" : undefined}
-            className={cn(
-              "flex h-10 items-center justify-center rounded-lg text-sm font-medium text-muted-foreground transition-colors",
-              tab === t.key && "bg-background text-foreground shadow-sm",
-            )}
-          >
-            {t.label}
-            {t.key === "policy" && required && <span className="ml-1.5 size-2 rounded-full bg-destructive" aria-label="cần đồng ý" />}
-          </Link>
-        ))}
+      {/* Mục lục dính trên cùng — trang dài, chạm là nhảy tới phần cần đọc */}
+      <nav aria-label="Mục lục" className="sticky top-0 z-10 -mx-4 -my-2 bg-background/90 px-4 py-2 backdrop-blur">
+        <ul className="flex gap-2 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+          {anchors.map((a) => (
+            <li key={a.id} className="shrink-0">
+              <a
+                href={`#${a.id}`}
+                className="flex h-9 items-center gap-1.5 rounded-full border bg-card px-3.5 text-sm font-medium text-muted-foreground transition-colors hover:text-foreground"
+              >
+                {a.label}
+                {a.id === "noi-quy" && required && <span className="size-2 rounded-full bg-destructive" aria-label="cần đồng ý" />}
+              </a>
+            </li>
+          ))}
+        </ul>
       </nav>
 
-      {tab === "rules" ? (
-        <AttendanceRulesGuide rules={rules} timeZone={env.APP_TIMEZONE} />
-      ) : !policy ? (
-        <Card>
-          <CardContent className="flex items-center gap-3 text-sm text-muted-foreground">
-            <FileText className="size-5 shrink-0" aria-hidden /> Công ty chưa ban hành nội quy chấm công. Khi có, nội quy sẽ hiện ở đây.
+      {required && (
+        <Card className="border-primary/40 bg-primary/5">
+          <CardContent className="text-sm">
+            Đọc nội quy bên dưới và bấm <b>Tôi đã đọc và đồng ý</b> để bắt đầu chấm công.
           </CardContent>
         </Card>
-      ) : (
-        <>
-          <p className="text-sm text-muted-foreground">
-            Phiên bản {policy.version} · hiệu lực từ {formatYmd(policy.effectiveFrom, false)}
-          </p>
-          <Card>
-            <CardContent>
-              <PolicyContent contentMd={policy.contentMd} />
-            </CardContent>
-          </Card>
-
-          {acceptedAt ? (
-            <p className="flex items-center justify-center gap-2 text-sm text-muted-foreground">
-              <CircleCheck className="size-4 text-success" aria-hidden /> Bạn đã đồng ý lúc {formatDateTime(acceptedAt, env.APP_TIMEZONE)}
-            </p>
-          ) : (
-            <div className="flex flex-col gap-2">
-              <AcceptPolicyButton policyVersionId={policy.id} />
-              <p className="text-center text-sm text-muted-foreground">Chưa đồng ý thì chưa chấm công được. Có thắc mắc, bạn liên hệ HR nhé.</p>
-            </div>
-          )}
-        </>
       )}
+
+      {required && policyBlock}
+      <AttendanceRulesGuide rules={rules} timeZone={env.APP_TIMEZONE} />
+      {!required && policyBlock}
     </>
   )
 }

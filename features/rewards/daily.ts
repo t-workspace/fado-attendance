@@ -28,9 +28,8 @@ const monthRange = (ymd: string) => {
   return { gte: toDate(from), lt: new Date(Date.UTC(y!, m!, 1)) }
 }
 
-/** Chấm hợp lệ để nhận điểm: tự chấm, hoặc HR chấm hộ người "không có máy phù hợp" (BR-023, A.11). */
-const selfSource = (source: EventSourceKind, noSuitableDevice: boolean) =>
-  source === "PASSKEY" || source === "DEVICE_EXCEPTION" || (source === "PROXY" && noSuitableDevice)
+/** Chấm hợp lệ để nhận điểm: nhân viên tự chấm (Passkey hoặc ngoại lệ thiết bị). Không có chấm hộ (bỏ 16/11/2026). */
+const selfSource = (source: EventSourceKind) => source === "PASSKEY" || source === "DEVICE_EXCEPTION"
 
 export type BoxSkip = "NOT_WORKDAY" | "SOURCE" | "SELFIE_MISSING"
 
@@ -42,11 +41,10 @@ export type BoxSkip = "NOT_WORKDAY" | "SOURCE" | "SELFIE_MISSING"
 export function boxSkipReason(input: {
   workday: boolean
   source: EventSourceKind
-  noSuitableDevice: boolean
   selfieMissing: boolean
 }): BoxSkip | null {
   if (!input.workday) return "NOT_WORKDAY"
-  if (!selfSource(input.source, input.noSuitableDevice)) return "SOURCE"
+  if (!selfSource(input.source)) return "SOURCE"
   if (input.selfieMissing) return "SELFIE_MISSING"
   return null
 }
@@ -62,14 +60,8 @@ export async function openBox(
 ) {
   const existing = await tx.rewardBox.findUnique({ where: { userId_workDate: { userId: input.userId, workDate: toDate(input.date) } } })
   if (existing) return existing
-  const [calendar, user] = await Promise.all([
-    calendarEntry(tx, input.date),
-    tx.user.findUnique({ where: { id: input.userId }, select: { noSuitableDevice: true } }),
-  ])
-  const skip = boxSkipReason({
-    workday: isWorkday(input.date, calendar), source: input.source,
-    noSuitableDevice: !!user?.noSuitableDevice, selfieMissing: !!input.selfieMissing,
-  })
+  const calendar = await calendarEntry(tx, input.date)
+  const skip = boxSkipReason({ workday: isWorkday(input.date, calendar), source: input.source, selfieMissing: !!input.selfieMissing })
   if (skip) return null
   // BR-030 — tháng đã vượt ngân sách và Admin chọn "tạm dừng hộp điểm": không quay hộp (chấm công vẫn ghi bình thường)
   if (await boxPaused(tx, input.date)) return null
@@ -105,12 +97,11 @@ export async function openBox(
   return box
 }
 
-/** BR-012 — dư công chỉ cho ngày làm việc, chấm vào/ra hợp lệ (không bù công, sự cố; chấm hộ chỉ người không có máy). */
-function overtimeEligible(day: DayResult, noSuitableDevice: boolean) {
+/** BR-012 — dư công chỉ cho ngày làm việc, tự chấm vào/ra (không bù công, sự cố). */
+function overtimeEligible(day: DayResult) {
   if (!day.workday || day.workMinutes === null) return false
   if (!["ON_TIME", "FULL", "LATE", "HALF", "SHORT"].includes(day.status)) return false
-  if (day.suffixes.includes("BC") || day.suffixes.includes("SC")) return false
-  return !day.suffixes.includes("CH") || noSuitableDevice
+  return !day.suffixes.includes("BC") && !day.suffixes.includes("SC")
 }
 
 /**
@@ -120,7 +111,6 @@ function overtimeEligible(day: DayResult, noSuitableDevice: boolean) {
 export async function settleDay(tx: Tx, input: { userId: string; date: string; today: string; timeZone: string }) {
   const [day] = await computeDays(tx, { userId: input.userId, from: input.date, to: input.date, today: input.today, timeZone: input.timeZone })
   const rules = await ruleSetFor(tx, input.date)
-  const user = await tx.user.findUnique({ where: { id: input.userId }, select: { noSuitableDevice: true } })
 
   // BR-011 (PO đổi 13/11/2026): điểm hộp cộng ngay lúc chấm vào — không còn treo / bay mất. Hộp cũ còn "Treo" (mở trước
   // khi đổi quy tắc) thì cộng nốt ở lần chốt này, một lần (unique reward_box_id).
@@ -134,7 +124,7 @@ export async function settleDay(tx: Tx, input: { userId: string; date: string; t
   }
 
   // BR-012 — dư công: mục tiêu ngày = min(bậc, trần ngày, trần tháng còn lại); ghi phần chênh lệch với đã ghi
-  if (day && overtimeEligible(day, !!user?.noSuitableDevice)) {
+  if (day && overtimeEligible(day)) {
     const [alreadyDay, monthAll] = await Promise.all([
       dayTotal(tx, input.userId, "OVERTIME", input.date),
       monthEarned(tx, input.userId, input.date, "OVERTIME"),

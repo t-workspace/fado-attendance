@@ -24,7 +24,7 @@ describe.skipIf(!hasDb)("FR-004 nhật ký thao tác (database)", async () => {
     ).rejects.toBeInstanceOf(Rollback)
   const newUser = (tx: Tx, name: string) => {
     const t = randomUUID().slice(0, 8)
-    return tx.user.create({ data: { ssoSubject: `vitest-${t}`, email: `vitest-${t}@example.test`, fullName: name } })
+    return tx.user.create({ data: { ssoSubject: `vitest-${t}`, email: `vitest-${t}@example.test`, fullName: name, onboardedAt: new Date() } }) // BR-035
   }
 
   it("AC-007 HR duyệt thiết bị của C → Admin lọc theo C thấy dòng: người duyệt, thời điểm, Chờ duyệt → Đang dùng", () =>

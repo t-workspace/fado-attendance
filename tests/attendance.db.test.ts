@@ -38,7 +38,7 @@ describe.skipIf(!hasDb)("FR-008 / FR-009 / FR-010 chấm vào, chấm ra (databa
   }
   const newUser = (tx: Tx, name: string) => {
     const t = randomUUID().slice(0, 8)
-    return tx.user.create({ data: { ssoSubject: `vitest-${t}`, email: `vitest-${t}@example.test`, fullName: name } })
+    return tx.user.create({ data: { ssoSubject: `vitest-${t}`, email: `vitest-${t}@example.test`, fullName: name, onboardedAt: new Date() } }) // BR-035 — người đã onboarding
   }
   async function newDevice(tx: Tx, userId: string, status: "PENDING" | "ACTIVE" | "REVOKED", reviewerId?: string) {
     const cred = softCredential()

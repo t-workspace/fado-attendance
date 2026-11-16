@@ -74,7 +74,8 @@ export function ReceiptRewards({
         <p className="text-sm text-muted-foreground">{MSG_TOTAL_CAP} — phần vượt không được cộng.</p>
       )}
 
-      {workday && (
+      {/* Chuỗi 0 ngày không hiện — chỉ thêm chữ, không thêm thông tin */}
+      {workday && streak.current > 0 && (
         <p className="flex items-center gap-1.5 text-sm font-semibold text-reward">
           <Flame className="size-4" aria-hidden /> {streak.current} ngày đúng giờ
           {streak.next && streak.current > 0 && (

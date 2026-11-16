@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache"
 import { z } from "zod"
 import { writeAudit } from "@/lib/audit"
-import { requireRole } from "@/lib/auth"
+import { requirePermission } from "@/lib/auth"
 import { db } from "@/lib/db"
 import { env } from "@/lib/env"
 import { AppError, toActionError, type ActionResult } from "@/lib/errors"
@@ -23,7 +23,7 @@ async function hrAction<T>(
   audit: { action: string; targetType: string; targetId?: string },
   run: (tx: Tx, actor: SessionUser) => Promise<T>,
 ): Promise<ActionResult<T>> {
-  const actor = await requireRole("HR") // redirect nằm ngoài try (Next.js)
+  const actor = await requirePermission("device.review") // redirect nằm ngoài try (Next.js)
   try {
     const data = await withTransaction((tx) => run(tx, actor))
     revalidatePath("/hr/devices")

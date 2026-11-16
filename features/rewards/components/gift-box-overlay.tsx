@@ -8,7 +8,7 @@ import { CheckIcon, XIcon } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { markBoxOpened } from "../box-seen"
 import type { DayRewards } from "../daily"
-import { BOX_TIER, formatPoints, MSG_BOX_MONTH_CAP, MSG_TOTAL_CAP } from "../labels"
+import { formatPoints, MSG_BOX_MONTH_CAP, MSG_TOTAL_CAP } from "../labels"
 
 gsap.registerPlugin(useGSAP)
 
@@ -42,7 +42,7 @@ export function GiftBoxOverlay({
   boxKey: string
   /** Ngay sau khi chấm vào: giờ chấm + lời chúc ở đầu popup (thay biên nhận) */
   /** `note` — cảnh báo đi muộn / vào quá muộn (M12-03) */
-  intro?: { time: string; greeting: string; selfieSaved?: boolean; note?: string | null }
+  intro?: { time: string; greeting: string; note?: string | null }
   open: boolean
   onClose: () => void
 }) {
@@ -57,6 +57,8 @@ export function GiftBoxOverlay({
   const jackpot = box.tier === "JACKPOT"
   // Điểm thực vào ví (đã cộng lúc chấm vào — BR-011 PO đổi 13/11); hộp cũ còn Treo thì hiện số đã quay
   const shown = box.status === "CREDITED" ? box.credited : box.points
+  // Số điểm đã hiện to ở giữa → bỏ đuôi "🎁 +N điểm" hệ thống tự thêm vào lời chúc (Telegram / biên nhận vẫn giữ)
+  const greeting = intro?.greeting.replace(/\s*(·\s*)?🎁\s*\+[\d.,]+\s*điểm\s*$/u, "").trim()
 
   const bits = useMemo(() => {
     const n = jackpot ? 32 : 18
@@ -155,7 +157,7 @@ export function GiftBoxOverlay({
   return (
     <Dialog.Root open={open} onOpenChange={(o) => !o && close()}>
       <Dialog.Portal>
-        <Dialog.Backdrop className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm transition-opacity duration-200 data-ending-style:opacity-0 data-starting-style:opacity-0" />
+        <Dialog.Backdrop className="fixed inset-0 z-50 bg-black/90 backdrop-blur-md transition-opacity duration-200 data-ending-style:opacity-0 data-starting-style:opacity-0" />
         <Dialog.Popup
           initialFocus={boxBtn}
           className="fixed inset-0 z-50 flex flex-col items-center justify-center overflow-hidden px-4 text-white outline-none transition-opacity duration-200 data-ending-style:opacity-0 data-starting-style:opacity-0"
@@ -167,15 +169,14 @@ export function GiftBoxOverlay({
             <XIcon className="size-5" aria-hidden />
           </Dialog.Close>
 
-          <div ref={setStage} className="flex w-full max-w-[420px] flex-col items-center gap-6 text-center">
+          <div ref={setStage} className="flex w-full max-w-[420px] flex-col items-center gap-5 text-center">
             {intro && (
-              <div className="flex flex-col items-center gap-1.5">
-                <span className="inline-flex items-center gap-1.5 rounded-full bg-success/20 px-3 py-1 text-sm font-semibold text-white">
-                  <CheckIcon className="size-4" aria-hidden /> Chấm vào thành công · {intro.time}
-                  {intro.selfieSaved && " · 📷 Đã lưu ảnh"}
+              <div className="flex flex-col items-center gap-2">
+                <span className="inline-flex items-center gap-1.5 rounded-full bg-success/25 px-3 py-1 text-sm font-semibold text-white">
+                  <CheckIcon className="size-4" aria-hidden /> Đã chấm vào {intro.time}
                 </span>
-                <p className="text-base text-white/85">{intro.greeting}</p>
-                {intro.note && <p className="rounded-lg bg-warning/25 px-3 py-1 text-sm font-medium text-white">{intro.note}</p>}
+                {greeting && <p className="line-clamp-2 max-w-xs text-sm text-white/70">{greeting}</p>}
+                {intro.note && <p className="rounded-full bg-warning/25 px-3 py-1 text-xs font-medium text-white">{intro.note}</p>}
               </div>
             )}
             <div className="min-h-16">
@@ -245,11 +246,9 @@ export function GiftBoxOverlay({
               </div>
             </div>
 
-            <div data-after className="flex min-h-32 w-full flex-col items-center gap-2 opacity-0">
-              <span className="rounded-full bg-white/15 px-3 py-1 text-sm font-semibold">Hộp {BOX_TIER[box.tier]}</span>
-              <p className="text-sm text-white/80">
-                {box.status === "CREDITED" ? "Đã cộng vào ví điểm của bạn ✓" : "Điểm sẽ vào ví khi bạn chấm ra hôm nay"}
-              </p>
+            {/* Tên hộp đã ở tiêu đề → ở đây chỉ còn một dòng trạng thái ví + nút */}
+            <div data-after className="flex min-h-24 w-full flex-col items-center gap-2 opacity-0">
+              <p className="text-sm text-white/70">{box.status === "CREDITED" ? "Đã vào ví ✓" : "Vào ví khi bạn chấm ra hôm nay"}</p>
               {box.monthCapped && <p className="text-sm font-medium text-white/90">{MSG_BOX_MONTH_CAP}</p>}
               {box.totalCapped && <p className="text-sm font-medium text-white/90">{MSG_TOTAL_CAP} — phần vượt không được cộng</p>}
               <Button size="lg" className="mt-2 h-12 w-full max-w-xs rounded-xl text-base" onClick={close} disabled={phase !== "done"}>

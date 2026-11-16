@@ -4,9 +4,9 @@ import { useState, useTransition } from "react"
 import { toast } from "sonner"
 import { Button } from "@/components/ui/button"
 import { setUserRoles } from "@/features/identity/actions"
-import { ROLE_LABELS } from "@/lib/rbac"
+import { ASSIGNABLE_ROLES, ROLE_HINTS, ROLE_LABELS } from "@/lib/rbac"
 
-const OPTIONS = ["HR", "ADMIN", "SOLACE_STAFF"] as const
+const OPTIONS = ASSIGNABLE_ROLES
 
 export function UserRolesForm({ userId, initial, isSelf }: { userId: string; initial: string[]; isSelf: boolean }) {
   const [roles, setRoles] = useState<string[]>(initial)
@@ -26,7 +26,7 @@ export function UserRolesForm({ userId, initial, isSelf }: { userId: string; ini
       }}
     >
       {OPTIONS.map((r) => (
-        <label key={r} className="flex items-center gap-1.5 text-sm">
+        <label key={r} className="flex items-center gap-1.5 text-sm" title={ROLE_HINTS[r]}>
           <input
             id={`role-${userId}-${r}`}
             type="checkbox"

@@ -66,12 +66,13 @@ export default async function RewardsPage({ searchParams }: PageProps<"/rewards"
 
       <TierCard view={tier} />
 
-      <Card>
+      <Card id="lich-su-diem" className="scroll-mt-4">
         <CardHeader>
           <CardTitle>Lịch sử điểm</CardTitle>
         </CardHeader>
         <CardContent>
-          <WalletHistory wallet={wallet} hrefForPage={(p) => `/rewards?page=${p}`} timeZone={env.APP_TIMEZONE} />
+          {/* #lich-su-diem — đổi trang vẫn đứng ở khung lịch sử, không nhảy lên đầu */}
+          <WalletHistory wallet={wallet} hrefForPage={(p) => `/rewards?page=${p}#lich-su-diem`} timeZone={env.APP_TIMEZONE} />
         </CardContent>
       </Card>
     </>

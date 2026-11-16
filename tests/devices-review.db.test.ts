@@ -31,7 +31,7 @@ describe.skipIf(!hasDb)("FR-006, FR-007 HR duyệt thiết bị & ngoại lệ (
 
   const newUser = (tx: Tx, name: string) => {
     const tag = randomUUID().slice(0, 8)
-    return tx.user.create({ data: { ssoSubject: `vitest-${tag}`, email: `vitest-${tag}@example.test`, fullName: name } })
+    return tx.user.create({ data: { ssoSubject: `vitest-${tag}`, email: `vitest-${tag}@example.test`, fullName: name, onboardedAt: new Date() } }) // BR-035 — người đã onboarding
   }
   const newDevice = (tx: Tx, userId: string, status: "PENDING" | "ACTIVE" = "PENDING", reviewerId?: string) =>
     tx.device.create({
@@ -186,8 +186,8 @@ describe.skipIf(!hasDb)("§4.7 ràng buộc database (mỗi case một transacti
     })
   const users = async (tx: Tx) => {
     const t = randomUUID().slice(0, 8)
-    const a = await tx.user.create({ data: { ssoSubject: `vitest-${t}-a`, email: `vitest-${t}-a@example.test`, fullName: "A" } })
-    const b = await tx.user.create({ data: { ssoSubject: `vitest-${t}-b`, email: `vitest-${t}-b@example.test`, fullName: "B" } })
+    const a = await tx.user.create({ data: { ssoSubject: `vitest-${t}-a`, email: `vitest-${t}-a@example.test`, fullName: "A", onboardedAt: new Date() } })
+    const b = await tx.user.create({ data: { ssoSubject: `vitest-${t}-b`, email: `vitest-${t}-b@example.test`, fullName: "B", onboardedAt: new Date() } })
     return { a, b }
   }
 

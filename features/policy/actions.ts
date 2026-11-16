@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache"
 import { z } from "zod"
-import { requireRole, requireUser } from "@/lib/auth"
+import { requirePermission, requireUser } from "@/lib/auth"
 import { env } from "@/lib/env"
 import { toActionError, type ActionResult } from "@/lib/errors"
 import { localDate } from "@/lib/time"
@@ -28,7 +28,7 @@ export async function acceptPolicy(input: { policyVersionId: string }): Promise<
 
 /** SCR-019 — Admin ban hành nội quy (PER-015). */
 export async function publishPolicy(input: { contentMd: string; effectiveFrom: string }): Promise<ActionResult<PolicyView>> {
-  const admin = await requireRole("ADMIN")
+  const admin = await requirePermission("settings.manage")
   try {
     const v = z.object({ contentMd: z.string().max(MAX_POLICY_CHARS + 1_000), effectiveFrom: z.string() }).parse(input)
     const row = await withTransaction((tx) => publish(tx, admin, v, today()))

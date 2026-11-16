@@ -1,7 +1,7 @@
 "use client"
 
 import { useEffect, useRef, useState } from "react"
-import { Camera, ImageUp, Loader2, RotateCcw } from "lucide-react"
+import { Camera, Fingerprint, ImageUp, Loader2, RotateCcw } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from "@/components/ui/sheet"
 import { canUseLiveCamera, captureVideoFrame, compressSelfie } from "../selfie-client"
@@ -120,7 +120,7 @@ function CameraBody({ kind, onCapture, onSkip }: Omit<Props, "open" | "onClose">
     <>
       <SheetHeader className="text-center">
         <SheetTitle className="text-lg">Selfie {label}</SheetTitle>
-        <SheetDescription>Nhìn thẳng camera, đủ sáng. Chỉ HR xem, tự xoá sau 60 ngày.</SheetDescription>
+        <SheetDescription>Không bắt buộc · chỉ HR xem · tự xoá sau 60 ngày</SheetDescription>
       </SheetHeader>
 
       <div className="px-4">
@@ -198,14 +198,11 @@ function CameraBody({ kind, onCapture, onSkip }: Omit<Props, "open" | "onClose">
             <ImageUp aria-hidden /> Chọn / chụp ảnh từ máy
           </Button>
         )}
-        <Button variant="ghost" className="h-11 w-full text-base" disabled={busy} onClick={onSkip}>
-          Chấm không có ảnh
+        {/* Selfie không bắt buộc (PO 16/11) — bỏ qua bằng một chạm, ngang hàng nút chụp */}
+        <Button variant="outline" className="h-12 w-full gap-2 text-base" disabled={busy} onClick={onSkip}>
+          <Fingerprint aria-hidden /> Bỏ qua, {label} luôn
         </Button>
-        <p className="text-center text-xs text-muted-foreground">
-          {kind === "IN"
-            ? "Chấm vào không có ảnh vẫn được ghi nhận nhưng hôm nay không có hộp quà."
-            : "Chấm ra không có ảnh vẫn được ghi nhận, gắn cờ Thiếu selfie."}
-        </p>
+        {kind === "IN" && <p className="text-center text-xs text-muted-foreground">Không có ảnh thì hôm nay không có hộp quà.</p>}
       </SheetFooter>
     </>
   )

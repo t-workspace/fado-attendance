@@ -5,19 +5,23 @@ import { requireRole } from "@/lib/auth"
 import { countPendingDevices } from "@/features/devices/queries"
 import { countPendingRequests } from "@/features/requests/requests"
 import { countOpenErrorReports } from "@/features/attendance/error-reports"
+import { countPendingOnboarding } from "@/features/identity/employees"
 import { db } from "@/lib/db"
-import { BACK_OFFICE_ROLES, hasRole } from "@/lib/rbac"
+import { can, permissionsOf } from "@/lib/permissions"
+import { BACK_OFFICE_ROLES } from "@/lib/rbac"
 
-/** Khu HR / Admin / Quầy Solace — sidebar + header (STYLE_DESIGN.md §2, §4). */
+/** Khu quản lý (menu theo quyền — lib/permissions.ts) — sidebar + header (STYLE_DESIGN.md §2, §4). */
 export default async function BackOfficeLayout({ children }: LayoutProps<"/">) {
   const user = await requireRole(...BACK_OFFICE_ROLES)
-  // Số đếm hàng chờ trên menu (STYLE_DESIGN §6) — thiết bị, đơn (M9-01); báo lỗi ở M7
-  const counts: Record<string, number> = hasRole(user, "HR")
-    ? { "/hr/devices": await countPendingDevices(), "/hr/requests": await countPendingRequests(db), "/hr/incidents": await countOpenErrorReports(db) }
-    : {}
+  // Số đếm hàng chờ trên menu (STYLE_DESIGN §6): đơn chờ manager duyệt (BR-034); người chờ onboarding, thiết bị, báo lỗi
+  const counts: Record<string, number> = {}
+  if (can(user, "request.review")) counts["/team/requests"] = await countPendingRequests(db, user.id)
+  if (can(user, "employee.manage")) counts["/hr/employees"] = await countPendingOnboarding(db)
+  if (can(user, "device.review")) counts["/hr/devices"] = await countPendingDevices()
+  if (can(user, "incident.manage")) counts["/hr/incidents"] = await countOpenErrorReports(db)
   return (
     <SidebarProvider>
-      <AppSidebar roles={user.roles} counts={counts} />
+      <AppSidebar permissions={permissionsOf(user)} counts={counts} />
       <SidebarInset>
         <header className="sticky top-0 z-10 flex h-14 items-center gap-2 border-b bg-background px-4">
           <SidebarTrigger aria-label="Mở/đóng menu" />
