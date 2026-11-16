@@ -1,12 +1,14 @@
 import type { Metadata } from "next"
 import Link from "next/link"
-import { Inbox } from "lucide-react"
+import { CalendarClock, Inbox } from "lucide-react"
+import { ApprovalRulesSheet } from "@/features/requests/components/approval-rules-sheet"
+import { formatYmd } from "@/features/attendance/engine/workday"
 import { Badge } from "@/components/ui/badge"
 import { Card, CardContent } from "@/components/ui/card"
 import { ReviewRequestActions } from "@/features/requests/components/request-actions"
 import { RequestSummary } from "@/features/requests/components/request-item"
 import { PeriodLockedBadge } from "@/features/requests/components/period-locked-badge"
-import { isLocked } from "@/features/attendance/engine/timesheet"
+import { isLocked, periodBounds, periodOf } from "@/features/attendance/engine/timesheet"
 import { localDate } from "@/lib/time"
 import { countPendingRequests, listPendingRequests, listReviewedRequests } from "@/features/requests/requests"
 import { requirePermission } from "@/lib/auth"
@@ -37,16 +39,17 @@ export default async function TeamRequestsPage({ searchParams }: PageProps<"/tea
 
   return (
     <div className="flex flex-col gap-4">
-      <div>
-        <h1 className="text-2xl font-semibold tracking-tight">Đơn chờ duyệt</h1>
-        <p className="text-muted-foreground">
-          Đơn nghỉ phép, làm việc tại nhà, công tác, bù công của nhân viên bạn quản lý. Duyệt trước hết ngày 27 — từ ngày 28 kỳ công đã chốt,
-          đơn của kỳ cũ không duyệt được nữa. Duyệt xong công và chuỗi 🔥 tính lại ngay; bù công thay giờ
-          chấm của ngày đó. Buổi WFH đã duyệt, nhân viên chấm công được ngoài Wi-Fi văn phòng (vẫn xác thực vân tay / FaceID và selfie).
-        </p>
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h1 className="text-2xl font-semibold tracking-tight">Đơn chờ duyệt</h1>
+          <p className="text-sm text-muted-foreground">Đơn của nhân viên bạn quản lý.</p>
+        </div>
+        {/* Quy tắc chi tiết gom vào ngăn bên phải — trang chỉ giữ điều cần để hành động (hạn duyệt) */}
+        <ApprovalRulesSheet />
       </div>
 
-      <nav aria-label="Lọc" className="flex w-fit gap-1 rounded-lg bg-muted p-1">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <nav aria-label="Lọc" className="flex w-fit gap-1 rounded-lg bg-muted p-1">
         {TABS.map((t) => (
           <Link
             key={t.key}
@@ -61,7 +64,13 @@ export default async function TeamRequestsPage({ searchParams }: PageProps<"/tea
             {t.key === "pending" && pendingCount > 0 && <Badge variant="warning">{pendingCount}</Badge>}
           </Link>
         ))}
-      </nav>
+        </nav>
+        {/* BR-036 — hạn chốt công của kỳ đang mở */}
+        <span className="flex items-center gap-1.5 text-sm text-muted-foreground">
+          <CalendarClock className="size-4" aria-hidden />
+          Hạn duyệt: <b className="font-medium text-foreground">{formatYmd(periodBounds(periodOf(today))!.to, false)}</b>
+        </span>
+      </div>
 
       {items.length === 0 ? (
         <Card>

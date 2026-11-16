@@ -4,6 +4,7 @@
  * Ký hiệu theo PROPOSAL Phụ lục A.13 (X, M, ½, P, P½, CT, L, V; hậu tố ·BC ·SC).
  */
 
+import { startOfLocalDay } from "@/lib/time"
 import { isWorkday, type CalendarEntry } from "./workday"
 import { DEFAULT_WORK_RULES, defaultRulesFor, FULL_DAY, HALF_DAY, minuteOfDay, workMinutesBetween, type WorkRules } from "./work-minutes"
 
@@ -25,7 +26,9 @@ export type DayStatus =
   | "ABSENT" // Vắng — V
   | "LEAVE" // Nghỉ phép cả ngày — P
   | "LEAVE_HALF" // Nghỉ phép nửa ngày — P½
-  | "TRIP" // Công tác — CT
+  | "TRIP" // Công tác — CT (đơn đã duyệt: không chấm, ghi giờ làm theo quy định)
+  | "WFH" // Làm việc tại nhà cả ngày — WFH (đơn đã duyệt: không chấm, ghi giờ làm theo quy định)
+  | "WFH_HALF" // WFH một buổi — WFH½: buổi WFH 0,5 công, buổi kia chấm ở văn phòng như nghỉ nửa ngày
   | "HOLIDAY" // Lễ / nghỉ bù — L
   | "NEEDS_REVIEW" // Cần HR kiểm tra (giờ ra trước giờ vào — UC-005 E1)
   | "IN_PROGRESS" // Đang làm (hôm nay, đã vào, chưa ra)
@@ -48,7 +51,7 @@ export type DayInput = {
   leave?: "FULL" | "HALF" | null
   /** Đơn công tác đã duyệt (FR-034, M9-02) */
   trip?: boolean
-  /** Đơn làm việc tại nhà đã duyệt (BR-033, M9-07): công tính theo giờ chấm như thường; chuỗi giữ, không cộng */
+  /** Đơn làm việc tại nhà đã duyệt (BR-033 sửa 16/11): cả ngày → không chấm, 1 công; một buổi → buổi đó 0,5 công, buổi kia chấm như thường */
   wfh?: "FULL" | "AM" | "PM" | null
   /** Mốc giờ của ngày đó (HR cấu hình — M12-02); thiếu → mặc định theo ngày (`defaultRulesFor`) */
   rules?: WorkRules
@@ -126,6 +129,19 @@ export function computeDay(input: DayInput): DayResult {
     inSource: firstIn?.source ?? null, outSource: lastOut?.source ?? null,
   }
   const r = (status: DayStatus, credit: DayResult["credit"], symbol: string): DayResult => ({ ...base, status, credit, symbol })
+  /**
+   * BR-026, BR-033 (PO 16/11/2026) — đơn công tác / WFH đã duyệt: không chấm công; ghi nhận làm đủ giờ theo quy định
+   * (mặc định 08:30–17:30, HR đặt ở SCR-023). Bỏ qua lần chấm (nếu có). Không hộp điểm, không dư công; chuỗi giữ.
+   */
+  const assumed = (status: DayStatus, credit: DayResult["credit"], symbol: string, from: number, to: number): DayResult => {
+    const start = startOfLocalDay(date, timeZone)!.getTime()
+    const at = (m: number) => new Date(start + m * 60_000)
+    const minutes = workMinutesBetween(from, to, rules).minutes
+    return {
+      ...base, status, credit, symbol, suffixes: [], inAt: at(from), outAt: at(to), inSource: null, outSource: null,
+      workMinutes: minutes, missingMinutes: 0, late: false, tooLate: false, after20h: false,
+    }
+  }
 
   // BR-009 — ngày không làm việc: lần chấm vẫn ghi nhận nhưng không tính công (A-42)
   if (!workday) {
@@ -133,19 +149,25 @@ export function computeDay(input: DayInput): DayResult {
     return calendar?.kind === "HOLIDAY" || calendar?.kind === "COMPENSATORY_OFF" ? r("HOLIDAY", 1, "L") : r("DAY_OFF", 0, "")
   }
 
-  if (input.trip) return r("TRIP", 1, "CT")
+  if (input.trip) return assumed("TRIP", 1, "CT", rules.workStart, rules.workEnd)
   if (input.leave === "FULL") return r("LEAVE", 0, "P")
+  if (input.wfh === "FULL") return assumed("WFH", 1, "WFH", rules.workStart, rules.workEnd)
   if (date > today) return r("UPCOMING", 0, "")
   const ended = date < today
 
   if (contradictory || (!firstIn && lastOut)) return r("NEEDS_REVIEW", 0, "V")
+  // WFH một buổi: buổi WFH 0,5 công (giờ theo quy định); buổi còn lại chấm ở văn phòng, đủ 4 tiếng → +0,5
+  const wfhHalf = input.wfh === "AM" || input.wfh === "PM"
+  const wfhSpan = input.wfh === "AM" ? ([rules.workStart, rules.lunchStart] as const) : ([rules.lunchEnd, rules.workEnd] as const)
   if (!firstIn) {
+    if (wfhHalf) return ended ? assumed("WFH_HALF", 0.5, "WFH½", ...wfhSpan) : r("NOT_CHECKED_IN", 0, "")
     if (input.leave === "HALF") return ended ? r("LEAVE_HALF", 0, "P½") : r("NOT_CHECKED_IN", 0, "")
     return ended ? r("ABSENT", 0, "V") : r("NOT_CHECKED_IN", 0, "")
   }
-  if (!lastOut) return ended ? r("MISSING_OUT", 0, "V") : r("IN_PROGRESS", 0, "")
+  if (!lastOut) return !ended ? r("IN_PROGRESS", 0, "") : wfhHalf ? r("WFH_HALF", 0.5, "WFH½") : r("MISSING_OUT", 0, "V")
 
   const minutes = workMinutes ?? 0
+  if (wfhHalf) return r("WFH_HALF", minutes >= HALF_DAY_MINUTES ? 1 : 0.5, "WFH½")
   if (input.leave === "HALF") return r("LEAVE_HALF", minutes >= HALF_DAY_MINUTES ? 0.5 : 0, "P½")
   // M12-03 — vào sau hạn vào muộn: mất buổi sáng, ở lại muộn không bù được; đủ 4 tiếng → ½ công
   if (tooLate) return minutes >= HALF_DAY_MINUTES ? r("HALF", 0.5, "½") : r("SHORT", 0, "V")

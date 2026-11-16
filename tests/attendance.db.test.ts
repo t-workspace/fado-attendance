@@ -203,7 +203,7 @@ describe.skipIf(!hasDb)("FR-008 / FR-009 / FR-010 chấm vào, chấm ra (databa
       expect(await tx.attendanceEvent.count({ where: { userId: c.id } })).toBe(0)
     }))
 
-  it("BR-033 buổi có đơn WFH đã duyệt → chấm bằng 4G được (vẫn Passkey); đơn chờ duyệt / buổi khác → vẫn chặn", () =>
+  it("BR-033 sửa 16/11: WFH / công tác / nghỉ phép cả ngày đã duyệt → không chấm (REQUEST_DAY); WFH một buổi → buổi kia chấm ở văn phòng, 4G vẫn chặn", () =>
     inRollback(async (tx) => {
       await setupNetworks(tx)
       const hr = await newUser(tx, "HR")
@@ -224,13 +224,16 @@ describe.skipIf(!hasDb)("FR-008 / FR-009 / FR-010 chấm vào, chấm ra (databa
       const pending = await wfh("FULL", "PENDING")
       await expect(check.startCheck(tx, ctx(c.id, MOBILE_IP), "IN")).rejects.toMatchObject({ code: "NOT_OFFICE_NETWORK" })
       await tx.wfhRequest.update({ where: { id: pending.id }, data: { status: "CANCELLED" } })
+      // WFH buổi kia: buổi hiện tại vẫn phải ở Wi-Fi văn phòng (không còn ngoại lệ 4G)
       const half = await wfh(other, "APPROVED")
       await expect(check.startCheck(tx, ctx(c.id, MOBILE_IP), "IN")).rejects.toMatchObject({ code: "NOT_OFFICE_NETWORK" })
       await tx.wfhRequest.update({ where: { id: half.id }, data: { status: "CANCELLED" } })
       await wfh("FULL", "APPROVED")
-      const { receipt } = await passkeyCheck(tx, c.id, cred, "IN", { ip: MOBILE_IP })
-      expect(receipt).toMatchObject({ kind: "IN", source: "PASSKEY" })
-      expect((await check.getTodayStatus(tx as never, c.id, TZ)).wfh).toBe("FULL")
+      await expect(check.startCheck(tx, ctx(c.id, OFFICE_IP), "IN")).rejects.toMatchObject({ code: "REQUEST_DAY" })
+      await expect(passkeyCheck(tx, c.id, cred, "IN", { ip: OFFICE_IP })).rejects.toMatchObject({ code: "REQUEST_DAY" })
+      const status = await check.getTodayStatus(tx as never, c.id, TZ)
+      expect(status).toMatchObject({ wfh: "FULL", requestDay: "làm việc tại nhà" })
+      expect(status.day.status === "WFH" || !status.day.workday).toBe(true)
     }))
 
   it("AC-024 IP của VPN công ty nằm trong danh sách chặn → từ chối như AC-023", () =>

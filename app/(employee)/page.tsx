@@ -1,6 +1,6 @@
 import { headers } from "next/headers"
 import Link from "next/link"
-import { ChevronRight, Clock, House, Wifi, WifiOff } from "lucide-react"
+import { CalendarCheck, ChevronRight, Clock, House, Wifi, WifiOff } from "lucide-react"
 import { Avatar, AvatarFallback } from "@/components/ui/avatar"
 import { Badge } from "@/components/ui/badge"
 import { Card, CardContent } from "@/components/ui/card"
@@ -96,8 +96,8 @@ export default async function HomePage() {
             <Wifi aria-hidden /> Đang ở Wi-Fi văn phòng
           </Badge>
         ) : today.wfh ? (
-          // BR-033 — buổi có đơn WFH đã duyệt chấm được ngoài Wi-Fi văn phòng (server kiểm buổi lúc bấm Chấm)
-          <Badge variant="info" className="gap-1.5" title="Buổi làm việc tại nhà đã duyệt không cần Wi-Fi văn phòng">
+          // BR-033 — có đơn WFH đã duyệt hôm nay (buổi WFH không chấm)
+          <Badge variant="info" className="gap-1.5">
             <House aria-hidden /> WFH {WFH_PART_LABEL[today.wfh]}
           </Badge>
         ) : (
@@ -131,9 +131,9 @@ export default async function HomePage() {
           {today.day.workday && today.day.calendarName && (
             <p className="col-span-3 text-sm text-muted-foreground">Hôm nay là ngày làm bù ({today.day.calendarName}).</p>
           )}
-          {today.day.workday && today.wfh && (
+          {today.day.workday && today.wfh && today.wfh !== "FULL" && (
             <p className="col-span-3 text-sm text-muted-foreground">
-              WFH {WFH_PART_LABEL[today.wfh]} — chấm được ngoài Wi-Fi văn phòng.
+              WFH {WFH_PART_LABEL[today.wfh]} — buổi đó không cần chấm; buổi còn lại chấm ở văn phòng như thường.
             </p>
           )}
           {today.after20h && (
@@ -167,6 +167,21 @@ export default async function HomePage() {
 
       {today.attendanceExempt ? (
         <p className="text-center text-sm text-muted-foreground">Tài khoản của bạn không cần chấm công.</p>
+      ) : today.requestDay && today.day.workday ? (
+        // BR-026, BR-033 (16/11/2026) — đơn cả ngày đã duyệt: không chấm, ghi đủ giờ làm, chuỗi 🔥 giữ
+        <Card className="border-info/40 bg-info/10">
+          <CardContent className="flex items-start gap-3">
+            <CalendarCheck className="mt-0.5 size-5 shrink-0 text-info" aria-hidden />
+            <div className="text-sm">
+              <p className="font-medium">Hôm nay bạn {today.requestDay} — không cần chấm công</p>
+              <p className="text-muted-foreground">
+                {today.requestDay === "nghỉ phép"
+                  ? "Đơn nghỉ phép đã được duyệt. Chuỗi 🔥 được giữ."
+                  : `Đơn đã được duyệt: ngày công ghi ${today.rules.workStart}–${today.rules.workEnd}, chuỗi 🔥 được giữ.`}
+              </p>
+            </div>
+          </CardContent>
+        </Card>
       ) : policy.required ? (
         // BR-021 — chưa đồng ý nội quy đang hiệu lực: không có nút Chấm (AC-082)
         <PolicyRequiredCard />

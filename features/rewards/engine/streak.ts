@@ -25,9 +25,13 @@ export function streakEffect(d: StreakDayInput): StreakEffect {
       return d.wfh ? "HOLD" : "PLUS"
     case "LEAVE":
     case "TRIP":
+    case "WFH": // BR-033 sửa 16/11 — WFH cả ngày đã duyệt: không chấm, giữ chuỗi
     case "HOLIDAY":
     case "DAY_OFF":
       return "HOLD"
+    case "WFH_HALF":
+      // WFH một buổi, buổi kia làm ở văn phòng ≥ 4 tiếng → giữ (như nghỉ nửa ngày)
+      return d.credit === 1 ? "HOLD" : "BREAK"
     case "LEAVE_HALF":
       // Nghỉ nửa ngày được duyệt, nửa còn lại làm ≥ 4 tiếng → giữ (A.4, A-37)
       return d.credit === 0.5 ? "HOLD" : "BREAK"

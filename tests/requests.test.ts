@@ -1,6 +1,6 @@
 /**
  * Unit test — M9-01 / M9-07: quy tắc đơn nghỉ phép (BR-025) và đơn làm việc tại nhà (BR-033, PO 14/11/2026);
- * ngày WFH với chuỗi (BR-013) và hạng (BR-015); dải 🔥 T2–T7 (BR-009 sửa 14/11).
+ * ngày WFH / công tác với chuỗi (BR-013) và hạng (BR-015) — sửa 16/11: không chấm, ghi đủ giờ làm; dải 🔥 T2–T7 (BR-009 sửa 14/11).
  */
 import { describe, expect, it } from "vitest"
 import { computeDay } from "@/features/attendance/engine/compute-day"
@@ -45,35 +45,51 @@ describe("BR-025 / BR-033 — khoảng ngày và trùng buổi", () => {
   })
 })
 
-describe("BR-033 — ngày WFH", () => {
-  it("công tính theo giờ chấm như thường; ngày được đánh dấu WFH", () => {
-    const d = computeDay({ date: TODAY, today: "2026-11-19", timeZone: TZ, events: [ev("IN", TODAY, "08:30"), ev("OUT", TODAY, "17:30")], wfh: "FULL" })
-    expect(d).toMatchObject({ status: "ON_TIME", credit: 1, wfh: true, onTime: true })
-    const late = computeDay({ date: TODAY, today: "2026-11-19", timeZone: TZ, events: [ev("IN", TODAY, "09:30"), ev("OUT", TODAY, "18:30")], wfh: "AM" })
-    expect(late).toMatchObject({ status: "LATE", credit: 1, wfh: true })
+describe("BR-033 / BR-026 (sửa 16/11) — ngày WFH, công tác đã duyệt: không chấm, ghi đủ giờ làm", () => {
+  const hm = (d: Date | null) => d && d.toLocaleTimeString("vi-VN", { timeZone: TZ, hour: "2-digit", minute: "2-digit", hour12: false })
+
+  it("WFH cả ngày: 1 công, ký hiệu WFH, giờ 08:30–17:30, 480 phút; lần chấm (nếu có) bị bỏ qua; ngày chưa tới cũng ghi", () => {
+    const d = computeDay({ date: TODAY, today: "2026-11-19", timeZone: TZ, events: [ev("IN", TODAY, "10:30")], wfh: "FULL" })
+    expect(d).toMatchObject({ status: "WFH", credit: 1, symbol: "WFH", workMinutes: 480, late: false, wfh: true, suffixes: [] })
+    expect([hm(d.inAt), hm(d.outAt)]).toEqual(["08:30", "17:30"])
+    expect(computeDay({ date: TODAY, today: "2026-11-17", timeZone: TZ, events: [], wfh: "FULL" })).toMatchObject({ status: "WFH", credit: 1 })
   })
 
-  it("chuỗi: WFH đúng giờ → giữ, không cộng; WFH đi muộn vẫn đứt", () => {
-    const base = { workday: true, credit: 1 as const, suffixes: [] }
-    expect(streakEffect({ ...base, date: TODAY, status: "ON_TIME", wfh: true })).toBe("HOLD")
-    expect(streakEffect({ ...base, date: TODAY, status: "ON_TIME" })).toBe("PLUS")
-    expect(streakEffect({ ...base, date: TODAY, status: "LATE", wfh: true })).toBe("BREAK")
+  it("công tác: 1 công, CT, giờ 08:30–17:30", () => {
+    const d = computeDay({ date: TODAY, today: "2026-11-19", timeZone: TZ, events: [], trip: true })
+    expect(d).toMatchObject({ status: "TRIP", credit: 1, symbol: "CT", workMinutes: 480 })
+    expect([hm(d.inAt), hm(d.outAt)]).toEqual(["08:30", "17:30"])
+  })
+
+  it("WFH sáng: không đến văn phòng chiều → 0,5 công (08:30–12:00); chiều chấm ở văn phòng đủ 4 tiếng → 1 công", () => {
+    const only = computeDay({ date: TODAY, today: "2026-11-19", timeZone: TZ, events: [], wfh: "AM" })
+    expect(only).toMatchObject({ status: "WFH_HALF", credit: 0.5, symbol: "WFH½" })
+    expect([hm(only.inAt), hm(only.outAt)]).toEqual(["08:30", "12:00"])
+    const both = computeDay({ date: TODAY, today: "2026-11-19", timeZone: TZ, events: [ev("IN", TODAY, "13:00"), ev("OUT", TODAY, "17:30")], wfh: "AM" })
+    expect(both).toMatchObject({ status: "WFH_HALF", credit: 1, symbol: "WFH½" })
+    expect(computeDay({ date: TODAY, today: TODAY, timeZone: TZ, events: [], wfh: "PM" })).toMatchObject({ status: "NOT_CHECKED_IN" })
+  })
+
+  it("chuỗi: WFH, công tác → giữ; WFH nửa ngày + làm đủ buổi kia → giữ, chỉ 0,5 công → đứt", () => {
+    const base = { workday: true, suffixes: [] }
+    expect(streakEffect({ ...base, credit: 1, date: TODAY, status: "WFH" })).toBe("HOLD")
+    expect(streakEffect({ ...base, credit: 1, date: TODAY, status: "TRIP" })).toBe("HOLD")
+    expect(streakEffect({ ...base, credit: 1, date: TODAY, status: "WFH_HALF" })).toBe("HOLD")
+    expect(streakEffect({ ...base, credit: 0.5, date: TODAY, status: "WFH_HALF" })).toBe("BREAK")
     const s = computeStreak(
       [
-        { ...base, date: "2026-11-16", status: "ON_TIME" },
-        { ...base, date: "2026-11-17", status: "ON_TIME", wfh: true },
-        { ...base, date: "2026-11-18", status: "ON_TIME" },
+        { ...base, credit: 1, date: "2026-11-16", status: "ON_TIME" },
+        { ...base, credit: 1, date: "2026-11-17", status: "WFH" },
+        { ...base, credit: 1, date: "2026-11-18", status: "ON_TIME" },
       ],
       { streakMilestones: [{ days: 5, points: 20 }], streakCycle: 20 },
     )
     expect(s.current).toBe(2)
   })
 
-  it("hạng: WFH đúng giờ không tính vào ngày phải đi làm; WFH đi muộn vẫn tính", () => {
-    const d = (date: string, status: "ON_TIME" | "LATE", wfh?: boolean) => ({ date, workday: true, status, symbol: status === "LATE" ? "M" : "X", suffixes: [], onTime: status === "ON_TIME", wfh })
-    expect(tierStats([d("2026-11-16", "ON_TIME"), d("2026-11-17", "ON_TIME", true), d("2026-11-18", "LATE", true)])).toMatchObject({
-      requiredDays: 2, onTimeDays: 1,
-    })
+  it("hạng: ngày WFH, WFH nửa ngày không tính vào ngày phải đi làm", () => {
+    const d = (date: string, status: "ON_TIME" | "WFH" | "WFH_HALF") => ({ date, workday: true, status, symbol: "X", suffixes: [], onTime: status === "ON_TIME" })
+    expect(tierStats([d("2026-11-16", "ON_TIME"), d("2026-11-17", "WFH"), d("2026-11-18", "WFH_HALF")])).toMatchObject({ requiredDays: 1, onTimeDays: 1 })
   })
 })
 

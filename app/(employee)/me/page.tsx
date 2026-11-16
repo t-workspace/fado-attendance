@@ -1,6 +1,18 @@
 import type { Metadata } from "next"
 import Link from "next/link"
-import { CalendarDays, ChevronRight, FileCheck, LayoutDashboard, LogOut, MessageCircle, Smartphone } from "lucide-react"
+import {
+  Building2,
+  BriefcaseBusiness,
+  CalendarDays,
+  ChevronRight,
+  FileCheck,
+  LayoutDashboard,
+  LogOut,
+  MessageCircle,
+  Smartphone,
+  UserCheck,
+  Users,
+} from "lucide-react"
 import { Badge } from "@/components/ui/badge"
 import { Card, CardContent } from "@/components/ui/card"
 import { ThemeSwitch } from "@/components/theme-switch"
@@ -11,8 +23,15 @@ import { db } from "@/lib/db"
 import { firstBackOfficeHref } from "@/lib/navigation"
 import { permissionsOf } from "@/lib/permissions"
 import { ROLE_LABELS } from "@/lib/rbac"
+import { cn } from "@/lib/utils"
 
 export const metadata: Metadata = { title: "Tôi" }
+
+/** "Quản lý Solace Thử" → "QT" (chữ đầu của từ đầu và từ cuối) */
+const initials = (name: string) => {
+  const w = name.trim().split(/\s+/)
+  return ((w[0]?.[0] ?? "") + (w.length > 1 ? (w.at(-1)?.[0] ?? "") : "")).toUpperCase()
+}
 
 /** SCR-009 — Tôi (cài đặt cá nhân); Báo lỗi chấm công (FR-029, M7-04 — `?report=1` mở sẵn). Kết nối Telegram (M8-01) sắp có. */
 export default async function MePage({ searchParams }: PageProps<"/me">) {
@@ -20,6 +39,12 @@ export default async function MePage({ searchParams }: PageProps<"/me">) {
   const openReport = (await searchParams).report === "1"
   const backOffice = firstBackOfficeHref(permissionsOf(user))
   const profile = await myProfile(db, user.id)
+  const work = [
+    { icon: Building2, label: "Công ty", value: profile?.company ?? null },
+    { icon: Users, label: "Phòng ban", value: profile?.department ?? null },
+    { icon: BriefcaseBusiness, label: "Vị trí", value: profile?.position ?? null },
+    { icon: UserCheck, label: "Manager", value: profile?.manager ?? null },
+  ]
   const rows = [
     { href: "/me/device", icon: Smartphone, label: "Thiết bị của tôi", note: "" },
     { href: "/me/calendar", icon: CalendarDays, label: "Lịch công của tôi", note: "" },
@@ -27,31 +52,43 @@ export default async function MePage({ searchParams }: PageProps<"/me">) {
   ]
   return (
     <>
-      <div>
-        <h1 className="text-2xl font-semibold tracking-tight">{user.fullName}</h1>
-        <p className="text-sm text-muted-foreground">{user.email}</p>
-        <div className="mt-2 flex flex-wrap gap-1.5">
-          {user.roles.map((r) => (
-            <Badge key={r} variant={r === "EMPLOYEE" ? "secondary" : "default"}>
-              {ROLE_LABELS[r]}
-            </Badge>
-          ))}
+      <div className="flex items-center gap-3">
+        <div aria-hidden className="grid size-14 shrink-0 place-items-center rounded-full bg-primary/10 text-lg font-semibold text-primary">
+          {initials(user.fullName)}
         </div>
-        {/* FR-048 — thông tin onboarding do HR cập nhật (chỉ xem) */}
-        <dl className="mt-3 grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-sm">
-          {[
-            ["Công ty", profile?.company],
-            ["Phòng ban", profile?.department],
-            ["Vị trí", profile?.position],
-            ["Manager", profile?.manager],
-          ].map(([k, v]) => (
-            <div key={k} className="contents">
-              <dt className="text-muted-foreground">{k}</dt>
-              <dd>{v ?? <span className="text-muted-foreground">Chưa cập nhật</span>}</dd>
+        <div className="min-w-0">
+          <h1 className="truncate text-2xl font-semibold tracking-tight">{user.fullName}</h1>
+          <p className="truncate text-sm text-muted-foreground">{user.email}</p>
+          <div className="mt-1.5 flex flex-wrap gap-1.5">
+            {user.roles.map((r) => (
+              <Badge key={r} variant={r === "EMPLOYEE" ? "secondary" : "default"}>
+                {ROLE_LABELS[r]}
+              </Badge>
+            ))}
+          </div>
+        </div>
+      </div>
+
+      {/* FR-048 — thông tin công việc do HR cập nhật khi onboarding (chỉ xem) */}
+      <Card className="gap-0 py-0">
+        <div className="flex items-center justify-between gap-2 border-b px-4 py-3">
+          <h2 className="text-sm font-semibold">Thông tin công việc</h2>
+          {profile && !profile.onboarded && <Badge variant="warning">Chờ HR hoàn tất</Badge>}
+        </div>
+        <dl className="grid grid-cols-2">
+          {work.map((w, i) => (
+            <div key={w.label} className={cn("flex min-w-0 gap-2.5 px-4 py-3", i % 2 === 1 && "border-l", i >= 2 && "border-t")}>
+              <w.icon className="mt-0.5 size-4 shrink-0 text-muted-foreground" aria-hidden />
+              <div className="min-w-0">
+                <dt className="text-xs text-muted-foreground">{w.label}</dt>
+                <dd className={cn("truncate text-sm font-medium", !w.value && "font-normal text-muted-foreground")} title={w.value ?? undefined}>
+                  {w.value ?? "Chưa cập nhật"}
+                </dd>
+              </div>
             </div>
           ))}
         </dl>
-      </div>
+      </Card>
 
       {backOffice && (
         <Link href={backOffice}>

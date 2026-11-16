@@ -3,8 +3,7 @@ import type { AuthenticationResponseJSON, PublicKeyCredentialRequestOptionsJSON 
 import { findActiveDeviceException } from "@/features/devices/review"
 import { dayRewards, openBox, settleDay, type DayRewards } from "@/features/rewards/daily"
 import { greetingFor } from "@/features/rewards/greetings"
-import { approvedDayParts, approvedWfhPart } from "@/features/requests/requests"
-import { coversSession, sessionOf } from "@/features/requests/engine/requests"
+import { approvedDayParts } from "@/features/requests/requests"
 import { streakView, type StreakView } from "@/features/rewards/streak"
 import type { db } from "@/lib/db"
 import { verifyDeviceSignature } from "@/lib/device-key"
@@ -58,6 +57,8 @@ const E = {
   deviceKey: () => new AppError("DEVICE_KEY_INVALID", "Thiết bị chưa được đăng ký trên máy này — đăng ký lại thiết bị để chấm công"),
   exceptionExpired: () => new AppError("DEVICE_EXCEPTION_EXPIRED", "Ngoại lệ thiết bị đã hết hạn — đăng ký thiết bị hoặc liên hệ HR"),
   exempt: () => new AppError("FORBIDDEN", "Tài khoản của bạn không cần chấm công"),
+  // BR-026, BR-033, BR-025 (PO 16/11/2026) — ngày có đơn cả ngày đã duyệt: không chấm công
+  requestDay: (what: string) => new AppError("REQUEST_DAY", `Hôm nay bạn ${what} (đơn đã duyệt) — không cần chấm công`),
   already: (at: Date, tz: string) => new AppError("ALREADY_CHECKED_IN", `Bạn đã chấm vào lúc ${localTime(at, tz)}`),
   notIn: () => new AppError("NOT_CHECKED_IN", "Bạn chưa chấm vào hôm nay — tạo đơn bù công"),
   // M12-04 (BR-006 sửa 14/11) — mỗi ngày một lần ra; chấm nhầm thì sửa bằng đơn bù công
@@ -85,18 +86,24 @@ async function dayRequestFlags(client: Client, userId: string, date: string) {
 }
 
 /**
- * BR-005 — IP văn phòng (ALLOW, không BLOCK). BR-033: buổi đang có đơn WFH đã duyệt (sáng trước 12:00, chiều từ 12:00)
- * thì không cần Wi-Fi văn phòng — vẫn Passkey / khóa thiết bị / selfie như thường. Danh sách BLOCK vẫn chặn.
+ * BR-005 — IP văn phòng (ALLOW, không BLOCK). Từ 16/11/2026 buổi WFH không chấm công (ghi đủ giờ), nên mọi lần chấm
+ * đều phải ở Wi-Fi văn phòng — WFH một buổi thì buổi còn lại chấm ở văn phòng như thường.
  */
 async function assertCheckNetwork(client: Client, ctx: Pick<CheckContext, "userId" | "ip" | "timeZone">) {
-  const match = await matchNetwork(client, ctx.ip)
-  if (match === "ALLOW") return
-  if (match !== "BLOCK") {
-    const now = new Date()
-    const part = await approvedWfhPart(client, ctx.userId, localDate(now, ctx.timeZone))
-    if (part && coversSession(part, sessionOf(minuteOfDay(now, ctx.timeZone)))) return
-  }
-  throw E.network()
+  if ((await matchNetwork(client, ctx.ip)) !== "ALLOW") throw E.network()
+}
+
+/** Việc cả ngày đã duyệt hôm nay (công tác, WFH cả ngày, nghỉ phép cả ngày) → không chấm; null = chấm như thường. */
+function requestDayOf(flags: ReturnType<typeof requestFlags>) {
+  if (flags.trip) return "đi công tác"
+  if (flags.wfh === "FULL") return "làm việc tại nhà"
+  if (flags.leave === "FULL") return "nghỉ phép"
+  return null
+}
+
+async function assertNoRequestDay(client: Client, userId: string, timeZone: string) {
+  const what = requestDayOf(await dayRequestFlags(client, userId, localDate(new Date(), timeZone)))
+  if (what) throw E.requestDay(what)
 }
 
 /** Thiết bị liên quan tới việc chấm (mới cập nhật trước) — dùng chung cho API-015 và SCR-002. */
@@ -166,6 +173,7 @@ export type StartCheckResult =
  */
 export async function startCheck(client: Client, ctx: CheckContext, kind: CheckKind): Promise<StartCheckResult> {
   await assertAttendanceUser(client, ctx.userId)
+  await assertNoRequestDay(client, ctx.userId, ctx.timeZone)
   assertKindAllowed(kind, await todayEvents(client, ctx.userId, ctx.timeZone), ctx.timeZone)
   await assertCheckWindow(client, ctx)
   await assertCheckNetwork(client, ctx)
@@ -293,6 +301,7 @@ export async function submitCheck(tx: Tx, ctx: CheckContext, input: SubmitCheckI
   }
 
   await assertAttendanceUser(tx, ctx.userId)
+  await assertNoRequestDay(tx, ctx.userId, ctx.timeZone)
   const challenge = input.assertion ? challengeOf(input.assertion) : input.challenge
   if (!challenge) throw E.expired()
 
@@ -339,7 +348,7 @@ export async function submitCheck(tx: Tx, ctx: CheckContext, input: SubmitCheckI
       AND used_at IS NULL AND expires_at > now()`
   if (consumed !== 1) throw E.expired()
 
-  await assertCheckNetwork(tx, ctx) // kiểm lại IP (BR-005) / buổi WFH (BR-033)
+  await assertCheckNetwork(tx, ctx) // kiểm lại IP (BR-005)
   assertKindAllowed(input.kind, await todayEvents(tx, ctx.userId, ctx.timeZone), ctx.timeZone)
   await assertCheckWindow(tx, ctx) // M12-04 — kiểm lại khung giờ lúc ghi
 
@@ -427,6 +436,8 @@ export async function getTodayStatus(client: typeof db, userId: string, timeZone
     pendingDevice: pending ? { label: pending.label, registeredAt: pending.createdAt } : null,
     /** BR-033 — phần ngày WFH đã duyệt hôm nay (null = không WFH) */
     wfh: flags.wfh,
+    /** Đơn cả ngày đã duyệt hôm nay → không có nút Chấm ("đi công tác" / "làm việc tại nhà" / "nghỉ phép") */
+    requestDay: requestDayOf(flags),
     /** FR-014 — hộp / điểm hôm nay; FR-016 — chuỗi + dải T2–T7 */
     rewards,
     streak,

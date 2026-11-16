@@ -42,9 +42,8 @@ function Segmented<T extends string>(props: { label: string; value: T; options: 
 
 const HINT: Record<FormKind, string> = {
   LEAVE: "",
-  WFH:
-    "Sau khi quản lý duyệt, buổi làm việc tại nhà chấm vào / ra bằng điện thoại như thường (vân tay / FaceID, selfie) mà không cần Wi-Fi văn phòng. Ngày WFH vẫn có hộp quà; chuỗi 🔥 được giữ nhưng không cộng.",
-  TRIP: "Mỗi ngày làm việc trong khoảng công tác được duyệt tính 1 công (CT), chuỗi 🔥 được giữ; không có điểm hộp / dư công.",
+  WFH: "",
+  TRIP: "",
   CORRECTION:
     "Bù công cho ngày quên chấm hoặc chấm lỗi, tạo trong 3 ngày làm việc. Giờ đề nghị trong 07:30–20:00. Ngày bù được tính công (·BC), giữ chuỗi tối đa 2 lần / tháng, không có điểm hộp / dư công.",
 }

@@ -42,6 +42,8 @@ function dayKind(d: TierDay): "required" | "excluded" | "remaining" {
     case "LEAVE":
     case "LEAVE_HALF":
     case "TRIP":
+    case "WFH": // BR-033 sửa 16/11 — không chấm nên không tính vào ngày phải đi làm
+    case "WFH_HALF":
     case "HOLIDAY":
     case "DAY_OFF":
       return "excluded"

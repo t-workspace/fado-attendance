@@ -233,6 +233,8 @@ Thư viện: shadcn/ui (Base UI). Chỉ thêm component khi màn hình cần; co
 | Màn hình Nhân viên (SCR-024) | Lọc: Chờ onboarding (mặc định khi có người chờ, số đếm trên menu) · Chưa đăng ký thiết bị · Tất cả + ô tìm. Mỗi dòng: tên + badge (Chờ onboarding · Chưa đăng ký thiết bị · BOD — không chấm công · Manager của N người), email · mã NV, "công ty · phòng ban · vị trí · Manager: …"; bấm dòng → `Sheet` bên phải: 4 ô chọn + Mã NV, lỗi dưới từng ô; nút chính "Hoàn tất onboarding" (người đã onboarding: "Lưu"), phụ "Lưu nháp". Dòng của chính HR khoá |
 | Tổ chức (SCR-025) | 3 tab Công ty · Phòng ban · Vị trí; mỗi mục: tên + số người (+ số phòng ban, trưởng phòng), Sửa / Xoá (khoá khi còn người, `AlertDialog` khi xoá); form thêm ở cuối |
 | Chốt công (BR-036) | Đơn còn chờ có ngày thuộc kỳ đã chốt: thay nút Duyệt / Hủy bằng badge "Quá hạn chốt công"; SCR-012 nhắc "duyệt trước hết ngày 27"; SCR-015 ghi kỳ đã chốt / đang mở |
+| Quy tắc duyệt (SCR-012) | Trang chỉ giữ tiêu đề + một dòng mô tả + "Hạn duyệt: dd/MM/yyyy" cạnh tab; quy tắc chi tiết (đơn của ai, hạn, sau khi duyệt, bù công, WFH / công tác, từ chối) trong nút "Quy tắc duyệt" mở `Sheet` bên phải — không đặt đoạn mô tả dài trên trang (mobile) |
+| Ngày có đơn đã duyệt (SCR-002) | Công tác / WFH / nghỉ phép cả ngày: thay nút Chấm bằng thẻ `info` "Hôm nay bạn … — không cần chấm công" + giờ ghi nhận; form tạo đơn (SCR-008) không còn đoạn giải thích dưới loại đơn WFH / công tác |
 | Đơn đã xử lý | Khoá form, hiện người duyệt, thời điểm, ghi chú |
 | Dòng thời gian | Chi tiết đơn/thiết bị: Gửi → Duyệt/Từ chối (ai, khi nào, ý kiến) |
 

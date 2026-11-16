@@ -120,8 +120,8 @@ export function AttendanceRulesGuide({ rules, timeZone }: { rules: WorkRules; ti
       q: "Wi-Fi hoặc hệ thống lỗi",
       a: "Bấm “Báo lỗi chấm công” ở mục Tôi. Cả văn phòng bị thì HR khai báo sự cố và bù giờ (·SC), không trừ hạn mức bù công.",
     },
-    { icon: House, q: "Làm việc tại nhà", a: "Tạo đơn WFH (cả ngày / sáng / chiều). Buổi đã duyệt chấm được ngoài Wi-Fi văn phòng; chuỗi 🔥 giữ, không cộng." },
-    { icon: Briefcase, q: "Đi công tác", a: "Tạo đơn công tác. Ngày đã duyệt tính 1 công (CT), không cần chấm." },
+    { icon: House, q: "Làm việc tại nhà", a: "Tạo đơn WFH (cả ngày / sáng / chiều). Buổi đã duyệt không cần chấm — ghi đủ giờ làm, chuỗi 🔥 giữ. WFH một buổi thì buổi còn lại chấm ở văn phòng." },
+    { icon: Briefcase, q: "Đi công tác", a: "Tạo đơn công tác. Ngày đã duyệt không cần chấm — ghi đủ giờ làm, 1 công (CT), chuỗi 🔥 giữ." },
     {
       icon: CalendarClock,
       q: "Chốt công ngày 27",
