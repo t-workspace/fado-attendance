@@ -5,6 +5,9 @@
 import type { DayResult } from "@/features/attendance/engine/compute-day"
 import type { RewardConfig } from "./rules"
 
+/** Phần quy tắc điểm dùng cho chuỗi. */
+export type StreakConfig = Pick<RewardConfig, "streakMilestones" | "streakCycle" | "streakStartDays" | "streakDailyPoints">
+
 /**
  * Tác động của một ngày lên chuỗi:
  * PLUS +1 · HOLD giữ nguyên · QUOTA_HOLD giữ nhờ bù công (tối đa 2 lần/tháng, lần 3 → đứt) ·
@@ -48,18 +51,32 @@ export function streakEffect(d: StreakDayInput): StreakEffect {
   }
 }
 
-/** Điểm của mức chuỗi `level` nếu là mốc (BR-014: 5/10/15/20, sau 20 lặp chu kỳ: 25 → 50 … 40 → 300). */
-export function milestonePoints(level: number, c: Pick<RewardConfig, "streakMilestones" | "streakCycle">): number | null {
-  if (level < 1) return null
+/** Thưởng mốc của mức `level` (5/10/15/20, sau 20 lặp chu kỳ: 25 → như 5 …); 0 nếu không phải mốc. */
+export function bonusPoints(level: number, c: Pick<StreakConfig, "streakMilestones" | "streakCycle">): number {
+  if (level < 1) return 0
   const inCycle = ((level - 1) % c.streakCycle) + 1
-  return c.streakMilestones.find((m) => m.days === inCycle)?.points ?? null
+  return c.streakMilestones.find((m) => m.days === inCycle)?.points ?? 0
 }
 
-/** Mốc kế tiếp sau mức `level` hiện tại. */
-export function nextMilestone(level: number, c: Pick<RewardConfig, "streakMilestones" | "streakCycle">) {
+/** Chuỗi đã "bắt đầu" (🔥 hiện sau tên, mỗi ngày được cộng điểm) — v2: từ ngày đúng giờ liên tiếp thứ 3. */
+export const streakStarted = (level: number, c: Pick<StreakConfig, "streakStartDays">) => level >= c.streakStartDays
+
+/**
+ * BR-014 — điểm của ngày thứ `level` trong chuỗi = điểm mỗi ngày (khi chuỗi đã bắt đầu) + thưởng mốc; `null` khi bằng 0.
+ * v1 (`streakDailyPoints` = 0): chỉ ngày mốc có điểm.
+ */
+export function milestonePoints(level: number, c: StreakConfig): number | null {
+  if (level < 1) return null
+  const daily = streakStarted(level, c) ? c.streakDailyPoints : 0
+  const total = daily + bonusPoints(level, c)
+  return total > 0 ? total : null
+}
+
+/** Mốc thưởng kế tiếp sau mức `level` (chỉ thưởng mốc — không tính điểm mỗi ngày). */
+export function nextMilestone(level: number, c: Pick<StreakConfig, "streakMilestones" | "streakCycle">) {
   for (let l = level + 1; l <= level + c.streakCycle; l++) {
-    const points = milestonePoints(l, c)
-    if (points !== null) return { level: l, points, remaining: l - level }
+    const points = bonusPoints(l, c)
+    if (points > 0) return { level: l, points, remaining: l - level }
   }
   return null
 }
@@ -75,17 +92,24 @@ export type StreakResult = {
   reached: { level: number; date: string; points: number }[]
   /** Tác động từng ngày (cho dải T2–T7) */
   marks: Map<string, StreakMark>
+  /** Số ngày chuỗi sau mỗi ngày cộng / giữ chuỗi (dải T2–T7 hiện 🔥 kèm số — PO 17/11) */
+  runs: Map<string, number>
   /** Hôm nay làm đứt chuỗi (để biên nhận dùng giọng an ủi) */
   brokeToday: boolean
 }
 
 const MARK: Record<StreakEffect, StreakMark> = { PLUS: "on", HOLD: "hold", QUOTA_HOLD: "hold", BREAK: "break", PENDING: "pending" }
 
-/** Duyệt các ngày theo thứ tự thời gian (từ ngày bắt đầu dùng app tới hôm nay). */
-export function computeStreak(days: StreakDayInput[], c: Pick<RewardConfig, "streakMilestones" | "streakCycle">): StreakResult {
+/**
+ * Duyệt các ngày theo thứ tự thời gian (từ ngày bắt đầu dùng app tới hôm nay). `c` là quy tắc theo **ngày đạt** (ADR-009:
+ * đổi quy tắc không áp dụng ngược — ngày trước 18/11/2026 tính theo v1 dù chuỗi kéo dài sang v2).
+ */
+export function computeStreak(days: StreakDayInput[], c: StreakConfig | ((date: string) => StreakConfig)): StreakResult {
+  const configFor = typeof c === "function" ? c : () => c
   const sorted = [...days].sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0))
   const quota = new Map<string, number>()
   const marks = new Map<string, StreakMark>()
+  const runs = new Map<string, number>()
   let current = 0
   let startDate: string | null = sorted[0]?.date ?? null
   let reached: StreakResult["reached"] = []
@@ -103,7 +127,7 @@ export function computeStreak(days: StreakDayInput[], c: Pick<RewardConfig, "str
     brokeToday = false
     if (effect === "PLUS") {
       current += 1
-      const points = milestonePoints(current, c)
+      const points = milestonePoints(current, configFor(d.date))
       if (points !== null) reached.push({ level: current, date: d.date, points })
     } else if (effect === "BREAK") {
       brokeToday = current > 0
@@ -112,8 +136,9 @@ export function computeStreak(days: StreakDayInput[], c: Pick<RewardConfig, "str
       startDate = null
     }
     if (startDate === null && effect !== "BREAK") startDate = d.date
+    if (effect === "PLUS" || effect === "HOLD" || effect === "QUOTA_HOLD") runs.set(d.date, current)
   }
-  return { current, startDate, reached, marks, brokeToday }
+  return { current, startDate, reached, marks, runs, brokeToday }
 }
 
 /** BR-014 — mốc chưa trả của chuỗi hiện tại: mức đã chạm mà chưa có giao dịch STREAK cùng mức trong chuỗi (AC-060). */

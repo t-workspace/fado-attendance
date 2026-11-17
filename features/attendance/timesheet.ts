@@ -1,5 +1,7 @@
 import "server-only"
 import type { db } from "@/lib/db"
+import type { Prisma } from "@/lib/generated/prisma/client"
+import { PAGE_SIZE, pageCount, pageWindow } from "@/lib/pagination"
 import type { Tx } from "@/lib/transaction"
 import { computeDaysForUsers, dateRange, firstDayOf, firstDaysOf } from "./days"
 import type { DayResult } from "./engine/compute-day"
@@ -20,7 +22,11 @@ export type TimesheetRow = {
   summary: MonthSummary
 }
 
-export type Timesheet = { month: string; dates: string[]; rows: TimesheetRow[] }
+/** `page`: có khi gọi theo trang (SCR-015, 30 người / trang); không có = cả bảng (xuất Excel). */
+export type Timesheet = {
+  month: string; dates: string[]; rows: TimesheetRow[]
+  page?: { page: number; pages: number; total: number; pageSize: number }
+}
 
 function invalidMonth(month: string) {
   const b = periodBounds(month)
@@ -54,26 +60,30 @@ export async function myCalendar(client: Client, input: { userId: string; month:
  */
 export async function timesheet(
   client: Client,
-  input: { month: string; q?: string; companyId?: string; departmentId?: string; today: string; timeZone: string },
+  input: { month: string; q?: string; companyId?: string; departmentId?: string; today: string; timeZone: string; page?: number },
 ): Promise<Timesheet> {
   const { from, to } = invalidMonth(input.month)
   const dates = dateRange(from, to)
   const q = input.q?.trim()
+  const where: Prisma.UserWhereInput = {
+    attendanceExempt: false,
+    ...(input.companyId ? { companyId: input.companyId } : {}),
+    ...(input.departmentId ? { departmentId: input.departmentId } : {}),
+    ...(q
+      ? { OR: [{ fullName: { contains: q, mode: "insensitive" } }, { email: { contains: q, mode: "insensitive" } }, { employeeCode: { contains: q, mode: "insensitive" } }] }
+      : {}),
+  }
+  // Có `page`: chỉ tính ngày công cho người của trang đó (lib/pagination.ts); không có: cả bảng (Excel)
+  const total = input.page ? await client.user.count({ where }) : 0
+  const w = input.page ? pageWindow(input.page, total, PAGE_SIZE.timesheet) : null
   const people = await client.user.findMany({
-    where: {
-      attendanceExempt: false,
-      ...(input.companyId ? { companyId: input.companyId } : {}),
-      ...(input.departmentId ? { departmentId: input.departmentId } : {}),
-      ...(q
-        ? { OR: [{ fullName: { contains: q, mode: "insensitive" } }, { email: { contains: q, mode: "insensitive" } }, { employeeCode: { contains: q, mode: "insensitive" } }] }
-        : {}),
-    },
+    where,
     orderBy: [{ fullName: "asc" }],
     select: {
       id: true, fullName: true, email: true, employeeCode: true,
       company: { select: { name: true } }, department: { select: { name: true } }, position: { select: { name: true } },
     },
-    take: 500,
+    ...(w ? { skip: w.skip, take: w.take } : {}),
   })
   const firsts = await firstDaysOf(client, people.map((p) => p.id))
   const users = people.filter((p) => firsts.has(p.id)).map((p) => ({ id: p.id, startFrom: firsts.get(p.id)! }))
@@ -86,5 +96,8 @@ export async function timesheet(
     }
     return { user, days, summary: summarizeMonth(days, input.today) }
   })
-  return { month: input.month, dates, rows }
+  return {
+    month: input.month, dates, rows,
+    ...(w ? { page: { page: w.page, pages: pageCount(total, PAGE_SIZE.timesheet), total, pageSize: PAGE_SIZE.timesheet } } : {}),
+  }
 }

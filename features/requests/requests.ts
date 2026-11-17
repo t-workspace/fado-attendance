@@ -6,6 +6,7 @@ import { rulesFor } from "@/features/attendance/work-rules"
 import { writeAudit } from "@/lib/audit"
 import type { db } from "@/lib/db"
 import { AppError } from "@/lib/errors"
+import { PAGE_SIZE, paged, pageWindow, type Paged } from "@/lib/pagination"
 import type { LeaveType, RequestStatus } from "@/lib/generated/prisma/client"
 import { assertNotSelf } from "@/lib/rbac"
 import { localDate, startOfLocalDay } from "@/lib/time"
@@ -407,6 +408,29 @@ export const listPendingRequests = (client: Client, managerId: string, kinds?: R
 /** Đơn của nhóm đã xử lý gần đây (đã duyệt / từ chối). */
 export const listReviewedRequests = (client: Client, managerId: string) =>
   listAll(client, { status: { in: ["APPROVED", "REJECTED"] }, ...team(managerId) }, "desc", 30)
+
+const ALL_KINDS: RequestKind[] = ["LEAVE", "WFH", "TRIP", "CORRECTION"]
+
+/**
+ * Phân trang trên 4 bảng đơn (quy ước `lib/pagination.ts`): đếm tổng từng bảng, lấy `skip + pageSize` dòng đầu của mỗi bảng theo
+ * cùng thứ tự, trộn rồi cắt — đúng với mọi trang (dòng thứ k của danh sách gộp nằm trong k dòng đầu của bảng chứa nó).
+ */
+async function pageAll(client: Client, where: object, orderBy: "asc" | "desc", page: number, pageSize: number, kinds?: RequestKind[]): Promise<Paged<RequestItem>> {
+  const counts = await Promise.all((kinds ?? ALL_KINDS).map((k) => model(client, k).count({ where })))
+  const total = counts.reduce((a, b) => a + b, 0)
+  const w = pageWindow(page, total, pageSize)
+  const items = total ? (await listAll(client, where, orderBy, w.skip + pageSize, kinds)).slice(w.skip) : []
+  return paged(items, total, w.page, pageSize)
+}
+
+/** SCR-008 — đơn của tôi, mới nhất trước, 10 đơn / trang. */
+export const pageMyRequests = (client: Client, userId: string, page: number) => pageAll(client, { userId }, "desc", page, PAGE_SIZE.mobile)
+
+/** SCR-012 — hàng chờ của quản lý trực tiếp (cũ trước) / đơn đã xử lý (mới trước), 20 đơn / trang. */
+export const pagePendingRequests = (client: Client, managerId: string, page: number, kinds?: RequestKind[]) =>
+  pageAll(client, { status: "PENDING", ...team(managerId) }, "asc", page, PAGE_SIZE.table, kinds)
+export const pageReviewedRequests = (client: Client, managerId: string, page: number) =>
+  pageAll(client, { status: { in: ["APPROVED", "REJECTED"] }, ...team(managerId) }, "desc", page, PAGE_SIZE.table)
 
 /** Số đơn chờ quản lý này duyệt (menu). */
 export async function countPendingRequests(client: Client, managerId: string) {

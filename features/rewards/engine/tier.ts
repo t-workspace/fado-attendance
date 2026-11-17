@@ -7,6 +7,8 @@
  * [Giả định] "Vắng" = ngày có ký hiệu V trên bảng công (vắng, thiếu công < 4 tiếng, thiếu chấm ra, cần HR kiểm tra) —
  * cùng ký hiệu nhân viên thấy ở lịch công; bù công được duyệt chuyển ngày đó thành X·BC (không còn V).
  * [Giả định] "Bù công" = ngày có hậu tố ·BC. Nửa ngày phép (P½) không tính vào ngày phải đi làm, như phép cả ngày.
+ * PO 17/11 (quy tắc v2, `tierNoAbsence = false`): chỉ xét tỉ lệ đúng giờ — 💎 ≥ 90%, 🥇 ≥ 80%, 🥈 ≥ 70%; ngày vắng / bù công
+ * chỉ là ngày không đúng giờ. Ngày sự cố (·SC) không tính vào ngày phải đi làm (PROPOSAL A.14 "không mất điểm hạng").
  */
 import type { DayResult } from "@/features/attendance/engine/compute-day"
 import type { RewardConfig } from "./rules"
@@ -19,7 +21,7 @@ export type TierValue = TierLevel | "NONE"
 export const FIRST_MONTH = "2026-11-01"
 
 export type TierDay = Pick<DayResult, "date" | "workday" | "status" | "symbol" | "suffixes" | "onTime"> & { wfh?: boolean }
-export type TierConfig = Pick<RewardConfig, "tiers" | "tierMinDays" | "firstMonthMinDays">
+export type TierConfig = Pick<RewardConfig, "tiers" | "tierMinDays" | "firstMonthMinDays" | "tierNoAbsence">
 
 export type TierStats = {
   /** Ngày phải đi làm đã kết thúc (tạm tính: tới hôm qua, hoặc hôm nay nếu đã chấm ra) */
@@ -36,6 +38,8 @@ const EPS = 1e-9
 /** Vai trò của một ngày với hạng. */
 function dayKind(d: TierDay): "required" | "excluded" | "remaining" {
   if (!d.workday) return "excluded" // Ngày nghỉ hằng tuần, lễ, nghỉ bù
+  // Sự cố hệ thống HR đã bù hàng loạt (BR-024): lỗi không phải của nhân viên — không cộng, không trừ
+  if (d.suffixes.includes("SC")) return "excluded"
   // Ngày WFH đúng giờ (BR-033): như chuỗi — không cộng, không trừ; WFH mà đi muộn / thiếu công vẫn tính
   if (d.wfh && d.onTime) return "excluded"
   switch (d.status) {
@@ -79,7 +83,7 @@ export const onTimeNeeded = (tier: TierLevel, required: number, c: TierConfig) =
 /** Đạt điều kiện của một hạng (chưa xét ngưỡng số ngày). */
 export function meets(tier: TierLevel, s: Pick<TierStats, "requiredDays" | "onTimeDays" | "corrections" | "absences">, c: TierConfig) {
   const rule = c.tiers[tier]
-  if (s.requiredDays <= 0 || s.absences > 0) return false
+  if (s.requiredDays <= 0 || (c.tierNoAbsence && s.absences > 0)) return false
   if (rule.maxCorrections !== null && s.corrections > rule.maxCorrections) return false
   return s.onTimeDays >= onTimeNeeded(tier, s.requiredDays, c)
 }
@@ -94,7 +98,7 @@ export type TierDecision = {
 /** FR-018 — hạng chốt của tháng đã kết thúc (AC-064 → AC-066). */
 export function decideTier(s: TierStats, month: string, c: TierConfig): TierDecision {
   if (s.requiredDays < minDaysFor(month, c)) return { tier: "NONE", points: 0, reason: "NOT_ENOUGH_DAYS" }
-  if (s.absences > 0) return { tier: "NONE", points: 0, reason: "ABSENT" }
+  if (c.tierNoAbsence && s.absences > 0) return { tier: "NONE", points: 0, reason: "ABSENT" }
   const tier = TIERS.find((t) => meets(t, s, c))
   return tier ? { tier, points: c.tiers[tier].points, reason: "OK" } : { tier: "NONE", points: 0, reason: "BELOW" }
 }
@@ -118,7 +122,7 @@ export function previewTier(s: TierStats, month: string, c: TierConfig): TierPre
   const minDays = minDaysFor(month, c)
   const projectedDays = s.requiredDays + s.remainingDays
   const enoughDays = projectedDays >= minDays
-  const current = enoughDays && s.absences === 0 ? (TIERS.find((t) => meets(t, s, c)) ?? "NONE") : "NONE"
+  const current = enoughDays && !(c.tierNoAbsence && s.absences > 0) ? (TIERS.find((t) => meets(t, s, c)) ?? "NONE") : "NONE"
 
   // Đúng giờ mọi ngày còn lại thì cuối tháng được bao nhiêu (giả định không thêm bù công / vắng)
   const best = { ...s, requiredDays: projectedDays, onTimeDays: s.onTimeDays + s.remainingDays }

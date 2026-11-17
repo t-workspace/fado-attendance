@@ -22,7 +22,7 @@ describe.skipIf(!hasDb)("Epic M4 — điểm thưởng (database)", async () => 
   const streak = await import("@/features/rewards/streak")
   const check = await import("@/features/attendance/check")
   const days = await import("@/features/attendance/days")
-  const { DEFAULT_RULES } = await import("@/features/rewards/engine/rules")
+  const { DEFAULT_RULES, RULES_V1 } = await import("@/features/rewards/engine/rules")
 
   class Rollback extends Error {}
   const inRollback = (fn: (tx: Tx) => Promise<void>) =>
@@ -68,9 +68,10 @@ describe.skipIf(!hasDb)("Epic M4 — điểm thưởng (database)", async () => 
 
   // ===== FR-020 =====
 
-  it("FR-020 seed quy tắc v1 trong migration = DEFAULT_RULES (PROPOSAL Phụ lục A), hiệu lực từ 01/11/2026", async () => {
-    const r = await rules.ruleSetFor(db, "2026-11-16")
-    expect(r.config).toEqual(DEFAULT_RULES)
+  it("FR-020 seed quy tắc v1 = RULES_V1 (PROPOSAL Phụ lục A) từ 01/11/2026; v2 = DEFAULT_RULES (PO 17/11) từ 18/11/2026", async () => {
+    const r = await rules.ruleSetFor(db, "2026-11-17")
+    expect(r.config).toEqual(RULES_V1)
+    expect((await rules.ruleSetFor(db, "2026-11-18")).config).toEqual(DEFAULT_RULES)
     expect(r.version).toBeGreaterThanOrEqual(1)
     await expect(rules.ruleSetFor(db, "2026-10-31")).rejects.toMatchObject({ code: "RULES_MISSING" })
   })
@@ -252,24 +253,32 @@ describe.skipIf(!hasDb)("Epic M4 — điểm thưởng (database)", async () => 
 
   // ===== FR-016 chuỗi + mốc =====
 
-  it("AC-054 chuỗi 4 → ngày làm việc tiếp theo Đúng giờ → chuỗi 5, ví +50 nguồn \"Mốc chuỗi 5\"; chốt lại không trả trùng", () =>
+  it("AC-054, AC-139, AC-140 chuỗi qua ngày đổi quy tắc (v2 từ 18/11): 16–17/11 chưa có điểm; ngày 3 (18/11) +10, ngày 4 +10, ngày 5 +60; chốt lại không trả trùng", () =>
     inRollback(async (tx) => {
       const c = await newUser(tx, "C")
-      for (const date of ["2026-11-16", "2026-11-17", "2026-11-18", "2026-11-19"]) await workDay(tx, c.id, date, "08:30", "17:30")
-      expect((await streak.streakView(tx, { userId: c.id, today: "2026-11-19", timeZone: TZ })).current).toBe(4)
+      await workDay(tx, c.id, "2026-11-16", "08:30", "17:30")
+      await workDay(tx, c.id, "2026-11-17", "08:30", "17:30")
+      // 16–17/11 theo quy tắc v1: chỉ thưởng mốc 5/10/15/20, không có điểm mỗi ngày (AC-140 — không truy thu khi sang v2)
       expect(await tx.pointTransaction.count({ where: { userId: c.id, source: "STREAK" } })).toBe(0)
+      await workDay(tx, c.id, "2026-11-18", "08:30", "17:30")
+      const v3 = await streak.streakView(tx, { userId: c.id, today: "2026-11-18", timeZone: TZ })
+      expect(v3).toMatchObject({ current: 3, started: true, startDays: 3, dailyPoints: 10, next: { level: 5, points: 50, remaining: 2 } })
+      await workDay(tx, c.id, "2026-11-19", "08:30", "17:30")
+      expect((await streak.streakView(tx, { userId: c.id, today: "2026-11-19", timeZone: TZ })).current).toBe(4)
 
       await workDay(tx, c.id, "2026-11-20", "08:30", "17:30")
       const view = await streak.streakView(tx, { userId: c.id, today: "2026-11-20", timeZone: TZ })
       expect(view).toMatchObject({ current: 5, next: { level: 10, points: 100, remaining: 5 } })
-      const ms = await tx.pointTransaction.findMany({ where: { userId: c.id, source: "STREAK" } })
-      expect(ms).toHaveLength(1)
-      expect(ms[0]).toMatchObject({ amount: 50, streakLevel: 5, workDate: D("2026-11-20") })
-      expect((await daily.dayRewards(tx, c.id, "2026-11-20")).milestones).toEqual([{ level: 5, amount: 50, capped: false }])
+      const ms = await tx.pointTransaction.findMany({ where: { userId: c.id, source: "STREAK" }, orderBy: { streakLevel: "asc" } })
+      expect(ms.map((m) => [m.streakLevel, m.amount, m.workDate?.toISOString().slice(0, 10)])).toEqual([
+        [3, 10, "2026-11-18"], [4, 10, "2026-11-19"], [5, 60, "2026-11-20"],
+      ])
+      expect((await daily.dayRewards(tx, c.id, "2026-11-20")).milestones).toEqual([{ level: 5, amount: 60, capped: false, bonus: true }])
+      expect((await daily.dayRewards(tx, c.id, "2026-11-19")).milestones).toEqual([{ level: 4, amount: 10, capped: false, bonus: false }])
       // Thứ 7 21/11 là ngày làm việc (T2–T7 từ 16/11), chưa chấm (hôm nay) → vẫn 5; chốt lại không thêm giao dịch
       expect((await streak.streakView(tx, { userId: c.id, today: "2026-11-21", timeZone: TZ })).current).toBe(5)
       await daily.settleDay(tx, { userId: c.id, date: "2026-11-20", today: "2026-11-20", timeZone: TZ })
-      expect(await tx.pointTransaction.count({ where: { userId: c.id, source: "STREAK" } })).toBe(1)
+      expect(await tx.pointTransaction.count({ where: { userId: c.id, source: "STREAK" } })).toBe(3)
       // Dải T2–T7 tuần này: 5 ngày ✓, Thứ 7 chưa tới
       const thisWeek = (await streak.streakView(tx, { userId: c.id, today: "2026-11-20", timeZone: TZ })).strip[1]!
       expect(thisWeek.map((x) => x.mark)).toEqual(["on", "on", "on", "on", "on", "future"])
@@ -289,15 +298,16 @@ describe.skipIf(!hasDb)("Epic M4 — điểm thưởng (database)", async () => 
       expect(v).toMatchObject({ current: 0, brokeToday: true })
     }))
 
-  it("AC-072 đã có 1.495 điểm trong tháng từ mọi nguồn → nhận mốc chuỗi +50 → chỉ ghi +5, lịch sử ghi \"Chạm trần tổng tháng\"", () =>
+  it("AC-072 đã có 1.495 điểm trong tháng từ mọi nguồn → nhận điểm chuỗi ngày 5 (+60) → chỉ ghi +5, lịch sử ghi \"Chạm trần tổng tháng\"", () =>
     inRollback(async (tx) => {
       const c = await newUser(tx, "C")
       for (const date of ["2026-11-16", "2026-11-17", "2026-11-18", "2026-11-19"]) await workDay(tx, c.id, date, "08:30", "17:30") // hộp 6/ngày
-      expect(await ledger.monthEarned(tx, c.id, "2026-11-19")).toBe(24)
+      // 4 hộp × 6 + chuỗi ngày 3, 4 (18–19/11, quy tắc v2) × 10
+      expect(await ledger.monthEarned(tx, c.id, "2026-11-19")).toBe(44)
       // Bù cho đủ: sau hộp 6 của ngày 20/11 sẽ là 1.495 điểm trong tháng
-      await tx.pointTransaction.create({ data: { userId: c.id, amount: 1495 - 6 - 24, source: "OVERTIME", workDate: D("2026-11-02") } })
+      await tx.pointTransaction.create({ data: { userId: c.id, amount: 1495 - 6 - 44, source: "OVERTIME", workDate: D("2026-11-02") } })
       await workDay(tx, c.id, "2026-11-20", "08:30", "17:30")
-      const ms = await tx.pointTransaction.findMany({ where: { userId: c.id, source: "STREAK" } })
+      const ms = await tx.pointTransaction.findMany({ where: { userId: c.id, source: "STREAK", workDate: D("2026-11-20") } })
       expect(ms).toHaveLength(1)
       expect(ms[0]).toMatchObject({ amount: 5, streakLevel: 5, reason: "Chạm trần tổng tháng" })
       expect(await ledger.monthEarned(tx, c.id, "2026-11-20")).toBe(1500)
@@ -308,7 +318,7 @@ describe.skipIf(!hasDb)("Epic M4 — điểm thưởng (database)", async () => 
 
   // ===== FR-019 ví =====
 
-  it("AC-067 số dư 100 → nhận +6 hộp và +50 mốc → số dư 156; lịch sử có 2 dòng mới với nguồn và ngày", () =>
+  it("AC-067 số dư 100 → nhận hộp và điểm chuỗi → số dư cộng đúng; lịch sử có từng dòng với nguồn và ngày", () =>
     inRollback(async (tx) => {
       const hr = await newUser(tx, "HR")
       const c = await newUser(tx, "C")
@@ -316,8 +326,9 @@ describe.skipIf(!hasDb)("Epic M4 — điểm thưởng (database)", async () => 
       await workDay(tx, c.id, "2026-11-16", "08:30", "17:30", rigged(7000, 1)) // +6 hộp
       for (const date of ["2026-11-17", "2026-11-18", "2026-11-19", "2026-11-20"]) await workDay(tx, c.id, date, "08:30", "17:30", rigged(0, 0)) // +2 mỗi ngày
       const w = await wallet.getWallet(tx, { id: c.id, roles: ["EMPLOYEE"] }, { userId: c.id, page: 1 })
-      expect(w.balance).toBe(100 + 6 + 4 * 2 + 50)
-      expect(w.history.find((h) => h.source === "STREAK")).toMatchObject({ amount: 50, streakLevel: 5, workDate: "2026-11-20" })
+      // Chuỗi (v2 từ 18/11): ngày 3 (18/11) +10, ngày 4 +10, ngày 5 +60 (10 + mốc 50)
+      expect(w.balance).toBe(100 + 6 + 4 * 2 + 10 + 10 + 60)
+      expect(w.history.find((h) => h.source === "STREAK")).toMatchObject({ amount: 60, streakLevel: 5, workDate: "2026-11-20" })
       expect(w.history.find((h) => h.source === "BOX" && h.workDate === "2026-11-16")).toMatchObject({ amount: 6 })
       expect(w.history.at(-1)).toMatchObject({ source: "ADJUSTMENT", amount: 100, createdBy: "HR" })
     }))

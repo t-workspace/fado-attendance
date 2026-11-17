@@ -225,7 +225,7 @@ export type CheckReceipt = {
   /** FR-014 → FR-016 — hộp điểm, dư công, mốc chuỗi đạt trong ngày */
   rewards: DayRewards
   /** FR-016 — chuỗi đúng giờ sau lần chấm này */
-  streak: Pick<StreakView, "current" | "next" | "brokeToday">
+  streak: Pick<StreakView, "current" | "started" | "startDays" | "next" | "brokeToday">
   /** true = bấm lặp, trả lại kết quả cũ (idempotency) */
   replay?: boolean
   /** FR-022 — "Đã lưu ảnh" (AC-076) / "Thiếu selfie" (AC-077); không có = chưa bật selfie */
@@ -254,7 +254,8 @@ async function receiptOf(client: Client, eventId: string, userId: string, timeZo
   const r: CheckReceipt = {
     eventId, kind: ev.kind, at: ev.occurredAt.toISOString(), time: localTime(ev.occurredAt, timeZone),
     source: ev.source as CheckReceipt["source"], workday: isWorkday(date, calendar),
-    greeting: "", rewards, streak: { current: streak.current, next: streak.next, brokeToday: streak.brokeToday },
+    greeting: "", rewards,
+    streak: { current: streak.current, started: streak.started, startDays: streak.startDays, next: streak.next, brokeToday: streak.brokeToday },
     ...(calendar ? { calendarName: calendar.name } : {}), ...(replay ? { replay } : {}),
     ...(ev.selfie ? { selfie: "SAVED" as const } : ev.selfieMissing ? { selfie: "MISSING" as const } : {}),
   }

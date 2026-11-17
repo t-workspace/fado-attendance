@@ -20,15 +20,18 @@ export type PointSourceValue = "BOX" | "OVERTIME" | "STREAK" | "TIER" | "ADJUSTM
 export const POINT_SOURCE: Record<PointSourceValue, string> = {
   BOX: "Hộp điểm",
   OVERTIME: "Dư công",
-  STREAK: "Mốc chuỗi",
-  TIER: "Hạng tháng",
+  STREAK: "Chuỗi 🔥",
+  TIER: "Chuyên cần tháng",
   ADJUSTMENT: "Điều chỉnh",
   REDEMPTION: "Đổi quà",
 }
 
-/** "Mốc chuỗi 5" (AC-054), "Hộp điểm"… */
+/**
+ * "Chuỗi 🔥 ngày 5" (AC-054), "Hộp điểm"… PO 17/11: hai nguồn dễ nhầm có tên cố định trên mọi màn hình — **Chuỗi 🔥** (ngày
+ * đúng giờ liên tiếp, cộng từng ngày) và **Chuyên cần tháng** (💎 🥇 🥈 theo % đúng giờ, cộng khi chốt tháng).
+ */
 export function pointSourceLabel(t: { source: PointSourceValue; streakLevel?: number | null }): string {
-  return t.source === "STREAK" && t.streakLevel ? `${POINT_SOURCE.STREAK} ${t.streakLevel}` : POINT_SOURCE[t.source]
+  return t.source === "STREAK" && t.streakLevel ? `${POINT_SOURCE.STREAK} ngày ${t.streakLevel}` : POINT_SOURCE[t.source]
 }
 
 /** "1.234" (STYLE_DESIGN §7: dấu chấm hàng nghìn). */
@@ -38,6 +41,11 @@ export const formatPoints = (n: number) => new Intl.NumberFormat("vi-VN").format
 export const signedPoints = (n: number) => (n > 0 ? `+${formatPoints(n)}` : `−${formatPoints(-n)}`)
 
 /** Hạng chuyên cần tháng (BR-015, BRD 7.1) */
+export const TIER_EMOJI = { DIAMOND: "💎", GOLD: "🥇", SILVER: "🥈" } as const
+
+/** "90%" từ 0,9 */
+export const percentLabel = (rate: number) => `${Math.round(rate * 100)}%`
+
 export const TIER_LABEL = {
   DIAMOND: "💎 Kim cương",
   GOLD: "🥇 Vàng",

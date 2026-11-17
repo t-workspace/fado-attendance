@@ -16,6 +16,7 @@
     "db:migrate": "prisma migrate deploy",
     "db:seed": "prisma db seed",
     "db:studio": "prisma studio",
+    "db:seed:honors": "node --conditions=react-server --import dotenv/config --import tsx scripts/seed-honors.ts",
     "rules:save": "node --conditions=react-server --import dotenv/config --import tsx scripts/save-reward-rules.ts"
   },
   "dependencies": {

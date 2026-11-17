@@ -35,7 +35,7 @@ export type EmployeeRow = {
 export async function listEmployees(client: Client): Promise<EmployeeRow[]> {
   const rows = await client.user.findMany({
     orderBy: { fullName: "asc" },
-    take: 500,
+    // không cắt cứng — SCR-024 phân trang (lib/pagination.ts)
     select: {
       id: true, fullName: true, email: true, employeeCode: true, companyId: true, departmentId: true, positionId: true, managerId: true,
       onboardedAt: true, roles: { where: { role: "BOD" }, select: { role: true } },
@@ -71,12 +71,12 @@ export async function myProfile(client: Client, userId: string) {
   const u = await client.user.findUnique({
     where: { id: userId },
     select: {
-      onboardedAt: true, company: { select: { name: true } }, department: { select: { name: true } }, position: { select: { name: true } },
+      onboardedAt: true, employeeCode: true, company: { select: { name: true } }, department: { select: { name: true } }, position: { select: { name: true } },
       manager: { select: { fullName: true } },
     },
   })
   if (!u) return null
-  return { onboarded: !!u.onboardedAt, company: u.company?.name ?? null, department: u.department?.name ?? null, position: u.position?.name ?? null, manager: u.manager?.fullName ?? null }
+  return { onboarded: !!u.onboardedAt, employeeCode: u.employeeCode, company: u.company?.name ?? null, department: u.department?.name ?? null, position: u.position?.name ?? null, manager: u.manager?.fullName ?? null }
 }
 
 /** BR-035 — đã hoàn tất onboarding chưa (chặn đăng ký / duyệt thiết bị). */

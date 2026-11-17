@@ -10,7 +10,9 @@ import { RequestSummary } from "@/features/requests/components/request-item"
 import { PeriodLockedBadge } from "@/features/requests/components/period-locked-badge"
 import { isLocked, periodBounds, periodOf } from "@/features/attendance/engine/timesheet"
 import { localDate } from "@/lib/time"
-import { countPendingRequests, listPendingRequests, listReviewedRequests } from "@/features/requests/requests"
+import { countPendingRequests, pagePendingRequests, pageReviewedRequests } from "@/features/requests/requests"
+import { Pagination } from "@/components/pagination"
+import { pageHref, pageParam } from "@/lib/pagination"
 import { requirePermission } from "@/lib/auth"
 import { db } from "@/lib/db"
 import { env } from "@/lib/env"
@@ -32,10 +34,12 @@ export default async function TeamRequestsPage({ searchParams }: PageProps<"/tea
   const today = localDate(new Date(), env.APP_TIMEZONE)
   const sp = await searchParams
   const tab = sp.tab === "reviewed" ? "reviewed" : "pending"
-  const [items, pendingCount] = await Promise.all([
-    tab === "pending" ? listPendingRequests(db, me.id) : listReviewedRequests(db, me.id),
+  const page = pageParam(sp.page)
+  const [list, pendingCount] = await Promise.all([
+    tab === "pending" ? pagePendingRequests(db, me.id, page) : pageReviewedRequests(db, me.id, page),
     countPendingRequests(db, me.id),
   ])
+  const items = list.items
 
   return (
     <div className="flex flex-col gap-4">
@@ -97,6 +101,17 @@ export default async function TeamRequestsPage({ searchParams }: PageProps<"/tea
                 }
               />
             ))}
+            <Pagination
+              className="mt-1"
+              page={list.page}
+              pages={list.pages}
+              total={list.total}
+              pageSize={list.pageSize}
+              href={(p) => pageHref("/team/requests", { tab }, p)}
+              label="Trang danh sách đơn"
+              unit="đơn"
+              hideSingle
+            />
           </CardContent>
         </Card>
       )}

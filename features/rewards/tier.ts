@@ -26,7 +26,8 @@ export async function tierView(client: Client, input: { userId: string; today: s
   const end = monthEnd(input.today)
   const prev = previousMonth(input.today)
   const [rules, first, closed, closedPoints] = await Promise.all([
-    ruleSetFor(client, input.today),
+    // Quy tắc áp dụng khi chốt = phiên bản hiệu lực ngày cuối tháng (closeMonthIn) — tạm tính dùng đúng bản đó, kể cả bản đã hẹn
+    ruleSetFor(client, end),
     firstDayOf(client, input.userId),
     client.monthlyTier.findUnique({ where: { userId_month: { userId: input.userId, month: toDate(prev) } } }),
     client.pointTransaction.findFirst({ where: { userId: input.userId, source: "TIER", periodMonth: toDate(prev) }, select: { amount: true } }),
@@ -39,6 +40,8 @@ export async function tierView(client: Client, input: { userId: string; today: s
     month,
     preview: previewTier(tierStats(days), month, rules.config),
     tiers: rules.config.tiers,
+    /** Quy tắc v1: có ngày vắng là không xét hạng; v2: chỉ xét % đúng giờ */
+    noAbsence: rules.config.tierNoAbsence,
     lastMonth: closed
       ? { month: prev, tier: closed.tier as TierValue, onTimeDays: closed.onTimeDays, requiredDays: closed.requiredDays, points: closedPoints?.amount ?? 0 }
       : null,

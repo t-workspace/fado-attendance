@@ -18,6 +18,8 @@ import { findBackOfficeScreen } from "@/lib/navigation"
 import { can } from "@/lib/permissions"
 import { localDate } from "@/lib/time"
 import { cn } from "@/lib/utils"
+import { Pagination } from "@/components/pagination"
+import { pageHref, pageParam } from "@/lib/pagination"
 
 const screen = findBackOfficeScreen("/hr/timesheet")
 export const metadata: Metadata = { title: screen.title }
@@ -41,7 +43,8 @@ export default async function TimesheetPage({ searchParams }: PageProps<"/hr/tim
   const org = await listOrganization(db)
   const companyId = org.companies.find((c) => c.id === sp.company)?.id
   const departmentId = org.departments.find((d) => d.id === sp.department && (!companyId || d.companyId === companyId))?.id
-  const sheet = await timesheet(db, { month, q, companyId, departmentId, today, timeZone: env.APP_TIMEZONE })
+  // 30 người / trang, chỉ tính ngày công cho người của trang (lib/pagination.ts); Excel vẫn xuất cả bảng
+  const sheet = await timesheet(db, { month, q, companyId, departmentId, today, timeZone: env.APP_TIMEZONE, page: pageParam(sp.page) })
   const filters = `${q ? `&q=${encodeURIComponent(q)}` : ""}${companyId ? `&company=${companyId}` : ""}${departmentId ? `&department=${departmentId}` : ""}`
   const href = (m: string) => `/hr/timesheet?month=${m}${filters}`
   const closed = periodBounds(month)!.to <= lockedThrough(today)
@@ -169,6 +172,18 @@ export default async function TimesheetPage({ searchParams }: PageProps<"/hr/tim
                 </tbody>
               </table>
             </div>
+          )}
+          {sheet.page && (
+            <Pagination
+              className="mx-4 mb-3"
+              page={sheet.page.page}
+              pages={sheet.page.pages}
+              total={sheet.page.total}
+              pageSize={sheet.page.pageSize}
+              href={(p) => pageHref("/hr/timesheet", { month, q, company: companyId, department: departmentId }, p)}
+              label="Trang bảng công"
+              unit="người"
+            />
           )}
         </CardContent>
       </Card>

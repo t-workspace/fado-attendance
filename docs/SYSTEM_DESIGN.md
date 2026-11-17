@@ -1,7 +1,7 @@
 ---
 project: "Fado Attendance (Ứng dụng chấm công vui vẻ)"
 doc: SYSTEM_DESIGN
-version: "1.3"
+version: "1.5"
 status: "Approved"
 scale: "L"
 users_scope: "Internal"
@@ -10,7 +10,7 @@ owner: "Nguyễn Minh Thuận (Technical Supporter)"
 author: "design-docs"
 source_brd: "BRD.md v1.3 — v1.0 duyệt 2026-11-12; v1.1 bỏ chấm hộ, v1.2 manager duyệt đơn, v1.3 vai trò / onboarding / chốt công 2026-11-16 (Nguyễn Minh Thuận)"
 created: "2026-11-12"
-updated: "2026-11-16"
+updated: "2026-11-17"
 language: "vi"
 template: "FDVC-T04 v2.1 — Thuan, 2026-11-11"
 standard: FDVC-S06
@@ -223,6 +223,7 @@ Chung cho mọi thao tác ghi: (1) `requireUser()` / `requireRole()` theo §3.3;
 | FR-017 · UC-005/007 · P0 | `engine/tier.ts`; API-017, API-036 | Ngày phải đi làm, tỉ lệ, hạng (BR-015) tính khi đọc từ ngày bắt đầu dùng app; ngưỡng tháng 11/2026 ≥ 8 ngày (A-34) | Hạng tạm tính + còn thiếu | AC-061, AC-062 |
 | FR-018 · UC-006 · P0 | `ensureMonthClosed()` gọi đầu mọi request đã đăng nhập (rẻ: đọc `month_closings`) | Tháng trước chưa có `month_closings` → transaction có khoá advisory: chèn `month_closings` (`ON CONFLICT DO NOTHING`, 0 dòng → dừng), tính hạng từng người, chèn `monthly_tiers` (snapshot) + giao dịch `TIER` (BR-015, A-51) | Hạng chốt; chúc mừng Telegram (FR-032) | AC-063 → AC-066 |
 | FR-019 · UC-007 · P0 | SCR-006 → API-036; SCR-016 → API-040 | Số dư = tổng `point_transactions` (khi đọc, ADR-007); khả dụng = số dư − tổng phiếu `HELD` còn hạn; lịch sử phân trang; API-040 (HR) điều chỉnh tay: lý do bắt buộc, `assertNotSelf`, giao dịch `ADJUSTMENT` (BR-017) | Số dư, lịch sử, sắp hết hạn (sau hạn) | AC-067, AC-068 |
+| FR-051 · UC-007 · P0 (17/11/2026) | SCR-026 `/rewards/honors` → API-065, API-066 | Mọi người đã đăng nhập xem (`requireUser`, gồm BOD); chỉ tên + đơn vị của người đạt Kim cương, không số liệu cá nhân (BR-037). Tháng này: `previewTier` cho cả công ty bằng `computeDaysForUsers` (tính khi đọc, ADR-007 — cùng cách SCR-006); tháng đã chốt gần nhất: `monthly_tiers`. Thứ tự theo tên gọi (`Intl.Collator('vi')`), không thứ hạng. `users.honor_hidden` chỉ chính người đó đổi (id lấy từ phiên). Logic thuần ở `features/rewards/engine/honors.ts` |
 | FR-020 · UC-008 · P0 | `scripts/seed-reward-rules.ts` + API-037 (không có UI trong hạn) | `reward_rule_sets(config jsonb, effective_from)` (ADR-009); zod kiểm cấu trúc + `HARD_LIMITS` trong code: một lần ≤ 20, Jackpot ≤ 50, kỳ vọng/ngày ≤ 8, hộp/tháng ≤ 200, dư công ≤ 15/ngày ≤ 200/tháng, mốc ≤ 500, chu kỳ ≤ 1.000, hạng ≤ 300; `effective_from > hôm nay`. Mọi lần ghi điểm dương áp trần tổng 1.500/người/tháng (BR-016) | SCR-019 hiện phiên bản đang hiệu lực (chỉ đọc) | AC-069 → AC-072 |
 
 **MOD-05 Timesheet**
@@ -451,8 +452,8 @@ stateDiagram-v2
 | BR-011 Điểm treo | Business rule | FR-014 khi OUT; `reward_boxes` unique `(user_id, work_date)` | — |
 | BR-012 Dư công | Business rule | FR-015 trong transaction OUT | — |
 | BR-013 Chuỗi | Business rule | `engine/streak.ts` (hàm thuần) | — |
-| BR-014 Mốc chuỗi | Business rule | `rewards/milestones.ts` trong transaction có khoá `users`; tập mức đã trả của chuỗi hiện tại | — |
-| BR-015 Hạng tháng | Business rule | `engine/tier.ts`; chốt ở FR-018 (khoá advisory + PK `month_closings`) | — |
+| BR-014 Điểm chuỗi | Business rule | `rewards/streak.ts` `payMilestones` trong transaction có khoá `users`; tập mức đã trả của chuỗi hiện tại. Quy tắc v2 (17/11): mỗi mức từ `streakStartDays` (3) có `streakDailyPoints` (10) + thưởng mốc; mỗi ngày tính theo phiên bản quy tắc hiệu lực ngày đó (`ruleTimeline` — ADR-009, không áp dụng ngược) | — |
+| BR-015 Hạng tháng | Business rule | `engine/tier.ts`; chốt ở FR-018 (khoá advisory + PK `month_closings`). Ngưỡng, cờ `tierNoAbsence` đọc từ phiên bản quy tắc hiệu lực **ngày cuối tháng** — tạm tính (SCR-006, SCR-026, SCR-028) dùng cùng bản với lúc chốt; ngày ·SC không tính vào ngày phải đi làm | — |
 | BR-016 Giới hạn cứng | Business rule | `HARD_LIMITS` + zod ở API-037; `applyCaps()` mọi giao dịch dương | `RULES_LIMIT_EXCEEDED` — "Vượt giới hạn cứng: …" |
 | BR-017 Sổ cái | Data integrity | `point_transactions` không có action UPDATE/DELETE; trigger chặn (ADR-014); `CHECK (amount <> 0)`; điều chỉnh tay có `reason` NOT NULL khi `source='ADJUSTMENT'` | `FORBIDDEN` |
 | BR-018 Ngoại lệ thiết bị | Business rule | `CHECK (valid_to > valid_from AND valid_to <= valid_from + interval '14 days')`; API-015 kiểm hiệu lực | `DEVICE_EXCEPTION_EXPIRED` |
@@ -632,6 +633,7 @@ Mọi bảng có `id uuid PK` (trừ khi ghi khác), `created_at`, `updated_at t
 | `companies` | `name text UNIQUE NOT NULL` (CHECK không rỗng, ≤ 100) · seed "Fado" (migration `companies_departments_onboarding`) | FR-048 |
 | `departments` | `company_id FK NOT NULL` · `name` · `head_id FK users NULL` (trưởng phòng) · UNIQUE `(company_id, name)` · UNIQUE `(id, company_id)` (đích FK ghép) | FR-048 |
 | `users` (thêm 16/11) | `company_id FK` · `department_id` + FK ghép `(department_id, company_id) → departments(id, company_id)` · CHECK `department_id ⇒ company_id` · `onboarded_at timestamptz NULL`, `onboarded_by_id FK` (CHECK người bấm ⇒ thời điểm) — BR-035; `attendance_exempt` chỉ trigger ghi theo vai trò BOD (ADR-016) | FR-048, FR-002 |
+| `users` (thêm 17/11) | `honor_hidden bool NOT NULL default false` — tự ẩn tên khỏi Vinh danh tháng (FR-051, BR-037); migration `honor_hidden` | | |
 | `user_roles` | PK `(user_id FK, role enum Role)`; `Role` = HR, ADMIN, BOD, SOLACE_MANAGER (MANAGER không lưu — suy ra từ `manager_id`, ADR-015); trigger `user_roles_sync_bod` | FR-002 |
 | `audit_logs` | `actor_id FK users NULL` · `action text NOT NULL` · `target_type text` · `target_id uuid` · `before jsonb` · `after jsonb` · `reason text` | FR-004 |
 
@@ -696,7 +698,7 @@ Mọi bảng có `id uuid PK` (trừ khi ghi khác), `created_at`, `updated_at t
 | `BoxStatus` | PENDING, CREDITED, CANCELLED | Treo, Đã cộng, Đã hủy |
 | `RedemptionStatus` | HELD, DELIVERED, EXPIRED | Đang giữ, Đã giao, Hết hạn |
 | `EventSource` | PASSKEY, DEVICE_EXCEPTION, CORRECTION, INCIDENT | Tự chấm, Ngoại lệ thiết bị, Bù công (BC), Sự cố (SC) — PROXY / Chấm hộ (CH) bỏ 16/11/2026 |
-| `TxSource` | BOX, OVERTIME, STREAK, TIER, ADJUSTMENT, REDEMPTION | Hộp điểm, Dư công, Mốc chuỗi, Hạng tháng, Điều chỉnh, Đổi quà |
+| `TxSource` | BOX, OVERTIME, STREAK, TIER, ADJUSTMENT, REDEMPTION | Hộp điểm, Dư công, Chuỗi 🔥 (nhãn "Chuỗi 🔥 ngày N"), Chuyên cần tháng, Điều chỉnh, Đổi quà |
 | `Tier` | DIAMOND, GOLD, SILVER, NONE | 💎 Kim cương, 🥇 Vàng, 🥈 Bạc, Không xét |
 | Ký hiệu ngày | X, M, ½, P, P½, CT, L, V; hậu tố ·BC ·CH ·SC | Theo PROPOSAL Phụ lục A.13 |
 | Giá điểm | ⌈giá đ ÷ 100 ÷ 10⌉ × 10 | 17.000 đ → 170 điểm |
@@ -890,6 +892,8 @@ Server Actions cho thao tác ghi và truy vấn từ giao diện; Route Handlers
 | API-062 | `deleteCompany` | Server Action | Xoá công ty không còn người, phòng ban | `{ id }` | `{ id }` / `CONFLICT` | PER-022 | FR-048 |
 | API-063 | `upsertDepartment` | Server Action | Thêm / sửa phòng ban, trưởng phòng | `{ id?, companyId, name, headId }` | `{ id }` | PER-022 | FR-048 |
 | API-064 | `deleteDepartment` | Server Action | Xoá phòng ban không còn người | `{ id }` | `{ id }` / `CONFLICT` | PER-022 | FR-048 |
+| API-065 | `getHonorBoard` | Hàm server (SCR-026) | Vinh danh tháng: tháng này tạm tính + tháng đã chốt gần nhất | `{ today, meId }` | `{ current, closed }` mỗi phần `{ month, honorees[{ name, initials, unit, isMe }], hiddenCount, diamondCount, companyOnTimeRate, me }` | Đã đăng nhập | FR-051 |
+| API-066 | `setHonorHidden` | Server Action | Ẩn / hiện tên mình trên Vinh danh tháng | `{ hidden }` | `{ hidden }` | Owner (chính mình) | FR-051 |
 
 ### 5.4 API Validation Rules
 
@@ -970,6 +974,8 @@ TypeScript strict, không `any`; ESLint theo Next.js; mặc định Server Compo
 
 Theo §5.2; mọi thao tác ghi có idempotency khi bấm lặp được; không trả dữ liệu ngoài phạm vi §3.4; không trả IP đầy đủ, object key selfie, `credential_public_key` ra client.
 
+**Phân trang danh sách (PO 17/11/2026 — bắt buộc):** hàm đọc danh sách có thể dài ra **không** dùng `take: N` cắt cứng mà nhận `page` và trả `Paged<T>` (`{ items, total, page, pageSize, pages }`) qua `lib/pagination.ts`: database — `count` + `pageWindow()` (`skip/take`, trang vượt → trang cuối); danh sách gộp nhiều bảng (đơn từ 4 bảng) — đếm tổng từng bảng, lấy `skip + pageSize` dòng đầu mỗi bảng cùng thứ tự rồi trộn và cắt; danh sách đã tính trong bộ nhớ (lịch công, ngoại lệ, lọc tại server) — `paginate()`. Bảng công tính ngày công chỉ cho người của trang (`timesheet({ page })`), xuất Excel không truyền `page` để lấy đủ. Cỡ trang `PAGE_SIZE`: mobile 10, khu quản lý 20, bảng công 30. Trang đọc `?page` bằng `pageParam()`, tạo link bằng `pageHref()` (giữ bộ lọc). Test: `tests/pagination.test.ts`, `tests/pagination.db.test.ts`.
+
 ### 6.7 Error Handling Standards
 
 Mã lỗi theo §5.6; người dùng chỉ thấy câu dễ hiểu tiếng Việt, kèm cách xử lý; client giữ mã lỗi cuối để đính vào báo lỗi (FR-029); lỗi không lường trước ghi log kèm request id.
@@ -1016,6 +1022,7 @@ Thêm dependency phải có lý do và ghi ADR-001; chỉ bản stable; `pnpm au
 | UC-005, UC-007 | FR-017 | BR-015 | API-017, API-036 | — (tính khi đọc) | PER-012 | SCR-006 | AC-061, AC-062 |
 | UC-006 | FR-018 | BR-015 | — (`ensureMonthClosed`) | `month_closings`, `monthly_tiers`, `point_transactions` | — | SCR-006 | AC-063 → AC-066 |
 | UC-007 | FR-019 | BR-017, BR-032 | API-036, API-040 | `point_transactions` | PER-012, PER-013 | SCR-006, SCR-016 | AC-067, AC-068 |
+| UC-007 | FR-051 | BR-037, BR-015 | API-065, API-066 | `monthly_tiers`, `users.honor_hidden`, `attendance_events` | Đã đăng nhập (xem), Owner (ẩn tên) | SCR-026 | AC-135 → AC-138 |
 | UC-008 | FR-020 | BR-016 | API-037 | `reward_rule_sets` | PER-015 | SCR-019 (chỉ đọc) | AC-069 → AC-072 |
 | UC-002 | FR-021 | BR-019 | API-007, API-016 | `devices` | PER-002 | SCR-004 | AC-073, AC-074, AC-075 |
 | UC-003 | FR-022 | BR-020 | API-016 | `selfies` | PER-001 | SCR-002 | AC-076, AC-077, AC-078 |
@@ -1260,6 +1267,9 @@ Không áp dụng — theo chuẩn §5 (Server Actions + Route Handlers cho webh
 | 1.2 | 2026-11-16 | **Quản lý trực tiếp duyệt đơn, HR onboarding (BRD v1.2, M13):** `positions` + `users.position_id`, `users.manager_id` (CHECK, trigger chặn vòng, migration `employees_positions_managers`); `MANAGER` suy ra (ADR-015); API-033/034 lọc Team, `requireRole(MANAGER)`; SCR-012 chuyển `/hr/requests` → `/team/requests` (nhóm menu "Quản lý"); SCR-024 `/hr/employees` + API-057 → API-060, PER-022; API-004 thay bằng API-058; SCR-021 `/admin/solace` → `/hr/solace`, PER-017 → HR | Nguyễn Minh Thuận (PO) |
 | 1.3 | 2026-11-16 | **Vai trò, onboarding, chốt công (BRD v1.3):** vai trò `BOD` mới, `SOLACE_STAFF` → `SOLACE_MANAGER` (migration `roles_bod_solace_manager`), trigger BOD → `attendance_exempt` (`bod_attendance_exempt`, ADR-016); `lib/permissions.ts` + `requirePermission()` thay `requireRole()` ở mọi trang / action (ADR-017), menu nhóm theo việc; `companies`, `departments`, `users.company_id/department_id/onboarded_at/onboarded_by_id` (migration `companies_departments_onboarding`, BR-035); SCR-024 làm lại thành form onboarding, SCR-025 Tổ chức, API-061 → API-064; SCR-021 `/hr/solace` → `/solace/catalog`; kỳ công 28 → 27 + khoá kỳ đã chốt (BR-036) cho API-041 → API-043, đơn, sự cố | Nguyễn Minh Thuận (PO) |
 | 1.3 | 2026-11-16 | **Đơn đã duyệt thì không chấm (BRD v1.4):** `computeDay` — TRIP và WFH cả ngày ghi giờ làm theo quy định (`workStart`–`workEnd`, 480 phút, bỏ qua lần chấm), trạng thái mới `WFH`, `WFH_HALF` (buổi WFH 0,5 công + buổi văn phòng); `startCheck` / `submitCheck` báo `REQUEST_DAY` khi có công tác / WFH / nghỉ phép cả ngày đã duyệt; bỏ ngoại lệ mạng cho buổi WFH (mọi lần chấm phải ở Wi-Fi văn phòng); chuỗi giữ, hạng loại trừ WFH / WFH½; SCR-012 gom quy tắc vào ngăn "Quy tắc duyệt" | Nguyễn Minh Thuận (PO) |
+| 1.4 | 2026-11-17 | **Vinh danh tháng không xếp hạng (BRD v1.5, M5-03):** FR-051 · SCR-026 `/rewards/honors` · API-065, API-066 · cột `users.honor_hidden` (migration `honor_hidden`) · BR-037. Không thêm bảng: tháng này tính khi đọc, tháng trước đọc `monthly_tiers` | Nguyễn Minh Thuận (PO) |
+| 1.4 | 2026-11-17 | **Phân trang bắt buộc** (§6.6): `lib/pagination.ts`, `components/pagination.tsx`; `pageMyRequests` / `pagePendingRequests` / `pageReviewedRequests` (gộp 4 bảng), `listIncidents` / `listErrorReports` / `deliveredToday` nhận `page`, `timesheet({ page })`; bỏ cắt cứng `take` 200 / 500 ở danh sách người dùng / nhân viên. SCR-026 đổi sang màu chủ đạo, bỏ token `--honor` | Nguyễn Minh Thuận (PO) |
+| 1.5 | 2026-11-17 | **Quy tắc điểm v2 (BRD 1.6) — giảm độ khó chuyên cần, chuỗi cộng từng ngày:** `RewardConfig` thêm `streakStartDays`, `streakDailyPoints`, `tierNoAbsence` (có giá trị mặc định = cách tính v1 để phiên bản cũ trong DB vẫn đọc đúng); `RULES_V1` (seed cũ) và `DEFAULT_RULES` = v2; migration `reward_rules_v2` thêm phiên bản hiệu lực 18/11/2026 (append-only). `engine/streak.ts`: `bonusPoints`, `streakStarted`, `milestonePoints` = điểm mỗi ngày + thưởng mốc, `computeStreak` nhận quy tắc theo ngày (`ruleTimeline` ở `rules.ts`). `engine/tier.ts`: điều kiện vắng theo cờ, ngày ·SC loại khỏi ngày phải đi làm. `tierView`, `getHonorBoard`, `isHonored`, SCR-028 đọc quy tắc ngày cuối tháng. Giới hạn cứng thêm `streakDailyPoints ≤ 20`, chu kỳ chuỗi tính cả điểm mỗi ngày, ngưỡng hạng giảm dần |
 
 ### 9.2 Open Issues & Pending Decisions
 

@@ -3,7 +3,9 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { listItems } from "@/features/solace/catalog"
 import { AvailabilityList } from "@/features/solace/components/availability-list"
 import { CounterPanel } from "@/features/solace/components/counter-panel"
-import { deliveredToday, expireStale } from "@/features/solace/redemptions"
+import { deliveredToday, deliveredTodayStats, expireStale } from "@/features/solace/redemptions"
+import { Pagination } from "@/components/pagination"
+import { clampPage, PAGE_SIZE, pageCount, pageHref, pageParam } from "@/lib/pagination"
 import { requirePermission } from "@/lib/auth"
 import { db } from "@/lib/db"
 import { env } from "@/lib/env"
@@ -14,11 +16,14 @@ const screen = findBackOfficeScreen("/solace/counter")
 export const metadata: Metadata = { title: screen.title }
 
 /** SCR-022 — Quản lý Solace: quét / gõ mã phiếu → Đã giao (FR-040, API-050); Còn / Tạm hết (FR-039, API-048); phiếu đã giao hôm nay. */
-export default async function CounterPage() {
+export default async function CounterPage({ searchParams }: PageProps<"/solace/counter">) {
   await requirePermission("solace.counter")
   const today = localDate(new Date(), env.APP_TIMEZONE)
   await expireStale(db)
-  const [items, delivered] = await Promise.all([listItems(db, today), deliveredToday(db, today)])
+  // Phiếu đã giao hôm nay: 20 phiếu / trang (lib/pagination.ts)
+  const stats = await deliveredTodayStats(db, today)
+  const page = clampPage(pageParam((await searchParams).page), stats.count, PAGE_SIZE.table)
+  const [items, delivered] = await Promise.all([listItems(db, today), deliveredToday(db, today, page)])
 
   return (
     <div className="flex flex-col gap-4">
@@ -37,8 +42,8 @@ export default async function CounterPage() {
         <div className="flex flex-col gap-4">
           <Card>
             <CardHeader>
-              <CardTitle>Đã giao hôm nay ({delivered.length})</CardTitle>
-              <CardDescription>Tổng {delivered.reduce((s, d) => s + d.points, 0)} điểm</CardDescription>
+              <CardTitle>Đã giao hôm nay ({stats.count})</CardTitle>
+              <CardDescription>Tổng {stats.points} điểm</CardDescription>
             </CardHeader>
             <CardContent>
               {delivered.length === 0 ? (
@@ -57,6 +62,17 @@ export default async function CounterPage() {
                   ))}
                 </ul>
               )}
+              <Pagination
+                className="mt-2"
+                page={page}
+                pages={pageCount(stats.count, PAGE_SIZE.table)}
+                total={stats.count}
+                pageSize={PAGE_SIZE.table}
+                href={(p) => pageHref("/solace/counter", {}, p)}
+                label="Trang phiếu đã giao"
+                unit="phiếu"
+                hideSingle
+              />
             </CardContent>
           </Card>
 

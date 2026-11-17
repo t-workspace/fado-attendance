@@ -4,8 +4,8 @@ import { Badge } from "@/components/ui/badge"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { HandleReportButton, IncidentForm } from "@/features/attendance/components/incident-form"
 import { formatYmd } from "@/features/attendance/engine/workday"
-import { countOpenErrorReports, listErrorReports } from "@/features/attendance/error-reports"
-import { listIncidents } from "@/features/attendance/incidents"
+import { countErrorReports, countOpenErrorReports, listErrorReports } from "@/features/attendance/error-reports"
+import { countIncidents, listIncidents } from "@/features/attendance/incidents"
 import { requirePermission } from "@/lib/auth"
 import { db } from "@/lib/db"
 import { env } from "@/lib/env"
@@ -13,6 +13,8 @@ import { formatDateTime } from "@/lib/format"
 import { findBackOfficeScreen } from "@/lib/navigation"
 import { localDate } from "@/lib/time"
 import { cn } from "@/lib/utils"
+import { Pagination } from "@/components/pagination"
+import { clampPage, PAGE_SIZE, pageCount, pageHref, pageParam } from "@/lib/pagination"
 
 const screen = findBackOfficeScreen("/hr/incidents")
 export const metadata: Metadata = { title: screen.title }
@@ -37,10 +39,26 @@ export default async function IncidentsPage({ searchParams }: PageProps<"/hr/inc
   const tab = TABS.find((t) => t.key === sp.tab)?.key ?? "incidents"
   const today = localDate(new Date(), env.APP_TIMEZONE)
   const tz = env.APP_TIMEZONE
+  // 20 dòng / trang (lib/pagination.ts): đếm trước để kẹp trang, rồi lấy đúng trang
+  const total = tab === "incidents" ? await countIncidents(db) : await countErrorReports(db, tab === "handled")
+  const page = clampPage(pageParam(sp.page), total, PAGE_SIZE.table)
+  const pager = (
+    <Pagination
+      className="mt-3"
+      page={page}
+      pages={pageCount(total, PAGE_SIZE.table)}
+      total={total}
+      pageSize={PAGE_SIZE.table}
+      href={(p) => pageHref("/hr/incidents", { tab }, p)}
+      label={tab === "incidents" ? "Trang sự cố" : "Trang báo lỗi"}
+      unit={tab === "incidents" ? "sự cố" : "báo lỗi"}
+      hideSingle
+    />
+  )
   const [openCount, incidents, reports, people] = await Promise.all([
     countOpenErrorReports(db),
-    tab === "incidents" ? listIncidents(db, tz) : [],
-    tab === "incidents" ? [] : listErrorReports(db, tab === "handled"),
+    tab === "incidents" ? listIncidents(db, tz, page) : [],
+    tab === "incidents" ? [] : listErrorReports(db, tab === "handled", page),
     tab === "incidents" ? db.user.findMany({ where: { attendanceExempt: false }, orderBy: { fullName: "asc" }, select: { id: true, fullName: true } }) : [],
   ])
 
@@ -97,6 +115,7 @@ export default async function IncidentsPage({ searchParams }: PageProps<"/hr/inc
                   ))}
                 </ul>
               )}
+              {pager}
             </CardContent>
           </Card>
         </div>
@@ -126,6 +145,7 @@ export default async function IncidentsPage({ searchParams }: PageProps<"/hr/inc
                 ))}
               </ul>
             )}
+            {pager}
           </CardContent>
         </Card>
       )}

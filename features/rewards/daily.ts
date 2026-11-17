@@ -8,6 +8,7 @@ import type { db } from "@/lib/db"
 import type { Tx } from "@/lib/transaction"
 import { capAmount, drawBox, overtimeDelta } from "./engine/points"
 import type { BoxTierValue } from "./engine/rules"
+import { bonusPoints } from "./engine/streak"
 import { award, dayTotal, monthEarned } from "./ledger"
 import { ruleSetFor } from "./rules"
 import { payMilestones } from "./streak"
@@ -152,15 +153,19 @@ export type BoxSummary = {
   credited: number
 }
 
-/** Điểm của một ngày công cho biên nhận (SCR-003) và trang chủ: hộp, dư công, mốc chuỗi đạt trong ngày. */
+/**
+ * Điểm của một ngày công cho biên nhận (SCR-003) và trang chủ: hộp, dư công, điểm chuỗi trong ngày. `milestones[].bonus`:
+ * ngày đó trùng mốc thưởng (5 / 10 / 15 / 20 …) — biên nhận chúc mừng; còn lại là điểm chuỗi mỗi ngày (quy tắc v2).
+ */
 export async function dayRewards(client: Client, userId: string, date: string) {
-  const [box, txs] = await Promise.all([
+  const [box, txs, rules] = await Promise.all([
     client.rewardBox.findUnique({ where: { userId_workDate: { userId, workDate: toDate(date) } }, include: { transaction: true } }),
     client.pointTransaction.findMany({
       where: { userId, workDate: toDate(date), source: { in: ["OVERTIME", "STREAK"] } },
       orderBy: { createdAt: "asc" },
       select: { source: true, amount: true, streakLevel: true, reason: true },
     }),
+    ruleSetFor(client, date).catch(() => null),
   ])
   const overtime = txs.filter((t) => t.source === "OVERTIME")
   return {
@@ -174,7 +179,10 @@ export async function dayRewards(client: Client, userId: string, date: string) {
     overtime: overtime.length ? { points: overtime.reduce((s, t) => s + t.amount, 0), capped: overtime.some((t) => !!t.reason) } : null,
     milestones: txs
       .filter((t) => t.source === "STREAK")
-      .map((t) => ({ level: t.streakLevel!, amount: t.amount, capped: !!t.reason })),
+      .map((t) => ({
+        level: t.streakLevel!, amount: t.amount, capped: !!t.reason,
+        bonus: rules ? bonusPoints(t.streakLevel!, rules.config) > 0 : true,
+      })),
   }
 }
 

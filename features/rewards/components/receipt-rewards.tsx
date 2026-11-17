@@ -47,7 +47,7 @@ export function ReceiptRewards({
   kind: "IN" | "OUT"
   workday: boolean
   rewards: DayRewards
-  streak: Pick<StreakView, "current" | "next" | "brokeToday">
+  streak: Pick<StreakView, "current" | "started" | "startDays" | "next" | "brokeToday">
 }) {
   const { box, overtime, milestones } = rewards
 
@@ -61,14 +61,21 @@ export function ReceiptRewards({
         </p>
       )}
 
+      {/* PO 17/11 (v2): mỗi ngày của chuỗi đã bắt đầu có điểm — dòng gọn; ngày trùng mốc 5 / 10 / 15 / 20 mới chúc mừng to */}
       {kind === "OUT" &&
-        milestones.map((m) => (
-          <div key={m.level} className="relative flex flex-col items-center gap-0.5 rounded-2xl border border-reward/40 bg-reward/10 px-5 py-3">
-            <Confetti />
-            <span className="text-lg font-bold text-reward">🔥 Mốc {m.level} ngày đúng giờ!</span>
-            <span className="text-2xl font-extrabold text-reward tabular-nums">+{formatPoints(m.amount)} điểm</span>
-          </div>
-        ))}
+        milestones.map((m) =>
+          m.bonus ? (
+            <div key={m.level} className="relative flex flex-col items-center gap-0.5 rounded-2xl border border-reward/40 bg-reward/10 px-5 py-3">
+              <Confetti />
+              <span className="text-lg font-bold text-reward">🔥 Mốc {m.level} ngày đúng giờ!</span>
+              <span className="text-2xl font-extrabold text-reward tabular-nums">+{formatPoints(m.amount)} điểm</span>
+            </div>
+          ) : (
+            <p key={m.level} className="flex items-center gap-1.5 font-semibold text-reward">
+              <Flame className="size-5" aria-hidden /> +{formatPoints(m.amount)} điểm chuỗi
+            </p>
+          ),
+        )}
 
       {(box?.totalCapped || overtime?.capped || milestones.some((m) => m.capped)) && (
         <p className="text-sm text-muted-foreground">{MSG_TOTAL_CAP} — phần vượt không được cộng.</p>
@@ -77,11 +84,11 @@ export function ReceiptRewards({
       {/* Chuỗi 0 ngày không hiện — chỉ thêm chữ, không thêm thông tin */}
       {workday && streak.current > 0 && (
         <p className="flex items-center gap-1.5 text-sm font-semibold text-reward">
-          <Flame className="size-4" aria-hidden /> {streak.current} ngày đúng giờ
-          {streak.next && streak.current > 0 && (
-            <span className="font-normal text-muted-foreground">
-              · còn {streak.next.remaining} ngày tới mốc {streak.next.level}
-            </span>
+          <Flame className="size-4" aria-hidden /> {streak.current} ngày đúng giờ liên tiếp
+          {!streak.started ? (
+            <span className="font-normal text-muted-foreground">· thêm {streak.startDays - streak.current} ngày để bắt đầu chuỗi</span>
+          ) : (
+            streak.next && <span className="font-normal text-muted-foreground">· còn {streak.next.remaining} ngày tới mốc {streak.next.level}</span>
           )}
         </p>
       )}

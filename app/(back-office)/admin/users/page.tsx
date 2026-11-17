@@ -7,6 +7,8 @@ import { UserRolesForm } from "@/features/identity/components/user-roles-form"
 import { requirePermission } from "@/lib/auth"
 import { ASSIGNABLE_ROLES, ROLE_HINTS, ROLE_LABELS } from "@/lib/rbac"
 import { cn } from "@/lib/utils"
+import { Pagination } from "@/components/pagination"
+import { PAGE_SIZE, pageHref, pageParam, paginate } from "@/lib/pagination"
 
 export const metadata: Metadata = { title: "Người dùng & vai trò" }
 
@@ -22,7 +24,10 @@ export default async function UsersPage({ searchParams }: PageProps<"/admin/user
   const filter: Filter = ASSIGNABLE_ROLES.find((r) => r === sp.role) ?? "all"
   const users = await listUsers()
   const count = (r: Filter) => (r === "all" ? users.length : users.filter((u) => u.roles.some((x) => x.role === r)).length)
-  const rows = filter === "all" ? users : users.filter((u) => u.roles.some((x) => x.role === filter))
+  const filtered = filter === "all" ? users : users.filter((u) => u.roles.some((x) => x.role === filter))
+  // 20 người / trang (quy ước lib/pagination.ts); đổi vai trò lọc → về trang 1
+  const list = paginate(filtered, pageParam(sp.page), PAGE_SIZE.table)
+  const rows = list.items
 
   return (
     <div className="flex flex-col gap-4">
@@ -74,6 +79,17 @@ export default async function UsersPage({ searchParams }: PageProps<"/admin/user
               <UserRolesForm key={u.roles.map((r) => r.role).sort().join()} userId={u.id} initial={u.roles.map((r) => r.role)} isSelf={u.id === me.id} />
             </div>
           ))}
+          <Pagination
+            className="mt-1"
+            page={list.page}
+            pages={list.pages}
+            total={list.total}
+            pageSize={list.pageSize}
+            href={(p) => pageHref("/admin/users", { role: filter === "all" ? undefined : filter }, p)}
+            label="Trang người dùng"
+            unit="người"
+            hideSingle
+          />
         </CardContent>
       </Card>
     </div>

@@ -4,6 +4,7 @@ import type { db } from "@/lib/db"
 import { AppError } from "@/lib/errors"
 import type { Prisma } from "@/lib/generated/prisma/client"
 import type { Tx } from "@/lib/transaction"
+import { PAGE_SIZE } from "@/lib/pagination"
 
 /**
  * MOD-02 — báo lỗi chấm công (FR-029; API-027, API-028; PER-020). Nhân viên gửi mô tả + ảnh chụp thông tin thiết bị
@@ -40,11 +41,11 @@ export async function markErrorReportHandled(tx: Tx, actor: Actor, id: string) {
   return { handled: true }
 }
 
-/** API-028 listErrorReports — chưa xử lý trước, mới nhất trước. */
-export async function listErrorReports(client: Client, handled: boolean) {
+/** API-028 listErrorReports — theo tab (chưa xử lý / đã xử lý), mới nhất trước, 20 dòng / trang (lib/pagination.ts). */
+export async function listErrorReports(client: Client, handled: boolean, page = 1) {
   return client.errorReport.findMany({
     where: { handledAt: handled ? { not: null } : null },
-    orderBy: { createdAt: "desc" }, take: 50,
+    orderBy: { createdAt: "desc" }, skip: (page - 1) * PAGE_SIZE.table, take: PAGE_SIZE.table,
     select: {
       id: true, message: true, lastErrorCode: true, clientInfo: true, createdAt: true, handledAt: true,
       user: { select: { id: true, fullName: true, email: true } }, handledBy: { select: { fullName: true } },
@@ -53,3 +54,7 @@ export async function listErrorReports(client: Client, handled: boolean) {
 }
 
 export const countOpenErrorReports = (client: Client) => client.errorReport.count({ where: { handledAt: null } })
+
+/** Số báo lỗi theo tab (phân trang). */
+export const countErrorReports = (client: Client, handled: boolean) =>
+  client.errorReport.count({ where: { handledAt: handled ? { not: null } : null } })

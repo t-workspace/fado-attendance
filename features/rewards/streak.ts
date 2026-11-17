@@ -3,9 +3,9 @@ import { computeDays, firstDayOf } from "@/features/attendance/days"
 import { addDays, isoWeekday, isWeekend } from "@/features/attendance/engine/workday"
 import type { db } from "@/lib/db"
 import type { Tx } from "@/lib/transaction"
-import { computeStreak, milestonePoints, nextMilestone, unpaidMilestones, type StreakMark, type StreakResult } from "./engine/streak"
+import { computeStreak, nextMilestone, streakStarted, unpaidMilestones, type StreakMark, type StreakResult } from "./engine/streak"
 import { award } from "./ledger"
-import { ruleSetFor } from "./rules"
+import { ruleSetFor, ruleTimeline } from "./rules"
 
 /**
  * FR-016 — chuỗi đúng giờ tính khi đọc từ ngày công (ADR-007) và trả mốc còn thiếu (BR-014).
@@ -16,17 +16,17 @@ type Client = Tx | typeof db
 /** Giới hạn số ngày duyệt ngược khi tính chuỗi (đủ cho > 1 năm) */
 const LOOKBACK_DAYS = 400
 const toDate = (ymd: string) => new Date(`${ymd}T00:00:00.000Z`)
-const toYmd = (d: Date) => d.toISOString().slice(0, 10)
 
 export async function streakFor(client: Client, input: { userId: string; today: string; timeZone: string }) {
-  const rules = await ruleSetFor(client, input.today)
-  const first = await firstDayOf(client, input.userId)
+  const [rules, timeline, first] = await Promise.all([ruleSetFor(client, input.today), ruleTimeline(client), firstDayOf(client, input.userId)])
   const from = first && first > addDays(input.today, -LOOKBACK_DAYS) ? first : addDays(input.today, -LOOKBACK_DAYS)
   const days = first ? await computeDays(client, { ...input, from, to: input.today }) : []
-  return { streak: computeStreak(days, rules.config), config: rules.config }
+  // Ngày có chấm vào (để dải T2–T7 phân biệt "đã chấm nhưng đứt chuỗi" với "không chấm")
+  const checked = new Set(days.filter((d) => d.inAt).map((d) => d.date))
+  return { streak: computeStreak(days, timeline), config: rules.config, checked }
 }
 
-/** BR-014 — ghi giao dịch mốc còn thiếu của chuỗi hiện tại (gọi sau `lockUser`). Trả các mốc vừa ghi. */
+/** BR-014 — ghi giao dịch điểm chuỗi còn thiếu của chuỗi hiện tại (mỗi ngày từ ngày thứ 3 + thưởng mốc — quy tắc v2) (gọi sau `lockUser`). Trả các mốc vừa ghi. */
 export async function payMilestones(tx: Tx, input: { userId: string; today: string; timeZone: string }) {
   const { streak } = await streakFor(tx, input)
   if (!streak.reached.length || !streak.startDate) return []
@@ -45,46 +45,45 @@ export async function payMilestones(tx: Tx, input: { userId: string; today: stri
   return out
 }
 
-export type StripCell = { date: string; mark: StreakMark | "future" | "none" | "off" }
+/** `checked`: có chấm nhưng đứt chuỗi (đi muộn, thiếu giờ); `missed`: ngày làm việc không chấm (PO 17/11 — bỏ dấu ✕) */
+export type StripMark = Exclude<StreakMark, "break"> | "checked" | "missed" | "future" | "none" | "off"
+/** `streak`: số ngày chuỗi sau ngày đó (ô 🔥 — đúng giờ hoặc giữ chuỗi) */
+export type StripCell = { date: string; mark: StripMark; streak?: number }
 
 /**
- * Dải T2–T7 của 2 tuần gần nhất (STYLE_DESIGN §6: ✓ đúng giờ, ● giữ chuỗi, ✕ đứt, trống tương lai).
+ * Dải T2–T7 của 2 tuần gần nhất (STYLE_DESIGN §9.2, PO 17/11): 🔥 đúng giờ (cộng chuỗi), ● giữ chuỗi, ✓ đã chấm nhưng đứt chuỗi,
+ * vòng trống = không chấm, nét đứt = chưa tới. Không dùng dấu ✕ (dễ hiểu nhầm là nghỉ / vi phạm).
  * Thứ 7 trước 14/11/2026 là ngày nghỉ (BR-009 sửa 14/11, M12-01) → ô "off".
  */
-export function weekStrip(streak: Pick<StreakResult, "marks">, today: string): StripCell[][] {
+export function weekStrip(streak: Pick<StreakResult, "marks"> & Partial<Pick<StreakResult, "runs">>, today: string, checked: ReadonlySet<string> = new Set()): StripCell[][] {
   const monday = addDays(today, -(isoWeekday(today) - 1))
   return [addDays(monday, -7), monday].map((start) =>
     [0, 1, 2, 3, 4, 5].map((i) => {
       const date = addDays(start, i)
       if (isWeekend(date)) return { date, mark: "off" as const }
-      return { date, mark: date > today ? "future" : (streak.marks.get(date) ?? "none") }
+      if (date > today) return { date, mark: "future" as const }
+      const mark = streak.marks.get(date) ?? "none"
+      if (mark === "break") return { date, mark: checked.has(date) ? ("checked" as const) : ("missed" as const) }
+      const run = streak.runs?.get(date)
+      return run !== undefined && (mark === "on" || mark === "hold") ? { date, mark, streak: run } : { date, mark }
     }),
   )
 }
 
 /** Dữ liệu hiển thị chuỗi (SCR-002, SCR-006 — API-017, API-036). */
 export async function streakView(client: Client, input: { userId: string; today: string; timeZone: string }) {
-  const { streak, config } = await streakFor(client, input)
-  const lastPaid = await client.pointTransaction.findFirst({
-    where: { userId: input.userId, source: "STREAK" },
-    orderBy: { createdAt: "desc" },
-    select: { streakLevel: true, workDate: true, amount: true },
-  })
-  // Mức mốc gần nhất ≤ chuỗi hiện tại (cho thanh tiến tới mốc kế tiếp)
-  let prevLevel = 0
-  for (let l = streak.current; l > 0 && l > streak.current - config.streakCycle; l--) {
-    if (milestonePoints(l, config) !== null) {
-      prevLevel = l
-      break
-    }
-  }
+  const { streak, config, checked } = await streakFor(client, input)
   return {
     current: streak.current,
-    prevLevel,
+    /** Chuỗi đã bắt đầu (🔥 sau tên, ngày được cộng điểm) — PO 17/11: từ ngày đúng giờ liên tiếp thứ `startDays` */
+    started: streakStarted(streak.current, config),
+    startDays: config.streakStartDays,
+    /** Điểm mỗi ngày khi chuỗi đã bắt đầu (0 = quy tắc v1, chỉ thưởng mốc) */
+    dailyPoints: config.streakDailyPoints,
+    /** Thưởng mốc kế tiếp (5 / 10 / 15 / 20 …) */
     next: nextMilestone(streak.current, config),
-    strip: weekStrip(streak, input.today),
+    strip: weekStrip(streak, input.today, checked),
     brokeToday: streak.brokeToday,
-    lastMilestone: lastPaid ? { level: lastPaid.streakLevel!, date: toYmd(lastPaid.workDate!), amount: lastPaid.amount } : null,
   }
 }
 

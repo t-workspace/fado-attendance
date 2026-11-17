@@ -89,6 +89,8 @@ Câu không rõ ý thì hỏi lại một câu kèm 2–3 lựa chọn, không �
 
 ## 8. Default Engineering Standards
 
+- **Phân trang bắt buộc** cho mọi danh sách có thể dài ra (PO 17/11/2026): dùng `lib/pagination.ts` (`PAGE_SIZE`, `pageParam`, `pageWindow`, `paginate`, `pageHref`) và component `components/pagination.tsx`; trang trên URL `?page=N`; không cắt cứng `take: N`. Chi tiết: STYLE_DESIGN §6, SYSTEM_DESIGN §6.6.
+
 Áp dụng khi `SYSTEM_DESIGN.md` §6 không quy định khác.
 
 - Web app hoặc PWA; responsive, mobile-first.

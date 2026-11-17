@@ -14,16 +14,16 @@ const percent = (r: number) => `${Math.round(r * 100)}%`
  * FR-017 — quy cách xét hạng chuyên cần, mở từ nút (i) trên thẻ hạng (PO 16/11: thẻ gọn, chi tiết để trong sheet).
  * Số liệu lấy từ bộ quy tắc điểm đang áp dụng — đổi cấu hình là nội dung đổi theo.
  */
-export function TierRulesSheet({ tiers, minDays }: { tiers: Record<TierLevel, TierRule>; minDays: number }) {
+export function TierRulesSheet({ tiers, minDays, noAbsence }: { tiers: Record<TierLevel, TierRule>; minDays: number; noAbsence: boolean }) {
   return (
     <Sheet>
-      <SheetTrigger render={<Button variant="ghost" size="icon" aria-label="Cách xét hạng chuyên cần" className="-my-2 -mr-2 size-10 rounded-full text-muted-foreground" />}>
+      <SheetTrigger render={<Button variant="ghost" size="icon" aria-label="Cách xét chuyên cần tháng" className="-my-2 -mr-2 size-10 rounded-full text-muted-foreground" />}>
         <Info aria-hidden />
       </SheetTrigger>
       <SheetContent side="bottom" className="mx-auto max-w-[480px] rounded-t-2xl pb-6">
         <SheetHeader>
-          <SheetTitle className="text-lg">Cách xét hạng chuyên cần</SheetTitle>
-          <SheetDescription>Tỉ lệ = ngày Đúng giờ / ngày phải đi làm trong tháng.</SheetDescription>
+          <SheetTitle className="text-lg">Chuyên cần tháng</SheetTitle>
+          <SheetDescription>% đúng giờ = ngày Đúng giờ / ngày phải đi làm trong tháng. Khác với Chuỗi 🔥 (đếm ngày liên tiếp).</SheetDescription>
         </SheetHeader>
         <div className="flex flex-col gap-4 px-4">
           <ul className="flex flex-col divide-y rounded-xl border">
@@ -45,9 +45,9 @@ export function TierRulesSheet({ tiers, minDays }: { tiers: Record<TierLevel, Ti
             })}
           </ul>
           <ul className="flex list-disc flex-col gap-1.5 pl-5 text-sm text-muted-foreground">
-            <li>Không có ngày vắng (V) trong tháng.</li>
+            {noAbsence && <li>Không có ngày vắng (V) trong tháng.</li>}
             <li>Ít nhất {minDays} ngày phải đi làm.</li>
-            <li>Nghỉ phép, công tác, lễ không tính vào ngày phải đi làm.</li>
+            <li>Nghỉ phép, công tác, WFH, lễ, ngày sự cố không tính vào ngày phải đi làm.</li>
             <li>Điểm cộng vào ví khi chốt tháng.</li>
           </ul>
         </div>

@@ -8,6 +8,7 @@ import { AppError } from "@/lib/errors"
 import { lockUser, type Tx } from "@/lib/transaction"
 import { vndPerPoint } from "./catalog"
 import { DAILY_LIMIT, pointsFor, redeemError, VOUCHER_MINUTES } from "./engine"
+import { PAGE_SIZE } from "@/lib/pagination"
 
 /**
  * FR-040 — phiếu đổi quà (API-049 tạo, API-050 quầy xác nhận; BR-029). Phiếu giữ điểm 15 phút: khả dụng = số dư − điểm
@@ -200,10 +201,19 @@ export async function confirmRedemption(tx: Tx, actor: { id: string }, id: strin
   return counterView(row, now)
 }
 
-/** Phiếu quầy đã giao hôm nay (SCR-022). */
-export async function deliveredToday(client: Client, today: string) {
+/** Số phiếu + tổng điểm đã giao hôm nay (tiêu đề và phân trang SCR-022). */
+export async function deliveredTodayStats(client: Client, today: string) {
+  const r = await client.redemption.aggregate({
+    where: { status: "DELIVERED", localDate: toDate(today) }, _count: { _all: true }, _sum: { pointsSnapshot: true },
+  })
+  return { count: r._count._all, points: r._sum.pointsSnapshot ?? 0 }
+}
+
+/** Phiếu quầy đã giao hôm nay (SCR-022), mới nhất trước, 20 phiếu / trang (lib/pagination.ts). */
+export async function deliveredToday(client: Client, today: string, page = 1) {
   const rows = await client.redemption.findMany({
-    where: { status: "DELIVERED", localDate: toDate(today) }, orderBy: { confirmedAt: "desc" }, take: 100,
+    where: { status: "DELIVERED", localDate: toDate(today) }, orderBy: { confirmedAt: "desc" },
+    skip: (page - 1) * PAGE_SIZE.table, take: PAGE_SIZE.table,
     include: { user: { select: { fullName: true } } },
   })
   return rows.map((r) => ({ id: r.id, itemName: r.itemName, points: r.pointsSnapshot, person: r.user.fullName, confirmedAt: r.confirmedAt!.toISOString() }))

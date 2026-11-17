@@ -25,15 +25,24 @@ export const rewardConfigSchema = z.object({
   overtimeBrackets: z.array(z.object({ minMinutes: int(24 * 60).min(1), points: int().min(1) })).min(1).max(10),
   overtimeDailyCap: int(),
   overtimeMonthlyCap: int(),
-  /** Mốc chuỗi (A.4) trong một chu kỳ `streakCycle` ngày; sau chu kỳ đầu lặp lại (25 → mốc 5…) */
+  /** Thưởng mốc chuỗi (A.4) trong một chu kỳ `streakCycle` ngày; sau chu kỳ đầu lặp lại (25 → mốc 5…) */
   streakMilestones: z.array(z.object({ days: int(366).min(1), points: int().min(1) })).min(1).max(20),
   streakCycle: int(366).min(1),
-  /** Hạng tháng (A.7) — dùng ở M5 */
+  /**
+   * PO 17/11 (v2): chuỗi "bắt đầu" từ ngày đúng giờ liên tiếp thứ `streakStartDays`; từ ngày đó **mỗi ngày** cộng
+   * `streakDailyPoints` (cộng thêm thưởng mốc nếu trùng mốc). Mặc định = cách tính v1 (chỉ thưởng mốc) để phiên bản cũ
+   * trong database vẫn đọc đúng.
+   */
+  streakStartDays: int(30).min(1).default(1),
+  streakDailyPoints: int().default(0),
+  /** Hạng tháng (A.7) */
   tiers: z.object({
     DIAMOND: z.object({ minRate: z.number().min(0).max(1), maxCorrections: int().nullable(), points: int() }),
     GOLD: z.object({ minRate: z.number().min(0).max(1), maxCorrections: int().nullable(), points: int() }),
     SILVER: z.object({ minRate: z.number().min(0).max(1), maxCorrections: int().nullable(), points: int() }),
   }),
+  /** v1: có ngày Vắng (V) là không xét hạng. v2 (PO 17/11): `false` — chỉ xét tỉ lệ đúng giờ, ngày vắng là ngày không đúng giờ */
+  tierNoAbsence: z.boolean().default(true),
   tierMinDays: int(31),
   firstMonthMinDays: int(31),
   /** 1 điểm ≈ bao nhiêu đồng (A.8) */
@@ -55,13 +64,14 @@ export const HARD_LIMITS = {
   overtimeDaily: 15,
   overtimeMonthly: 200,
   milestonePoints: 500,
+  streakDailyPoints: 20,
   cycleTotal: 1_000,
   tierPoints: 300,
   totalMonthly: 1_500,
 } as const
 
-/** Quy tắc v1 — PROPOSAL Phụ lục A.4–A.7, A.12 (seed trong migration `reward_rules_ledger`). */
-export const DEFAULT_RULES: RewardConfig = {
+/** Quy tắc v1 — PROPOSAL Phụ lục A.4–A.7, A.12 (seed trong migration `reward_rules_ledger`, hiệu lực 01/11 → 17/11/2026). */
+export const RULES_V1: RewardConfig = {
   boxTiers: [
     { tier: "COMMON", min: 2, max: 4, weight: 7000 },
     { tier: "GOOD", min: 5, max: 8, weight: 2500 },
@@ -85,15 +95,43 @@ export const DEFAULT_RULES: RewardConfig = {
     { days: 20, points: 300 },
   ],
   streakCycle: 20,
+  streakStartDays: 1,
+  streakDailyPoints: 0,
   tiers: {
     DIAMOND: { minRate: 1, maxCorrections: 0, points: 200 },
     GOLD: { minRate: 0.95, maxCorrections: 1, points: 120 },
     SILVER: { minRate: 0.85, maxCorrections: null, points: 50 },
   },
+  tierNoAbsence: true,
   tierMinDays: 10,
   firstMonthMinDays: 8,
   pointValueVnd: 100,
   totalMonthlyCap: 1_500,
+}
+
+/**
+ * Quy tắc v2 — PO 17/11/2026 (seed trong migration `reward_rules_v2`, hiệu lực từ 18/11/2026); quy tắc đang áp dụng.
+ * Chuỗi: từ ngày đúng giờ liên tiếp thứ 3, mỗi ngày +10; thêm thưởng mốc 5 / 10 / 15 / 20 ngày = 50 / 100 / 150 / 200, lặp mỗi
+ * 20 ngày (một vòng ≈ 680, gần ngân sách v1 = 650). Hạng tháng: chỉ xét tỉ lệ đúng giờ — 💎 ≥ 90%, 🥇 ≥ 80%, 🥈 ≥ 70%;
+ * không còn điều kiện "không vắng", không giới hạn bù công (ngày vắng / bù công đã là ngày không đúng giờ).
+ */
+export const DEFAULT_RULES: RewardConfig = {
+  ...RULES_V1,
+  streakMilestones: [
+    { days: 5, points: 50 },
+    { days: 10, points: 100 },
+    { days: 15, points: 150 },
+    { days: 20, points: 200 },
+  ],
+  streakCycle: 20,
+  streakStartDays: 3,
+  streakDailyPoints: 10,
+  tiers: {
+    DIAMOND: { minRate: 0.9, maxCorrections: null, points: 200 },
+    GOLD: { minRate: 0.8, maxCorrections: null, points: 120 },
+    SILVER: { minRate: 0.7, maxCorrections: null, points: 50 },
+  },
+  tierNoAbsence: false,
 }
 
 /** Kỳ vọng điểm hộp mỗi ngày đúng giờ = Σ xác suất × trung bình khoảng (A.5: ≈ 4,5). */
@@ -101,9 +139,10 @@ export function expectedBoxPoints(c: Pick<RewardConfig, "boxTiers">): number {
   return c.boxTiers.reduce((s, t) => s + (t.weight / WEIGHT_TOTAL) * ((t.min + t.max) / 2), 0)
 }
 
-/** Tổng điểm mốc trong một chu kỳ (A.4: 650). */
-export function cycleTotal(c: Pick<RewardConfig, "streakMilestones" | "streakCycle">): number {
-  return c.streakMilestones.filter((m) => m.days <= c.streakCycle).reduce((s, m) => s + m.points, 0)
+/** Tổng điểm chuỗi trong một chu kỳ = thưởng mốc + điểm mỗi ngày từ ngày bắt đầu (v1: 650; v2: 500 + 18 × 10 = 680). */
+export function cycleTotal(c: Pick<RewardConfig, "streakMilestones" | "streakCycle" | "streakStartDays" | "streakDailyPoints">): number {
+  const bonus = c.streakMilestones.filter((m) => m.days <= c.streakCycle).reduce((s, m) => s + m.points, 0)
+  return bonus + c.streakDailyPoints * Math.max(0, c.streakCycle - c.streakStartDays + 1)
 }
 
 const fmt = (n: number) => String(Math.round(n * 100) / 100).replace(".", ",")
@@ -147,10 +186,14 @@ export function checkRules(c: RewardConfig): string | null {
   if (days.some((d) => d > c.streakCycle)) return "Mốc chuỗi phải nằm trong một chu kỳ"
   const maxMilestone = Math.max(...c.streakMilestones.map((m) => m.points))
   if (maxMilestone > H.milestonePoints) return over(`một mốc chuỗi ≤ ${H.milestonePoints}`, maxMilestone)
+  if (c.streakStartDays > c.streakCycle) return "Ngày bắt đầu chuỗi phải nằm trong một chu kỳ"
+  if (c.streakDailyPoints > H.streakDailyPoints) return over(`điểm chuỗi mỗi ngày ≤ ${H.streakDailyPoints}`, c.streakDailyPoints)
   if (cycleTotal(c) > H.cycleTotal) return over(`tổng mốc một chu kỳ ≤ ${H.cycleTotal}`, cycleTotal(c))
 
   const maxTier = Math.max(c.tiers.DIAMOND.points, c.tiers.GOLD.points, c.tiers.SILVER.points)
   if (maxTier > H.tierPoints) return over(`hạng tháng ≤ ${H.tierPoints}`, maxTier)
+  const { DIAMOND, GOLD, SILVER } = c.tiers
+  if (!(DIAMOND.minRate >= GOLD.minRate && GOLD.minRate >= SILVER.minRate)) return "Ngưỡng hạng phải giảm dần: Kim cương ≥ Vàng ≥ Bạc"
   if (c.totalMonthlyCap > H.totalMonthly) return over(`tổng mọi nguồn ≤ ${H.totalMonthly} điểm/người/tháng`, c.totalMonthlyCap)
   return null
 }

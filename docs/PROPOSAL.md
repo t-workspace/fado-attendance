@@ -616,6 +616,8 @@ Chuỗi **luôn được tính lại từ dữ liệu ngày công**, không lưu
 
 Một chu kỳ 20 ngày đúng giờ liên tiếp = **650 điểm**. Thưởng tăng dần theo mốc (10 → 15 → 23 → 32 điểm/ngày) để người đang có chuỗi dài "tiếc" khi đứt — đây là động lực chính của thói quen.
 
+> **Sửa 17/11/2026 (PO — thay đổi mức Vừa §3.3; BRD 1.6, quy tắc điểm v2 hiệu lực 18/11/2026):** chuỗi **bắt đầu khi đạt 3 ngày đúng giờ liên tiếp**; từ ngày thứ 3, **mỗi ngày +10**, thêm thưởng mốc 5 → 50, 10 → 100, 15 → 150, 20 → 200, lặp chu kỳ 20 ngày. Một vòng 20 ngày = 500 + 18 × 10 = **680 điểm** (gần 650 cũ). Lý do: thưởng đều tay mỗi ngày dễ hiểu hơn (kiểu streak mạng xã hội — 🔥 + số chuỗi cạnh tên), không phải chờ 5 ngày mới thấy điểm. Ngày trước 18/11 giữ cách tính cũ (không áp dụng ngược).
+
 ### A.5 Điểm ngẫu nhiên (REQ-19)
 
 | Quy tắc      | Giá trị đề xuất                                                                                                           |
@@ -662,6 +664,8 @@ Ngày phải đi làm = ngày làm việc của tháng − nghỉ phép duyệt 
 | —            | Còn lại                         | 0                   |
 
 Điều kiện chung: **≥ 10 ngày phải đi làm** trong tháng mới xét hạng (tránh nghỉ phép gần hết tháng mà vẫn đạt Kim cương). Ý nghĩa: chuỗi phạt rất nặng một lần trượt; hạng tháng "tha" 1 lần trượt (Vàng) để người lỡ đứt chuỗi đầu tháng vẫn còn mục tiêu.
+
+> **Sửa 17/11/2026 (PO — BRD 1.6, quy tắc điểm v2, áp dụng từ lần chốt tháng 11/2026):** điều kiện cũ quá khó (một lần đi muộn mất Kim cương, một ngày vắng mất hạng cả tháng). Nay **chỉ xét tỉ lệ đúng giờ**: 💎 Kim cương ≥ 90% → 200 · 🥇 Vàng ≥ 80% → 120 · 🥈 Bạc ≥ 70% → 50; bỏ "không vắng" và giới hạn bù công (ngày vắng / bù công đã là ngày không Đúng giờ nên tự kéo tỉ lệ xuống). Ngày sự cố (·SC) không tính vào ngày phải đi làm (khớp A.14 "không mất điểm hạng"). Tháng 22 ngày: Kim cương ≥ 20 ngày, Vàng ≥ 18, Bạc ≥ 16. Vinh danh tháng (FR-051) = mọi người đạt Kim cương theo ngưỡng mới.
 
 ### A.8 Mô phỏng kinh tế điểm (hệ số 1 điểm ≈ 100 đ)
 

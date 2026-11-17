@@ -1,7 +1,6 @@
 import { headers } from "next/headers"
 import Link from "next/link"
 import { CalendarCheck, ChevronRight, Clock, House, Wifi, WifiOff } from "lucide-react"
-import { Avatar, AvatarFallback } from "@/components/ui/avatar"
 import { Badge } from "@/components/ui/badge"
 import { Card, CardContent } from "@/components/ui/card"
 import { getTodayStatus } from "@/features/attendance/check"
@@ -13,7 +12,12 @@ import { matchNetwork } from "@/features/attendance/networks"
 import { PolicyRequiredCard } from "@/features/policy/components/policy-required-card"
 import { WFH_PART_LABEL } from "@/features/requests/labels"
 import { policyStatus } from "@/features/policy/policy"
+import { HonorAvatar } from "@/features/rewards/components/honor-avatar"
 import { StreakCard } from "@/features/rewards/components/streak-card"
+import { initialsOf } from "@/features/rewards/engine/honors"
+import { isHonored } from "@/features/rewards/honors"
+import { PeriodStatsCard } from "@/features/attendance/components/period-stats-card"
+import { myPeriodStats } from "@/features/attendance/period-stats"
 import { TodayBox } from "@/features/rewards/components/today-box"
 import { requireUser } from "@/lib/auth"
 import { clientIpFrom } from "@/lib/client-ip"
@@ -42,10 +46,14 @@ export default async function HomePage() {
   const user = await requireUser()
   const h = await headers()
   const now = new Date()
-  const [today, network, policy] = await Promise.all([
+  const [today, network, policy, stats, honored] = await Promise.all([
     getTodayStatus(db, user.id, env.APP_TIMEZONE),
     matchNetwork(db, clientIpFrom(h.get("x-forwarded-for"), env.TRUSTED_PROXY_HOPS)),
     policyStatus(db, user.id, localDate(now, env.APP_TIMEZONE)),
+    // PO 17/11 — thống kê gọn kỳ công; lỗi không chặn trang Chấm công
+    myPeriodStats(db, { userId: user.id, today: localDate(now, env.APP_TIMEZONE), timeZone: env.APP_TIMEZONE }).catch(() => null),
+    // FR-051 — khung vinh danh trên avatar, đồng bộ với trang Tôi (SCR-009); lỗi không chặn trang Chấm công
+    isHonored(db, { userId: user.id, today: localDate(now, env.APP_TIMEZONE), timeZone: env.APP_TIMEZONE }).catch(() => false),
   ])
   const parts = new Intl.DateTimeFormat("vi-VN", {
     timeZone: env.APP_TIMEZONE,
@@ -80,9 +88,7 @@ export default async function HomePage() {
           aria-label="Mở trang Tôi"
           className="flex size-11 items-center justify-center rounded-full outline-none transition-opacity hover:opacity-80 focus-visible:ring-3 focus-visible:ring-ring/50"
         >
-          <Avatar className="size-10">
-            <AvatarFallback className="bg-primary/15 font-bold text-primary">{firstName?.[0] ?? "?"}</AvatarFallback>
-          </Avatar>
+          <HonorAvatar initials={initialsOf(user.fullName)} honored={honored} size="md" />
         </Link>
       </header>
 
@@ -212,6 +218,7 @@ export default async function HomePage() {
 
       {/* FR-016 — chuỗi đúng giờ, tính khi đọc từ ngày công */}
       <StreakCard streak={today.streak} today={localDate(now, env.APP_TIMEZONE)} />
+      {stats && !today.attendanceExempt && <PeriodStatsCard stats={stats} />}
     </>
   )
 }

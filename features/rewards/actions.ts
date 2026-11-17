@@ -11,6 +11,7 @@ import { Prisma } from "@/lib/generated/prisma/client"
 import { localDate } from "@/lib/time"
 import { withTransaction } from "@/lib/transaction"
 import { deleteGreeting as deleteG, upsertGreeting as upsertG, type GreetingRow } from "./greetings"
+import { setHonorHidden as setHidden } from "./honors"
 import { saveRewardRuleSet as saveRules, saveRuleSetSchema } from "./rules"
 import { adjustPoints as adjust, getWallet, type Wallet } from "./wallet"
 
@@ -105,6 +106,22 @@ export async function adjustPoints(input: z.input<typeof adjustSchema>): Promise
         console.error("audit", err),
       )
     }
+    if (invalid(e)) return invalidResult
+    return toActionError(e)
+  }
+}
+
+const honorSchema = z.object({ hidden: z.boolean() })
+
+/** API-066 setHonorHidden — FR-051, BR-037: mỗi người tự ẩn / hiện tên mình trên SCR-026 (không sửa được người khác). */
+export async function setHonorHidden(input: z.input<typeof honorSchema>): Promise<ActionResult<{ hidden: boolean }>> {
+  const actor = await requireUser()
+  try {
+    const v = honorSchema.parse(input)
+    const r = await setHidden(db, actor.id, v.hidden)
+    revalidatePath("/rewards/honors")
+    return { ok: true, data: r }
+  } catch (e) {
     if (invalid(e)) return invalidResult
     return toActionError(e)
   }

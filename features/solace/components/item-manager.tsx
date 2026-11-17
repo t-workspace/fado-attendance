@@ -12,6 +12,8 @@ import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetT
 import { upsertSolaceItem } from "../actions"
 import type { CatalogItem } from "../catalog"
 import { formatVnd, pointsFor } from "../engine"
+import { Pagination } from "@/components/pagination"
+import { PAGE_SIZE, paginate } from "@/lib/pagination"
 
 type Draft = { id?: string; name: string; price: string; isAddon: boolean; active: boolean }
 const EMPTY: Draft = { name: "", price: "", isAddon: false, active: true }
@@ -20,6 +22,7 @@ const EMPTY: Draft = { name: "", price: "", isAddon: false, active: true }
 export function ItemManager({ items, vndPerPoint }: { items: CatalogItem[]; vndPerPoint: number }) {
   const router = useRouter()
   const [q, setQ] = useState("")
+  const [page, setPage] = useState(1)
   const [draft, setDraft] = useState<Draft | null>(null)
   const [errors, setErrors] = useState<Record<string, string>>({})
   const [pending, start] = useTransition()
@@ -28,6 +31,8 @@ export function ItemManager({ items, vndPerPoint }: { items: CatalogItem[]; vndP
     const k = q.trim().toLowerCase()
     return items.filter((i) => !k || i.name.toLowerCase().includes(k))
   }, [items, q])
+  // 20 món / trang, trang là state (lọc tại trình duyệt — lib/pagination.ts); gõ tìm → về trang 1
+  const shown = paginate(list, page, PAGE_SIZE.table)
   const price = draft ? Number(draft.price.replace(/\D/g, "")) : 0
 
   function open(i?: CatalogItem) {
@@ -52,7 +57,7 @@ export function ItemManager({ items, vndPerPoint }: { items: CatalogItem[]; vndP
       <div className="flex gap-2">
         <div className="relative flex-1">
           <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden />
-          <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Tìm món…" className="pl-9" aria-label="Tìm món" />
+          <Input value={q} onChange={(e) => { setQ(e.target.value); setPage(1) }} placeholder="Tìm món…" className="pl-9" aria-label="Tìm món" />
         </div>
         <Button className="gap-1.5" onClick={() => open()}>
           <Plus aria-hidden /> Thêm món
@@ -71,7 +76,7 @@ export function ItemManager({ items, vndPerPoint }: { items: CatalogItem[]; vndP
             </tr>
           </thead>
           <tbody className="divide-y">
-            {list.map((i) => (
+            {shown.items.map((i) => (
               <tr key={i.id} className={i.active ? "" : "text-muted-foreground"}>
                 <td className="px-3 py-2">{i.name}</td>
                 <td className="px-3 py-2 text-right tabular-nums">{formatVnd(i.priceVnd)}</td>
@@ -93,6 +98,15 @@ export function ItemManager({ items, vndPerPoint }: { items: CatalogItem[]; vndP
           </tbody>
         </table>
       </div>
+      <Pagination
+        page={shown.page}
+        pages={shown.pages}
+        total={shown.total}
+        pageSize={shown.pageSize}
+        onPage={setPage}
+        label="Trang danh mục món"
+        unit="món"
+      />
 
       <Sheet open={!!draft} onOpenChange={(o) => !o && setDraft(null)}>
         <SheetContent className="w-full sm:max-w-md">

@@ -59,6 +59,8 @@ model User {
   headOfDepartments    Department[]          @relation("DepartmentHead")
   /// Ngày đăng nhập lần đầu (giờ VN). Chuỗi / hạng tính từ ngày chấm đầu tiên, không từ cột này (BR-015, PO chốt 13/11)
   firstSeenOn          DateTime              @default(now()) @map("first_seen_on") @db.Date
+  /// FR-051 / BR-037 — tự ẩn tên khỏi trang Vinh danh tháng (SCR-026). Mặc định hiện; chỉ chính người đó đổi
+  honorHidden          Boolean               @default(false) @map("honor_hidden")
   roles                UserRole[]            @relation("UserRoles")
   devices              Device[]              @relation("DeviceOwner")
   reviewedDevices      Device[]              @relation("DeviceReviewer")

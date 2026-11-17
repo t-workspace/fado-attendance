@@ -82,7 +82,7 @@ describe("BR-033 / BR-026 (sửa 16/11) — ngày WFH, công tác đã duyệt: 
         { ...base, credit: 1, date: "2026-11-17", status: "WFH" },
         { ...base, credit: 1, date: "2026-11-18", status: "ON_TIME" },
       ],
-      { streakMilestones: [{ days: 5, points: 20 }], streakCycle: 20 },
+      { streakMilestones: [{ days: 5, points: 20 }], streakCycle: 20, streakStartDays: 1, streakDailyPoints: 0 },
     )
     expect(s.current).toBe(2)
   })
@@ -100,5 +100,12 @@ describe("BR-009 sửa 14/11 — dải 🔥 T2–T7", () => {
     expect(strip[0]![5]).toEqual({ date: "2026-11-14", mark: "none" })
     expect(weekStrip({ marks: new Map() }, "2026-11-12")[0]![5]).toEqual({ date: "2026-11-07", mark: "off" })
     expect(strip[1]![5]).toEqual({ date: "2026-11-21", mark: "on" })
+  })
+
+  it("PO 17/11 — ngày đứt chuỗi: có chấm → ✓ \"checked\", không chấm → vòng trống \"missed\" (không còn ✕)", () => {
+    const marks = new Map([["2026-11-16", "break" as const], ["2026-11-17", "break" as const], ["2026-11-18", "on" as const]])
+    const week = weekStrip({ marks }, "2026-11-18", new Set(["2026-11-16", "2026-11-18"]))[1]!
+    expect(week.slice(0, 4).map((c) => c.mark)).toEqual(["checked", "missed", "on", "future"])
+    expect(week.some((c) => (c.mark as string) === "break")).toBe(false)
   })
 })

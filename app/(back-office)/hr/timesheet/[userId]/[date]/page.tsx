@@ -128,7 +128,7 @@ export default async function DayDetailPage({ params, searchParams }: PageProps<
             {rewards.overtime && <p>Dư công: +{rewards.overtime.points}</p>}
             {rewards.milestones.map((m) => (
               <p key={m.level}>
-                Mốc chuỗi {m.level}: +{m.amount}
+                Chuỗi 🔥 ngày {m.level}: +{m.amount}
               </p>
             ))}
           </div>

@@ -3,7 +3,6 @@ import Link from "next/link"
 import { ShieldCheck, Smartphone } from "lucide-react"
 import { cn } from "cn"
 import { Badge } from "@/components/ui/badge"
-import { buttonVariants } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { DeviceExceptionForm, RevokeExceptionButton } from "@/features/devices/components/device-exception-form"
 import { DeviceReviewActions } from "@/features/devices/components/device-review-actions"
@@ -19,6 +18,8 @@ import {
 import { requirePermission } from "@/lib/auth"
 import { env } from "@/lib/env"
 import { formatDateTime } from "@/lib/format"
+import { Pagination } from "@/components/pagination"
+import { PAGE_SIZE, pageHref, pageParam, paginate } from "@/lib/pagination"
 
 export const metadata: Metadata = { title: "Thiết bị & ngoại lệ" }
 
@@ -63,7 +64,7 @@ export default async function HrDevicesPage({ searchParams }: PageProps<"/hr/dev
   const me = await requirePermission("device.review")
   const sp = await searchParams
   const tab: TabKey = TABS.some((t) => t.key === sp.tab) ? (sp.tab as TabKey) : "pending"
-  const page = Math.max(1, Number(sp.page) || 1)
+  const page = pageParam(sp.page)
   const pendingCount = await countPendingDevices()
 
   return (
@@ -92,7 +93,7 @@ export default async function HrDevicesPage({ searchParams }: PageProps<"/hr/dev
         ))}
       </nav>
 
-      {tab === "exceptions" ? <ExceptionsTab /> : <DevicesTab status={tab === "pending" ? "PENDING" : "ACTIVE"} page={page} meId={me.id} tab={tab} />}
+      {tab === "exceptions" ? <ExceptionsTab page={page} /> : <DevicesTab status={tab === "pending" ? "PENDING" : "ACTIVE"} page={page} meId={me.id} tab={tab} />}
     </div>
   )
 }
@@ -119,29 +120,24 @@ async function DevicesTab({ status, page, meId, tab }: { status: "PENDING" | "AC
           ))}
         </CardContent>
       </Card>
-      {pages > 1 && (
-        <div className="flex items-center gap-2 text-sm">
-          {page > 1 && (
-            <Link className={buttonVariants({ variant: "outline", size: "sm" })} href={`/hr/devices?tab=${tab}&page=${page - 1}`}>
-              Trang trước
-            </Link>
-          )}
-          <span className="text-muted-foreground tabular-nums">
-            Trang {page}/{pages}
-          </span>
-          {page < pages && (
-            <Link className={buttonVariants({ variant: "outline", size: "sm" })} href={`/hr/devices?tab=${tab}&page=${page + 1}`}>
-              Trang sau
-            </Link>
-          )}
-        </div>
-      )}
+      <Pagination
+        page={Math.min(page, pages)}
+        pages={pages}
+        total={total}
+        pageSize={REVIEW_PAGE_SIZE}
+        href={(p) => pageHref("/hr/devices", { tab }, p)}
+        label="Trang thiết bị"
+        unit="thiết bị"
+      />
     </>
   )
 }
 
-async function ExceptionsTab() {
-  const [exceptions, users] = await Promise.all([listActiveDeviceExceptions(), listAttendanceUsers()])
+async function ExceptionsTab({ page }: { page: number }) {
+  const [all, users] = await Promise.all([listActiveDeviceExceptions(), listAttendanceUsers()])
+  // Ngoại lệ đang hiệu lực: 20 dòng / trang (lib/pagination.ts)
+  const list = paginate(all, page, PAGE_SIZE.table)
+  const exceptions = list.items
   return (
     <>
       <Card>
@@ -179,6 +175,17 @@ async function ExceptionsTab() {
                   <RevokeExceptionButton exceptionId={e.id} owner={e.user.fullName} />
                 </div>
               ))}
+              <Pagination
+                className="mt-1"
+                page={list.page}
+                pages={list.pages}
+                total={list.total}
+                pageSize={list.pageSize}
+                href={(p) => pageHref("/hr/devices", { tab: "exceptions" }, p)}
+                label="Trang ngoại lệ thiết bị"
+                unit="ngoại lệ"
+                hideSingle
+              />
             </CardContent>
           </Card>
         )}

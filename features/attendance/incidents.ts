@@ -9,6 +9,7 @@ import { DEFAULT_WORK_RULES, formatHm, minuteOfDay, type WorkRules } from "./eng
 import { isLocked, lockedThrough } from "./engine/timesheet"
 import { addDays, formatYmd, isYmd } from "./engine/workday"
 import { rulesFor } from "./work-rules"
+import { PAGE_SIZE } from "@/lib/pagination"
 
 /**
  * MOD-02 — sự cố chấm công + bù hàng loạt (FR-028, BR-024; API-026; SCR-014). Một transaction: tạo `incidents`
@@ -130,10 +131,13 @@ export async function createIncident(tx: Tx, actor: Actor, input: IncidentInput,
   return { incidentId: incident.id, affected: affected.length }
 }
 
-/** SCR-014 — sự cố gần đây (30 dòng). */
-export async function listIncidents(client: Client, timeZone: string) {
+/** SCR-014 — số sự cố (phân trang). */
+export const countIncidents = (client: Client) => client.incident.count()
+
+/** SCR-014 — sự cố mới nhất trước, 20 dòng / trang (quy ước lib/pagination.ts). */
+export async function listIncidents(client: Client, timeZone: string, page = 1) {
   const rows = await client.incident.findMany({
-    orderBy: { startsAt: "desc" }, take: 30,
+    orderBy: { startsAt: "desc" }, skip: (page - 1) * PAGE_SIZE.table, take: PAGE_SIZE.table,
     select: {
       id: true, startsAt: true, endsAt: true, scope: true, description: true, createdAt: true,
       createdBy: { select: { fullName: true } }, _count: { select: { users: true } },

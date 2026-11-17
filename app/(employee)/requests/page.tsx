@@ -9,7 +9,9 @@ import { RequestSummary } from "@/features/requests/components/request-item"
 import { PeriodLockedBadge } from "@/features/requests/components/period-locked-badge"
 import { isLocked } from "@/features/attendance/engine/timesheet"
 import { localDate } from "@/lib/time"
-import { approverOf, listMyRequests } from "@/features/requests/requests"
+import { approverOf, pageMyRequests } from "@/features/requests/requests"
+import { Pagination } from "@/components/pagination"
+import { pageHref, pageParam } from "@/lib/pagination"
 import { requireUser } from "@/lib/auth"
 import { db } from "@/lib/db"
 import { env } from "@/lib/env"
@@ -25,10 +27,13 @@ const NEW_BUTTONS = [
 ] as const
 
 /** SCR-008 — Đơn của tôi (UC-010, UC-015, UC-016 · FR-025, FR-026, FR-033, FR-034; BR-033 WFH; người duyệt BR-034). */
-export default async function MyRequestsPage() {
+export default async function MyRequestsPage({ searchParams }: PageProps<"/requests">) {
   const user = await requireUser()
   const today = localDate(new Date(), env.APP_TIMEZONE)
-  const [items, approver] = await Promise.all([listMyRequests(db, user.id), approverOf(db, user.id)])
+  const page = pageParam((await searchParams).page)
+  // 10 đơn / trang (quy ước lib/pagination.ts)
+  const [list, approver] = await Promise.all([pageMyRequests(db, user.id, page), approverOf(db, user.id)])
+  const items = list.items
 
   return (
     <>
@@ -67,6 +72,17 @@ export default async function MyRequestsPage() {
                 actions={r.status !== "PENDING" ? undefined : isLocked(r.fromDate, today) ? <PeriodLockedBadge /> : <CancelRequestButton kind={r.kind} id={r.id} />}
               />
             ))}
+            <Pagination
+              className="mt-1"
+              page={list.page}
+              pages={list.pages}
+              total={list.total}
+              pageSize={list.pageSize}
+              href={(p) => pageHref("/requests", {}, p)}
+              label="Trang đơn của tôi"
+              unit="đơn"
+              hideSingle
+            />
           </CardContent>
         </Card>
       )}

@@ -11,6 +11,8 @@ import { requirePermission } from "@/lib/auth"
 import { db } from "@/lib/db"
 import { findBackOfficeScreen } from "@/lib/navigation"
 import { cn } from "@/lib/utils"
+import { Pagination } from "@/components/pagination"
+import { PAGE_SIZE, pageHref, pageParam, paginate } from "@/lib/pagination"
 
 const screen = findBackOfficeScreen("/hr/employees")
 export const metadata: Metadata = { title: screen.title }
@@ -45,6 +47,8 @@ export default async function EmployeesPage({ searchParams }: PageProps<"/hr/emp
   const rows = all
     .filter((u) => (f === "pending" ? !u.onboardedAt : f === "no-device" ? u.onboardedAt && !u.hasDevice && !u.isBod : true))
     .filter((u) => !needle || [u.fullName, u.email, u.employeeCode ?? ""].some((s) => s.toLowerCase().includes(needle)))
+  // Lọc tại server rồi phân trang 20 người (quy ước lib/pagination.ts); đổi bộ lọc / tìm → về trang 1
+  const list = paginate(rows, pageParam(sp.page), PAGE_SIZE.table)
   const href = (key: FilterKey) => `/hr/employees?f=${key}${q ? `&q=${encodeURIComponent(q)}` : ""}`
 
   return (
@@ -90,7 +94,19 @@ export default async function EmployeesPage({ searchParams }: PageProps<"/hr/emp
               {q ? `Không có ai khớp "${q}".` : f === "pending" ? "Không còn ai chờ onboarding." : f === "no-device" ? "Mọi người đã đăng ký thiết bị." : "Chưa có ai."}
             </p>
           ) : (
-            <EmployeeList rows={rows} org={org} people={people} meId={me.id} />
+            <>
+              <EmployeeList rows={list.items} org={org} people={people} meId={me.id} />
+              <Pagination
+                className="mt-3"
+                page={list.page}
+                pages={list.pages}
+                total={list.total}
+                pageSize={list.pageSize}
+                href={(p) => pageHref("/hr/employees", { f, q }, p)}
+                label="Trang danh sách nhân viên"
+                unit="người"
+              />
+            </>
           )}
         </CardContent>
       </Card>

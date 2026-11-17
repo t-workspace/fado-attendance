@@ -1,7 +1,7 @@
 import Link from "next/link"
 import {
   Briefcase, CalendarClock, Camera, ChevronDown, CircleAlert, Clock, Fingerprint, Flame, Gift, House, LogIn, LogOut, ShieldCheck,
-  Smartphone, Wifi,
+  Smartphone, Trophy, Wifi,
 } from "lucide-react"
 import { Badge } from "@/components/ui/badge"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
@@ -237,7 +237,8 @@ export function AttendanceRulesGuide({ rules, timeZone }: { rules: WorkRules; ti
         <ul className="flex flex-col gap-3 text-sm">
           {[
             { icon: Gift, text: "Mỗi ngày làm việc tự chấm vào (có selfie) được mở một hộp quà." },
-            { icon: Flame, text: "Vào đúng giờ liên tiếp → chuỗi 🔥 và điểm mốc chuỗi." },
+            { icon: Flame, text: "Đúng giờ 3 ngày liên tiếp → bắt đầu chuỗi 🔥, mỗi ngày được cộng điểm, thêm thưởng mốc." },
+            { icon: Trophy, text: "Chuyên cần tháng theo % ngày đúng giờ: 🥈 ≥ 70%, 🥇 ≥ 80%, 💎 ≥ 90% (được vinh danh) — cộng điểm khi chốt tháng." },
             { icon: Clock, text: "Làm quá 8 tiếng có điểm dư công." },
             { icon: Camera, text: "Selfie không bắt buộc; có chụp thì chỉ HR xem, tự xoá sau 60 ngày." },
             { icon: Wifi, text: "App chỉ kiểm Wi-Fi văn phòng — không theo dõi vị trí." },

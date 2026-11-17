@@ -1,13 +1,13 @@
 ---
 title: BRD — Fado Attendance (Ứng dụng chấm công vui vẻ)
-version: 1.4
+version: 1.6
 status: Baseline
 scale: L (vượt ngưỡng L — 39 yêu cầu, 7 module)
 feasibility: "Phase 1: 65% · Vàng — Toàn bộ: 75% · Xanh"
 requester: Nguyễn Minh Thuận — Admin hệ thống (đồng thời là nhân viên chấm công)
 source_proposal: "PROPOSAL.md v1.0 — Verified 2026-11-12 bởi Nguyễn Minh Thuận (Technical Supporter)"
 created: 2026-11-12
-updated: 2026-11-16
+updated: 2026-11-17
 standard: FDVC-S04
 ---
 
@@ -164,7 +164,7 @@ standard: FDVC-S04
 | UC-004 | Chấm công ra | Nhân viên | FR-009, FR-010, FR-013, FR-015 | P0 | 1 |
 | UC-005 | Tính công & thành tích ngày | Hệ thống | FR-011, FR-016, FR-017 | P0 | 1 |
 | UC-006 | Chốt tháng | Hệ thống | FR-018 | P0 | 1 |
-| UC-007 | Xem ví điểm & thành tích | Nhân viên | FR-019, FR-016, FR-017 | P0 | 1 |
+| UC-007 | Xem ví điểm & thành tích | Nhân viên | FR-019, FR-016, FR-017, FR-051 | P0 | 1 |
 | UC-008 | Quản trị lịch, IP, quy tắc điểm, lời chúc | Admin | FR-012, FR-010, FR-020, FR-013 | P0 | 1 |
 | UC-009 | Xem nhật ký thao tác | Admin | FR-004 | P0 | 0 |
 | UC-010 | Đơn bù công | Nhân viên, Quản lý trực tiếp | FR-025, FR-026 | P0 | 2 |
@@ -312,7 +312,7 @@ standard: FDVC-S04
 | Kích hoạt | Chấm ra; duyệt đơn; khai báo sự cố; sửa lịch; mở lịch công/ví |
 | Preconditions | Có bản ghi chấm, đơn, lịch |
 | Postconditions | Trạng thái ngày, chuỗi, hạng tạm tính cập nhật; giao dịch điểm còn thiếu được ghi đúng một lần |
-| Truy vết | BO-01, BO-04 · FR-011, FR-016, FR-017 · BR-007, BR-008, BR-013 → BR-016, BR-031 · AC-027 → AC-035, AC-054 → AC-062 |
+| Truy vết | BO-01, BO-04 · FR-011, FR-016, FR-017 · BR-007, BR-008, BR-013 → BR-016, BR-031 · AC-027 → AC-035, AC-054 → AC-062, AC-139, AC-140 |
 
 *Main Flow:*
 1. Lấy bản ghi chấm, đơn đã duyệt, sự cố, lịch làm việc của người đó.
@@ -334,7 +334,7 @@ standard: FDVC-S04
 | Actor | Chính: Hệ thống |
 | Kích hoạt | Yêu cầu đầu tiên tới hệ thống sau khi hết tháng (lần đầu: 01/12/2026) |
 | Postconditions | Tháng được đánh dấu "Đã chốt"; điểm hạng được cộng đúng một lần |
-| Truy vết | BO-04 · FR-018 · BR-015 · AC-063 → AC-066 |
+| Truy vết | BO-04 · FR-018 · BR-015 · AC-063 → AC-066, AC-141, AC-142 |
 
 *Main Flow:* 1. Kiểm tháng trước đã chốt chưa (có khóa chống chạy song song). 2. Tính hạng từng người (BR-015). 3. Cộng điểm hạng. 4. Đánh dấu "Đã chốt". 5. (Mở rộng) Gửi chúc mừng Telegram.
 
@@ -350,7 +350,7 @@ standard: FDVC-S04
 |---|---|
 | Actor | Chính: Nhân viên |
 | Postconditions | Không đổi dữ liệu |
-| Truy vết | BO-05 · FR-019, FR-016, FR-017 · BR-017, BR-032 · AC-061, AC-062, AC-067, AC-068 |
+| Truy vết | BO-05 · FR-019, FR-016, FR-017, FR-051 · BR-017, BR-032, BR-037 · AC-061, AC-062, AC-067, AC-068, AC-135 → AC-138 |
 
 *Main Flow:* 1. Nhân viên mở "Thành tích". 2. Hệ thống hiện: số dư điểm và lịch sử từng giao dịch (nguồn, ngày); 🔥 chuỗi + lịch T2–T6 của 2 tuần gần nhất + mốc tiếp theo và điểm thưởng; hạng tháng tạm tính + "còn thiếu bao nhiêu ngày để lên hạng".
 
@@ -445,10 +445,11 @@ standard: FDVC-S04
 | FR-013 | Lời chúc sáng / tạm biệt | Câu chúc xoay vòng từ kho câu (Admin quản lý), có tên, chuỗi, điểm, giờ làm | REQ-18 | UC-003, UC-004, UC-008 | BO-05 | P0 | 1 |
 | FR-014 | Hộp điểm ngẫu nhiên + điểm treo | Server quay theo bảng xác suất khi chấm vào đúng giờ; điểm treo tới khi đủ công | REQ-19 | UC-003 | BO-04, BO-05 | P0 | 1 |
 | FR-015 | Điểm dư công | Tính khi chấm ra theo bậc thang, có trần ngày/tháng | REQ-20 | UC-004 | BO-05 | P0 | 1 |
-| FR-016 | Chuỗi đúng giờ + mốc thưởng | Đếm ngày đúng giờ liên tiếp, lịch 2 tuần, mốc 5/10/15/20 và chu kỳ 20 ngày | REQ-21 | UC-005, UC-007 | BO-04 | P0 | 1 |
-| FR-017 | Hạng chuyên cần tạm tính | Hiển thị hạng 💎/🥇/🥈 tạm tính và số ngày còn thiếu để lên hạng | REQ-22 | UC-005, UC-007 | BO-04 | P0 | 1 |
+| FR-016 | Chuỗi đúng giờ + mốc thưởng | Đếm ngày đúng giờ liên tiếp, lịch 2 tuần; **từ ngày thứ 3 là bắt đầu chuỗi, mỗi ngày được cộng điểm**, thêm thưởng mốc 5/10/15/20 và chu kỳ 20 ngày; 🔥 + số chuỗi sau tên ở trang Tôi (sửa 17/11, BRD 1.6) | REQ-21 | UC-005, UC-007 | BO-04 | P0 | 1 |
+| FR-017 | Hạng chuyên cần tạm tính | Hiển thị hạng 💎/🥇/🥈 tạm tính, **% đúng giờ** của tháng và số ngày còn thiếu để lên hạng / còn được lỡ để giữ hạng | REQ-22 | UC-005, UC-007 | BO-04 | P0 | 1 |
 | FR-018 | Chốt tháng & cộng điểm hạng | Chốt một lần sau khi hết tháng, cộng điểm hạng | REQ-22 | UC-006 | BO-04 | P0 | 1 |
 | FR-019 | Ví điểm | Số dư, lịch sử giao dịch (nguồn, ngày); sổ cái chỉ ghi thêm | REQ-23 | UC-007 | BO-05, BO-06 | P0 | 1 |
+| FR-051 | Vinh danh tháng (không xếp hạng) | Trang vinh danh: mọi người đạt 💎 Kim cương của tháng đã chốt gần nhất và của tháng này (tạm tính), xếp theo tên (ABC), không thứ hạng, không số liệu từng người; số liệu tập thể; mỗi người tự ẩn tên mình (BR-037). Đáp ứng đề thi "không so sánh hơn thua, hàng tháng tự vinh danh người chuyên cần nhất" | REQ-22, REQ-34 (phần trong app) | UC-007 | BO-05 | P0 | 1 |
 | FR-020 | Quy tắc điểm có giới hạn cứng | Quy tắc lưu trong database (seed trong hạn), có ngày hiệu lực; kiểm giới hạn cứng khi lưu; trần tổng 1.500/người/tháng | REQ-24 | UC-008 | BO-06 | P0 | 1 |
 
 **Module G — Thông báo Telegram (mở rộng)**
@@ -520,7 +521,7 @@ standard: FDVC-S04
 |---|---|---|---|
 | FR-008 | Chấm vào thành công | Biên nhận + lời chúc + hộp điểm ≤ 3 giây | Nhân viên — Telegram (nếu kết nối): "☀️ Chào buổi sáng … ✅ Chấm vào 08:21 · 🎁 +6 (treo) · 🔥 8 ngày" |
 | FR-009 | Chấm ra thành công | Lời tạm biệt, giờ làm, dư công, điểm cộng | Nhân viên — Telegram: "👋 Hẹn mai gặp lại! Ra 17:45 · 8h15 · ⏱ +2" |
-| FR-016 | Đạt mốc chuỗi | Hiệu ứng chúc mừng, +điểm | Nhân viên — Telegram: "🔥 10 ngày đúng giờ! +100 điểm" |
+| FR-016 | Đạt mốc chuỗi | Hiệu ứng chúc mừng, +điểm | Nhân viên — Telegram: "🔥 10 ngày đúng giờ! +110 điểm" |
 | FR-005 | Thiết bị chờ duyệt | "Đã gửi HR duyệt" | HR — trong app; Telegram (FR-038) |
 | FR-025, FR-033, FR-034 | Đơn mới | "Đã gửi" | Quản lý trực tiếp — trong app (số đếm menu); Telegram (FR-038) kèm nút mở đơn |
 | FR-026 | Đơn được duyệt / từ chối | Trạng thái đơn đổi | Người tạo — trong app; Telegram |
@@ -584,9 +585,9 @@ Mọi quyền được kiểm **phía server**, không chỉ ẩn nút (BR-032).
 | BR-010 | Hộp điểm ngẫu nhiên | Chỉ lần chấm vào hợp lệ đầu tiên, ngày làm việc, vào ≤ 09:00. Bảng mặc định: 2–4 (70%), 5–8 (25%), 10–15 (4,5%), Jackpot 50 (0,5%). Số ngẫu nhiên sinh ở server. Trần 150/người/tháng. Jackpot ≤ 1 lần/người/tháng, ≤ 5 lần/công ty/tháng | Khi chấm vào | Quay, điểm ở trạng thái Treo; cắt phần vượt trần | Đi muộn, ngày nghỉ, thiếu selfie (A-45), ngày nửa phép (A-37) → không quay | Đã có 148 điểm ngẫu nhiên trong tháng, quay ra 6 → chỉ ghi 2 | FR-014 |
 | BR-011 | Điểm treo | Điểm hộp chỉ cộng vào ví khi ngày đó đủ công | Khi chấm ra / tính công | Đủ công → cộng; thiếu công → hủy, báo nhân viên | Ngày được duyệt bù công do sự cố (SC) → giữ điểm treo [Giả định A-53] | Treo 6, ra 16:00 thiếu 60 phút → hủy 6 | FR-014 |
 | BR-012 | Điểm dư công | Phút dư = phút làm thực − 480. 0–10: 0; 11–30: 2; 31–60: 5; 61–90: 8; 91–120: 12; > 120: 12. Trần 12/ngày, 150/tháng. Chỉ ngày làm việc, vào/ra hợp lệ | Khi chấm ra | Ghi điểm theo bậc, cắt phần vượt trần | Ngày bù công, sự cố, nửa phép → 0 | Dư 10 → 0; dư 11 → 2; dư 75 → 8; dư 150 → 12 | FR-015 |
-| BR-013 | Chuỗi đúng giờ | Ngày Đúng giờ: +1. Giữ nguyên: T7, CN, lễ, nghỉ phép duyệt (cả hoặc nửa ngày, nửa còn lại ≥ 240 phút), công tác duyệt, sự cố. Bù công được duyệt (kể cả quên / hỏng máy): giữ, tối đa 2 lần/tháng, lần 3 → đứt. Đứt về 0: đi muộn, thiếu công, vắng, đơn bị từ chối. Chuỗi luôn **tính lại từ dữ liệu ngày công** | Khi tính công | Cập nhật chuỗi | Không có | Chuỗi 8, vắng ngày 9 → 0; ngày 9 sau đó được duyệt bù công → chuỗi tính lại 8 | FR-016 |
-| BR-014 | Mốc chuỗi | 5 → 50, 10 → 100, 15 → 200, 20 → 300; sau 20 lặp chu kỳ 20 ngày (25 → 50 … 40 → 300). Mỗi mốc của một chuỗi chỉ trả một lần | Khi chuỗi chạm mốc | Ghi giao dịch điểm mốc | Tính lại chuỗi không trả mốc đã trả | Chuỗi 4 → 5: +50; chuỗi 24 → 25: +50 | FR-016 |
-| BR-015 | Hạng chuyên cần tháng | Ngày phải đi làm = ngày làm việc − phép duyệt − công tác duyệt (tính từ ngày bắt đầu dùng app). Tỉ lệ = ngày Đúng giờ / ngày phải đi làm. 💎 100%, không bù công, không vắng → 200; 🥇 ≥ 95%, ≤ 1 bù công, không vắng → 120; 🥈 ≥ 85%, không vắng không phép → 50. Cần ≥ 10 ngày phải đi làm (tháng 11/2026: ≥ 8 ngày). Chốt một lần | Tạm tính hằng ngày; chốt sau khi hết tháng | Hiện hạng tạm tính; cộng điểm khi chốt | Đơn duyệt sau khi chốt không chốt lại [Giả định A-51] | 20/21 = 95,2%, 1 bù công, không vắng → Vàng +120; tháng 11 có 9 ngày phải đi làm, 9/9 → Kim cương +200 | FR-017, FR-018 |
+| BR-013 | Chuỗi đúng giờ | Ngày Đúng giờ: +1. Giữ nguyên: T7, CN, lễ, nghỉ phép duyệt (cả hoặc nửa ngày, nửa còn lại ≥ 240 phút), công tác duyệt, sự cố. Bù công được duyệt (kể cả quên / hỏng máy): giữ, tối đa 2 lần/tháng, lần 3 → đứt. Đứt về 0: đi muộn, thiếu công, vắng, đơn bị từ chối. Chuỗi luôn **tính lại từ dữ liệu ngày công**. Sửa 17/11 (BRD 1.6): chuỗi **bắt đầu** khi đạt 3 ngày liên tiếp (🔥 hiện sau tên, bắt đầu có điểm — BR-014); 1–2 ngày là "sắp bắt đầu" | Khi tính công | Cập nhật chuỗi | Không có | Chuỗi 8, vắng ngày 9 → 0; ngày 9 sau đó được duyệt bù công → chuỗi tính lại 8 | FR-016 |
+| BR-014 | Điểm chuỗi | Sửa 17/11 (BRD 1.6, quy tắc điểm v2 hiệu lực 18/11/2026): **từ ngày thứ 3 của chuỗi, mỗi ngày +10**; thêm thưởng mốc 5 → 50, 10 → 100, 15 → 150, 20 → 200; sau 20 lặp chu kỳ 20 ngày (25 → +50 …). Một vòng 20 ngày ≈ 680 điểm (v1: 650). Mỗi mức của một chuỗi chỉ trả một lần. Mỗi ngày tính theo quy tắc hiệu lực ngày đó — ngày trước 18/11 theo v1 (chỉ mốc 5/10/15/20 = 50/100/200/300), không truy thu | Khi chuỗi tăng | Ghi giao dịch điểm chuỗi (nguồn "Chuỗi 🔥 ngày N") | Tính lại chuỗi không trả mức đã trả | Chuỗi 2 → 3: +10; 4 → 5: +60 (10 + 50); 24 → 25: +60 | FR-016 |
+| BR-015 | Hạng chuyên cần tháng | Ngày phải đi làm = ngày làm việc − phép duyệt − công tác duyệt (tính từ ngày bắt đầu dùng app). Tỉ lệ = ngày Đúng giờ / ngày phải đi làm. Sửa 17/11 (BRD 1.6, áp dụng từ lần chốt tháng 11/2026): **chỉ xét tỉ lệ** — 💎 ≥ 90% → 200; 🥇 ≥ 80% → 120; 🥈 ≥ 70% → 50; ngày vắng, bù công chỉ là ngày không Đúng giờ (bỏ "không vắng", bỏ giới hạn bù công). Ngày sự cố (·SC) và WFH không tính vào ngày phải đi làm. Cần ≥ 10 ngày phải đi làm (tháng 11/2026: ≥ 8 ngày). Chốt một lần. (v1: 💎 100% không bù công không vắng; 🥇 ≥ 95%, ≤ 1 bù công; 🥈 ≥ 85%; mọi hạng không vắng) | Tạm tính hằng ngày; chốt sau khi hết tháng | Hiện hạng tạm tính; cộng điểm khi chốt | Đơn duyệt sau khi chốt không chốt lại [Giả định A-51] | 19/21 = 90,5% (1 vắng, 1 đi muộn) → Kim cương +200; 17/21 = 81% → Vàng +120; 15/21 = 71% → Bạc +50; tháng 11 có 9 ngày phải đi làm, 9/9 → Kim cương +200 | FR-017, FR-018 |
 | BR-016 | Giới hạn cứng điểm | Cấu hình không được vượt: một lần quay ≤ 20 (trừ Jackpot ≤ 50); kỳ vọng hộp/ngày ≤ 8; hộp/tháng ≤ 200; dư công ≤ 15/ngày, ≤ 200/tháng; một mốc ≤ 500, chu kỳ 20 ngày ≤ 1.000; hạng ≤ 300; **tổng mọi nguồn ≤ 1.500/người/tháng**. Cấu hình mới hiệu lực từ ngày hôm sau | Khi lưu cấu hình; khi ghi điểm | Vượt → từ chối lưu; điểm vượt trần tổng không được cộng | Giới hạn cứng chỉ đổi bằng sửa code | Bảng xác suất kỳ vọng 9/ngày → từ chối | FR-020 |
 | BR-017 | Sổ cái điểm | Giao dịch chỉ ghi thêm; điều chỉnh tay phải có lý do, người điều chỉnh khác người nhận; điểm không chuyển nhượng, không đổi tiền mặt | Mọi thay đổi điểm | Số dư = tổng giao dịch | Không có | +6 hộp, +50 mốc → số dư tăng 56, 2 dòng lịch sử | FR-019, FR-004 |
 | BR-018 | Ngoại lệ thiết bị | HR bật cho từng người, hiệu lực tối đa 14 ngày, gia hạn được [Giả định A-43]; chấm bằng phiên SSO + IP văn phòng; bản ghi gắn nhãn | Máy không chạy Passkey | Cho chấm không cần chữ ký | Hết hạn → phải đăng ký thiết bị | Bật 14 ngày từ 13/11 → hết hạn 27/11 | FR-007 |
@@ -608,6 +609,7 @@ Mọi quyền được kiểm **phía server**, không chỉ ẩn nút (BR-032).
 | BR-034 | Người duyệt đơn | Đơn của một người chỉ do **quản lý trực tiếp hiện tại** của người đó duyệt / từ chối (HR không duyệt). HR gán quản lý ở FR-048; không tự làm quản lý của mình, tuyến quản lý không tạo vòng. Đổi quản lý khi đơn đang chờ → đơn chuyển sang quản lý mới | Khi duyệt / từ chối; khi HR gán quản lý | Người khác duyệt → 403 "Chỉ quản lý trực tiếp của nhân viên này mới duyệt được đơn"; chọn chính mình / tạo vòng → báo lỗi tại ô | Chưa có quản lý: đơn vẫn gửi được, nằm chờ tới khi HR gán (người tạo được báo) | C có quản lý M → M duyệt được, HR và quản lý khác bị chặn; BOD → M → C: chọn C làm quản lý của BOD → chặn | FR-026, FR-048 |
 | BR-035 | Onboarding trước khi chấm công | Chưa "Hoàn tất onboarding" (đủ công ty, phòng ban thuộc công ty đó, vị trí, manager — BOD được trống manager) thì không đăng ký thiết bị, HR không duyệt thiết bị / bật ngoại lệ. Người đã đăng ký thiết bị trước 16/11/2026 coi như đã onboarding | Đăng ký / duyệt thiết bị, bật ngoại lệ | Báo "Hồ sơ chưa được HR hoàn tất — liên hệ HR" | Không có | C đăng nhập lần đầu → Chờ onboarding → HR chọn đủ 4 mục, bấm Hoàn tất → C đăng ký thiết bị → HR duyệt | FR-005, FR-006, FR-007, FR-048 |
 | BR-036 | Kỳ công & chốt công | Kỳ công tháng M = 28/(M−1) → 27/M; chốt công hết ngày 27, từ ngày 28 là kỳ mới. Từ ngày 28, mọi ngày của kỳ đã chốt bị khoá: không tạo, hủy, duyệt / từ chối đơn có ngày thuộc kỳ đó, không khai báo sự cố cho ngày đó; manager phải duyệt trước hết ngày 27. Chỉ áp cho bảng công, Excel, lịch công; hạng chuyên cần, trần điểm tháng, ngân sách quà vẫn theo tháng dương lịch | Mọi thao tác đơn, sự cố | Báo "Kỳ công đến dd/MM/yyyy đã chốt"; đơn còn chờ của kỳ cũ hiện "Quá hạn chốt công" | Không có | Đơn nghỉ 27/11 còn chờ: 27/11 duyệt được; 28/11 → khoá | FR-025, FR-026, FR-028, FR-033, FR-034, FR-035 → FR-037 |
+| BR-037 | Vinh danh không xếp hạng | "Người chuyên cần nhất" = **mọi người đạt 💎 Kim cương** (BR-015 — từ 17/11: ≥ 90% ngày Đúng giờ) — ngưỡng cố định, không giới hạn số người. Trang chỉ có tên người đạt; không bao giờ hiện người không đạt, không số thứ tự, không tỉ lệ / số ngày của từng người. Xếp theo tên gọi (từ cuối của họ tên), bảng chữ cái tiếng Việt. Tháng này: hạng tạm tính (FR-017); tháng trước: snapshot đã chốt (FR-018). Người đạt nhưng tự ẩn tên chỉ được đếm ("và N người khác chọn ẩn tên"). Mặc định hiện tên [Giả định A-56 — PO xác nhận]; chỉ chính người đó đổi. BOD (không chấm công) xem được, không có tên. Số liệu tập thể (cả công ty đúng giờ x% số ngày) chỉ hiện khi > 0 | Mở trang Vinh danh tháng | Danh sách theo quy tắc trên | Chưa ai đạt: câu khích lệ, không nêu tên ai | 3 người Kim cương (An, Bình, Cường — Cường ẩn tên), 20 người khác → hiện "An, Bình" + "và 1 người khác chọn ẩn tên" | FR-051 |
 
 ## PHẦN 4. NON-FUNCTIONAL REQUIREMENTS
 
@@ -693,19 +695,23 @@ Mọi quyền được kiểm **phía server**, không chỉ ẩn nút (BR-032).
 | AC-051 | FR-015 | Trần ngày | Vào 08:30 | Ra 20:00 (dư 150 phút) | +12 điểm dư công | BR-012 |
 | AC-052 | FR-015 | Trần tháng | Đã có 145 điểm dư công trong tháng | Hôm nay dư 75 phút | Chỉ ghi +5 | BR-012 |
 | AC-053 | FR-015 | Ngày bù công | Ngày có giờ ra từ đơn bù công đã duyệt, dư 60 phút | Tính công | 0 điểm dư công | BR-012 |
-| AC-054 | FR-016 | Đạt mốc 5 | Chuỗi 4 | Ngày làm việc tiếp theo Đúng giờ | Chuỗi 5, ví +50 nguồn "Mốc chuỗi 5", hiệu ứng chúc mừng | BR-014 |
+| AC-054 | FR-016 | Đạt mốc 5 | Chuỗi 4 | Ngày làm việc tiếp theo Đúng giờ | Chuỗi 5, ví +60 (10 mỗi ngày + 50 mốc) nguồn "Chuỗi 🔥 ngày 5", hiệu ứng chúc mừng (quy tắc v2; v1: +50 "Mốc chuỗi 5") | BR-014 |
 | AC-055 | FR-016 | Đứt chuỗi | Chuỗi 8 | Ngày tiếp theo vào 09:10 | Chuỗi về 0 | BR-013 |
 | AC-056 | FR-016 | Nghỉ phép không đứt | Chuỗi 8 | Ngày tiếp theo nghỉ phép đã duyệt | Chuỗi giữ 8 | BR-013 |
 | AC-057 | FR-016 | Tính lại sau bù công | Chuỗi 8, ngày tiếp theo bị Vắng (chuỗi về 0) | Đơn bù công cho ngày đó được duyệt | Chuỗi tính lại là 8 | BR-013 |
 | AC-058 | FR-016 | Bù công lần 3 | Trong tháng đã có 2 ngày bù công giữ chuỗi; chuỗi 6 | Ngày bù công thứ 3 được duyệt | Chuỗi về 0 | BR-013 |
-| AC-059 | FR-016 | Chu kỳ sau 20 | Chuỗi 24 | Ngày tiếp theo Đúng giờ | Chuỗi 25, ví +50 | BR-014 |
+| AC-059 | FR-016 | Chu kỳ sau 20 | Chuỗi 24 | Ngày tiếp theo Đúng giờ | Chuỗi 25, ví +60 (10 + mốc chu kỳ 50; v1: +50) | BR-014 |
 | AC-060 | FR-016 | Không trả mốc 2 lần | Chuỗi đã nhận mốc 10 | Chuỗi được tính lại do một đơn bù công cũ được duyệt | Không có giao dịch mốc 10 thứ hai | BR-014 |
+| AC-139 | FR-016 | Bắt đầu chuỗi (BRD 1.6) | Chuỗi 2 (chưa bắt đầu, chưa có điểm chuỗi) | Ngày làm việc tiếp theo Đúng giờ | Chuỗi 3, ví +10 nguồn "Chuỗi 🔥 ngày 3"; trang Tôi hiện 🔥 3 sau tên; thẻ chuỗi: "+10 điểm mỗi ngày · Mốc 5: +50 (còn 2)" | BR-013, BR-014 |
+| AC-140 | FR-016 | Đổi quy tắc không áp dụng ngược | Chuỗi 7 vào ngày 17/11 (đã nhận mốc 5 = +50 theo v1) | Ngày 18/11 Đúng giờ (quy tắc v2 có hiệu lực) | Chuỗi 8, ví +10; không có giao dịch cho mức 3, 4, 6, 7 (trước 18/11) | BR-014 |
 | AC-061 | FR-017 | Hạng tạm tính | Tháng có 21 ngày phải đi làm; đến nay 10/10 ngày Đúng giờ | Mở Thành tích | Hiện "💎 Kim cương (tạm tính)" | BR-015 |
-| AC-062 | FR-017 | Còn thiếu để lên hạng | 9/10 ngày Đúng giờ | Mở Thành tích | Hiện "🥈 Bạc (tạm tính)" và số ngày còn cần để đạt Vàng | BR-015 |
+| AC-062 | FR-017 | Còn thiếu để lên hạng | Tháng 21 ngày phải đi làm; 8/10 ngày Đúng giờ (80%) | Mở Thành tích | Hiện "🥇 Vàng (tạm tính)", "80% đúng giờ" và "Đúng giờ thêm 11 ngày còn lại → 💎 Kim cương" (19/21) (v1: 9/10 → Bạc) | BR-015 |
 | AC-063 | FR-018 | Chốt một lần | Tháng 11 chưa chốt | Yêu cầu đầu tiên ngày 01/12, rồi mở app lại | Tháng 11 "Đã chốt", điểm hạng cộng một lần; lần mở sau không cộng thêm | BR-015 |
 | AC-064 | FR-018 | Ngưỡng tháng đầu | Tháng 11: 9 ngày phải đi làm, 9/9 Đúng giờ, không bù công | Chốt tháng 11 | Kim cương, +200 | BR-015 |
 | AC-065 | FR-018 | Không đủ ngày | Tháng 11: 7 ngày phải đi làm | Chốt tháng 11 | Không xét hạng, 0 điểm hạng | BR-015 |
-| AC-066 | FR-018 | Hạng Vàng | 21 ngày phải đi làm, 20 Đúng giờ, 1 bù công, không vắng | Chốt tháng | Vàng, +120 | BR-015 |
+| AC-066 | FR-018 | Hạng Vàng | 21 ngày phải đi làm, 17 Đúng giờ (81%), 1 bù công, 1 vắng, 2 đi muộn | Chốt tháng | Vàng, +120 (BRD 1.6; v1: 20 Đúng giờ + 1 bù công → Vàng) | BR-015 |
+| AC-141 | FR-017, FR-018 | Vắng không còn mất hạng (BRD 1.6) | 21 ngày phải đi làm, 19 Đúng giờ, 1 vắng, 1 đi muộn | Chốt tháng | 90,5% → Kim cương, +200 | BR-015 |
+| AC-142 | FR-017, FR-018 | Ngày sự cố không mất hạng | 18 ngày Đúng giờ + 2 ngày HR bù do sự cố (·SC) | Chốt tháng | 18 ngày phải đi làm, 100% → Kim cương (PROPOSAL A.14 "không mất điểm hạng") | BR-015, BR-024 |
 | AC-067 | FR-019 | Lịch sử ví | Số dư 100 | Nhận +6 hộp và +50 mốc | Số dư 156; lịch sử có 2 dòng với nguồn và ngày | BR-017 |
 | AC-068 | FR-019 | Xem ví người khác | Nhân viên B | Gọi API ví của C | 403; không trả dữ liệu | BR-032 |
 | AC-069 | FR-020 | Kỳ vọng vượt | Admin nạp bảng xác suất có kỳ vọng 9 điểm/ngày | Lưu cấu hình | Từ chối "Vượt giới hạn cứng: kỳ vọng ≤ 8"; cấu hình cũ giữ nguyên | BR-016 |
@@ -774,6 +780,10 @@ Mọi quyền được kiểm **phía server**, không chỉ ẩn nút (BR-032).
 | AC-132 | FR-048 | HR onboarding | C đăng nhập lần đầu (Chờ onboarding); HR mở SCR-024 | Bấm "Hoàn tất onboarding" khi thiếu công ty / phòng ban / vị trí / manager; chọn phòng ban của công ty khác; chọn đủ + mã NV rồi Hoàn tất; thử chọn chính C làm manager, tạo vòng, mã NV trùng, sửa dòng của chính HR | Thiếu → lỗi dưới ô, không lưu; đủ → lưu người bấm, thời điểm, nhật ký; C hết "Chờ onboarding", đăng ký thiết bị được; các trường hợp sai báo lỗi, dòng của HR bị khoá | BR-035, BR-034, BR-001 |
 | AC-133 | FR-026, FR-036 | Chốt công ngày 27 | C có đơn nghỉ 26/11 và 27/11 đang chờ | Ngày 27/11 manager M duyệt đơn 26/11; ngày 28/11 M duyệt đơn 27/11, C hủy đơn 27/11, C tạo đơn bù công 27/11 | 27/11 duyệt được; 28/11 cả ba bị chặn "Kỳ công đến 27/11/2026 đã chốt", đơn hiện "Quá hạn chốt công"; bảng công kỳ 12/2026 bắt đầu 28/11 | BR-036 |
 | AC-134 | FR-002, FR-048 | Vai trò BOD | Admin gán vai trò BOD cho B | B mở app; HR onboarding B không chọn manager; mở bảng công | B không có nút chấm, không vào bảng công; onboarding B hoàn tất được; B (BOD) xem được bảng công nhưng không mở chi tiết ngày / selfie | BR-035, BR-020 |
+| AC-135 | FR-051 | Chỉ Kim cương | Tháng này (10 ngày phải đi làm) A 10/10 đúng giờ, B 8/10 (Vàng), C 6/10 (chưa có hạng) | Mở Vinh danh tháng | Có tên A; không có B, C; không có số thứ tự, không có số ngày của A | BR-037 |
+| AC-136 | FR-051 | Xếp theo tên | Kim cương: "Lê Đức", "Trần Văn Dũng", "Nguyễn Bình" | Mở Vinh danh tháng | Thứ tự Bình → Dũng → Đức (theo tên gọi, D trước Đ) | BR-037 |
+| AC-137 | FR-051 | Tự ẩn tên | C đạt Kim cương, bấm "Ẩn tên tôi" | Người khác mở trang; C bấm "Hiện tên tôi" | Khi ẩn: không có tên C, hiện "và 1 người khác chọn ẩn tên"; C thấy "Bạn đang giữ Kim cương (tên đang ẩn)". Hiện lại → có tên C, đánh dấu "(bạn)" với C | BR-037 |
+| AC-138 | FR-051 | Tháng đã chốt | Tháng 11 đã chốt: D Kim cương, G Vàng | Mở Vinh danh tháng ngày 01/12 | Khối "Kim cương tháng 11 · Đã chốt" có D, không có G; khối tháng 12 "Tạm tính" | BR-037 |
 
 ### 5.2 Overall Acceptance — Nghiệm thu tổng thể
 - **Người nghiệm thu:** Nguyễn Minh Thuận (người yêu cầu, HR, Technical Supporter); BOD nghiệm thu cuối.
@@ -810,6 +820,7 @@ Mọi quyền được kiểm **phía server**, không chỉ ẩn nút (BR-032).
 | A-51 | Đơn duyệt sau khi chốt tháng không chốt lại hạng; HR điều chỉnh tay nếu cần | BR-015, UC-006 | Phải có chức năng chốt lại |
 | A-52 | Dữ liệu chấm công, đơn, điểm, nhật ký lưu tối thiểu 2 năm | 4.3 | Đổi thời hạn lưu |
 | A-53 | Ngày bù do sự cố giữ điểm treo đã mở | BR-011 | Nhân viên mất điểm vì lỗi hệ thống |
+| A-56 | Trang Vinh danh tháng mặc định hiện tên người đạt Kim cương; mỗi người tự ẩn tên mình được (thay vì phải tự bật mới hiện) | BR-037, FR-051 | Đổi sang mặc định ẩn — trang có thể trống |
 
 Các giả định của PROPOSAL đã chốt ở v0.9 (A-01, A-03, A-04, A-06 → A-12…A-30, A-32, A-34) được dùng như quy tắc đã thống nhất trong BRD.
 
@@ -979,8 +990,8 @@ Các giả định của PROPOSAL đã chốt ở v0.9 (A-01, A-03, A-04, A-06 �
 | REQ-18 | FR-013 | UC-003, UC-004, UC-008 | BO-05 | — | AC-039, AC-040, AC-041 | NFR-006 |
 | REQ-19 | FR-014 | UC-003 | BO-04, BO-05 | BR-010, BR-011 | AC-042, AC-043, AC-044, AC-045, AC-046, AC-047 | — |
 | REQ-20 | FR-015 | UC-004 | BO-05 | BR-012 | AC-048, AC-049, AC-050, AC-051, AC-052, AC-053 | — |
-| REQ-21 | FR-016 | UC-005, UC-007 | BO-04 | BR-013, BR-014 | AC-054, AC-055, AC-056, AC-057, AC-058, AC-059, AC-060 | — |
-| REQ-22 | FR-017, FR-018 | UC-005, UC-006, UC-007 | BO-04 | BR-015 | AC-061, AC-062, AC-063, AC-064, AC-065, AC-066 | — |
+| REQ-21 | FR-016 | UC-005, UC-007 | BO-04 | BR-013, BR-014 | AC-054, AC-055, AC-056, AC-057, AC-058, AC-059, AC-060, AC-139, AC-140 | — |
+| REQ-22 | FR-017, FR-018 | UC-005, UC-006, UC-007 | BO-04 | BR-015 | AC-061, AC-062, AC-063, AC-064, AC-065, AC-066, AC-141, AC-142 | — |
 | REQ-23 | FR-019, FR-050 | UC-007, UC-024 | BO-05, BO-06 | BR-017, BR-032 | AC-067, AC-068, AC-129 | NFR-005 |
 | REQ-24 | FR-020, FR-043 | UC-008, UC-020 | BO-06 | BR-016, BR-030 | AC-069, AC-070, AC-071, AC-072, AC-122 | — |
 | REQ-25 | FR-039 | UC-018 | BO-06 | BR-029 | AC-114 | — |
@@ -1015,3 +1026,5 @@ Các giả định của PROPOSAL đã chốt ở v0.9 (A-01, A-03, A-04, A-06 �
 | 1.2 | 2026-11-16 | Nguyễn Minh Thuận (PO) | **Quản lý trực tiếp duyệt đơn, HR onboarding (bản gọn)** (REQ-38 đưa vào trong hạn): FR-048, UC-023 → P0 trong hạn (phòng ban, quản lý xem công: sau hạn); FR-026 → quản lý trực tiếp duyệt, HR không duyệt; BR-034 mới (người duyệt đơn); AC-127 sửa, thêm AC-131, AC-132; FR-039 danh mục quà → HR quản lý; FR-002 mã NV, "Không chấm công" → HR (FR-048). Phân biệt vai trò (quyền) và chức vụ (chức danh) ở 2.1.1, 7.1. Sửa 1.4, 1.5, 1.8, 2.3.4 → 2.3.6, BR-001, BR-032 không đổi |
 | 1.3 | 2026-11-16 | Nguyễn Minh Thuận (PO) | **Vai trò, onboarding, chốt công** (PO 16/11): vai trò Nhân viên (User), HR, BOD, Admin, Quản lý Solace — nhiều người cùng vai trò, quyền cố định theo vai trò; BOD ⇒ không chấm công, xem bảng công + báo cáo quà; Quản lý Solace thay "Quầy Solace" và quản lý danh mục món (FR-039 HR → Quản lý Solace); Manager không phải vai trò. FR-048 mở rộng: công ty, phòng ban (trưởng phòng gợi ý manager), vị trí, "Hoàn tất onboarding" trước khi đăng ký thiết bị (BR-035 mới). Kỳ công 28 → 27, khoá kỳ đã chốt (BR-036 mới) cho FR-035 → FR-037 và đơn / sự cố; phần thưởng giữ tháng dương lịch. AC-132 sửa, thêm AC-133, AC-134 |
 | 1.4 | 2026-11-16 | Nguyễn Minh Thuận (PO) | **Đơn đã duyệt thì không chấm công** (PO 16/11): công tác (BR-026 sửa) và WFH (BR-033 — đưa chính thức vào BRD) đã duyệt ghi đủ giờ làm theo quy định (08:30–17:30), giữ chuỗi; nghỉ phép cả ngày đã duyệt cũng không chấm. Bỏ việc chấm ngoài Wi-Fi văn phòng cho buổi WFH. Ký hiệu mới WFH, WFH½ |
+| 1.5 | 2026-11-17 | Nguyễn Minh Thuận (PO) | **Vinh danh tháng không xếp hạng** (đề thi: "không so sánh hơn thua, hàng tháng tự vinh danh người chuyên cần nhất"): FR-051, BR-037, AC-135 → AC-138; UC-007 thêm FR-051. Phần vinh danh trong app của REQ-34 (vinh danh trên nhóm Telegram vẫn ở FR-047, sau hạn) |
+| 1.6 | 2026-11-17 | Nguyễn Minh Thuận (PO) | **Giảm độ khó chuyên cần, chuỗi cộng từng ngày** (thay đổi mức Vừa — PROPOSAL §3.3; quy tắc điểm v2 hiệu lực 18/11/2026): BR-015 chỉ xét % đúng giờ 💎 ≥ 90% · 🥇 ≥ 80% · 🥈 ≥ 70%, bỏ "không vắng" và giới hạn bù công, ngày sự cố không tính (sửa lỗi lệch PROPOSAL A.14); BR-013, BR-014 chuỗi bắt đầu từ ngày 3, mỗi ngày +10, thưởng mốc 5/10/15/20 = 50/100/150/200, không áp dụng ngược; FR-016 thêm 🔥 sau tên ở trang Tôi. Sửa AC-054, AC-059, AC-062, AC-066, AC-135; thêm AC-139 → AC-142 |

@@ -30,6 +30,17 @@ export async function ruleSetFor(client: Client, date: string): Promise<RuleSet>
   return toRuleSet(r)
 }
 
+/**
+ * Mọi phiên bản (vài dòng) → hàm chọn quy tắc theo ngày. Dùng khi một phép tính trải qua nhiều phiên bản — chuỗi đúng giờ kéo dài
+ * qua ngày đổi quy tắc: mỗi ngày trong chuỗi tính theo phiên bản hiệu lực ngày đó (ADR-009, không áp dụng ngược).
+ */
+export async function ruleTimeline(client: Client): Promise<(date: string) => RewardConfig> {
+  const rows = await client.rewardRuleSet.findMany({ orderBy: { effectiveFrom: "asc" } })
+  if (!rows.length) throw new AppError("RULES_MISSING", "Chưa có quy tắc điểm — Admin cần nạp quy tắc trước")
+  const sets = rows.map(toRuleSet)
+  return (date) => (sets.findLast((s) => s.effectiveFrom <= date) ?? sets[0]!).config
+}
+
 /** SCR-019 (chỉ đọc): phiên bản đang hiệu lực hôm nay và phiên bản đã hẹn (nếu có). */
 export async function currentRuleSets(client: Client, today: string) {
   const [current, upcoming] = await Promise.all([

@@ -7,17 +7,35 @@ import { workMinutesBetween } from "@/features/attendance/engine/work-minutes"
 import { addDays, monthEnd } from "@/features/attendance/engine/workday"
 import { DEFAULT_GREETINGS, pickBySeed, renderGreeting } from "@/features/rewards/engine/greeting"
 import { capAmount, drawBox, overtimeBracketPoints, overtimeDelta } from "@/features/rewards/engine/points"
-import { checkRules, cycleTotal, DEFAULT_RULES, expectedBoxPoints, type RewardConfig } from "@/features/rewards/engine/rules"
-import { computeStreak, milestonePoints, nextMilestone, streakEffect, unpaidMilestones, type StreakDayInput } from "@/features/rewards/engine/streak"
+import { checkRules, cycleTotal, DEFAULT_RULES, expectedBoxPoints, RULES_V1, type RewardConfig } from "@/features/rewards/engine/rules"
+import { bonusPoints, computeStreak, milestonePoints, nextMilestone, streakEffect, streakStarted, unpaidMilestones, type StreakDayInput } from "@/features/rewards/engine/streak"
 
 const clone = (): RewardConfig => structuredClone(DEFAULT_RULES)
 const hm = (s: string) => Number(s.slice(0, 2)) * 60 + Number(s.slice(3, 5))
 
 describe("FR-020 quy tắc điểm + giới hạn cứng (BR-016)", () => {
   it("quy tắc v1 (PROPOSAL Phụ lục A) hợp lệ: kỳ vọng ≈ 4,5 điểm/ngày, chu kỳ mốc 650", () => {
+    expect(checkRules(RULES_V1)).toBeNull()
+    expect(expectedBoxPoints(RULES_V1)).toBeCloseTo(4.54, 2)
+    expect(cycleTotal(RULES_V1)).toBe(650)
+  })
+
+  it("quy tắc v2 (PO 17/11) hợp lệ: chu kỳ chuỗi = mốc 500 + 18 ngày × 10 = 680; ngưỡng hạng 90 / 80 / 70%, không xét vắng", () => {
     expect(checkRules(DEFAULT_RULES)).toBeNull()
-    expect(expectedBoxPoints(DEFAULT_RULES)).toBeCloseTo(4.54, 2)
-    expect(cycleTotal(DEFAULT_RULES)).toBe(650)
+    expect(cycleTotal(DEFAULT_RULES)).toBe(680)
+    expect([DEFAULT_RULES.tiers.DIAMOND.minRate, DEFAULT_RULES.tiers.GOLD.minRate, DEFAULT_RULES.tiers.SILVER.minRate]).toEqual([0.9, 0.8, 0.7])
+    expect(DEFAULT_RULES.tierNoAbsence).toBe(false)
+  })
+
+  it("giới hạn cứng v2: điểm chuỗi mỗi ngày ≤ 20, ngày bắt đầu trong chu kỳ, ngưỡng hạng giảm dần", () => {
+    expect(checkRules({ ...clone(), streakDailyPoints: 21 })).toMatch(/^Vượt giới hạn cứng: điểm chuỗi mỗi ngày ≤ 20/)
+    expect(checkRules({ ...clone(), streakStartDays: 21 })).toBe("Ngày bắt đầu chuỗi phải nằm trong một chu kỳ")
+    const c = clone()
+    c.tiers.GOLD.minRate = 0.95
+    expect(checkRules(c)).toBe("Ngưỡng hạng phải giảm dần: Kim cương ≥ Vàng ≥ Bạc")
+    // Chu kỳ chuỗi tính cả điểm mỗi ngày: mốc 4 × 200 + 18 ngày × 15 = 1.070 > 1.000
+    const big = { ...clone(), streakDailyPoints: 15, streakMilestones: [5, 10, 15, 20].map((days) => ({ days, points: 200 })) }
+    expect(checkRules(big)).toMatch(/tổng mốc một chu kỳ ≤ 1000/)
   })
 
   it("AC-069 bảng xác suất kỳ vọng 9 điểm/ngày → từ chối \"Vượt giới hạn cứng: kỳ vọng ≤ 8\"", () => {
@@ -141,7 +159,7 @@ function workdays(start: string, statuses: (StreakDayInput["status"] | [StreakDa
 }
 const onTime = (n: number) => Array<StreakDayInput["status"]>(n).fill("ON_TIME")
 
-describe("FR-016 chuỗi đúng giờ (BR-013) + mốc (BR-014)", () => {
+describe("FR-016 chuỗi đúng giờ (BR-013) + mốc (BR-014) — quy tắc v1", () => {
   it("BR-013 tác động từng loại ngày", () => {
     const e = (status: StreakDayInput["status"], extra: Partial<StreakDayInput> = {}) =>
       streakEffect({ date: "2026-11-16", workday: true, status, credit: 0, suffixes: [], ...extra })
@@ -161,80 +179,121 @@ describe("FR-016 chuỗi đúng giờ (BR-013) + mốc (BR-014)", () => {
 
   it("AC-054 chuỗi 4 → ngày làm việc tiếp theo Đúng giờ → chuỗi 5, chạm mốc 5 (+50)", () => {
     const days = workdays("2026-11-02", onTime(5))
-    const s = computeStreak(days, DEFAULT_RULES)
+    const s = computeStreak(days, RULES_V1)
     expect(s.current).toBe(5)
     expect(s.reached).toEqual([{ level: 5, date: days[4]!.date, points: 50 }])
-    expect(computeStreak(days.slice(0, 4), DEFAULT_RULES).reached).toEqual([])
+    expect(computeStreak(days.slice(0, 4), RULES_V1).reached).toEqual([])
   })
 
   it("AC-055 chuỗi 8 → ngày tiếp theo vào 09:10 (Đi muộn) → chuỗi về 0", () => {
-    const s = computeStreak(workdays("2026-11-02", [...onTime(8), "LATE"]), DEFAULT_RULES)
+    const s = computeStreak(workdays("2026-11-02", [...onTime(8), "LATE"]), RULES_V1)
     expect(s).toMatchObject({ current: 0, brokeToday: true, reached: [] })
   })
 
   it("AC-056 chuỗi 8 → ngày tiếp theo nghỉ phép đã duyệt → chuỗi giữ 8; T7, CN, lễ cũng giữ", () => {
-    expect(computeStreak(workdays("2026-11-02", [...onTime(8), "LEAVE"]), DEFAULT_RULES).current).toBe(8)
+    expect(computeStreak(workdays("2026-11-02", [...onTime(8), "LEAVE"]), RULES_V1).current).toBe(8)
     const days = workdays("2026-11-02", onTime(5))
     days.push({ date: "2026-11-07", workday: false, status: "DAY_OFF", credit: 0, suffixes: [] })
     days.push({ date: "2026-11-08", workday: false, status: "DAY_OFF", credit: 0, suffixes: [] })
     days.push({ date: "2026-11-09", workday: false, status: "HOLIDAY", credit: 1, suffixes: [] })
-    expect(computeStreak(days, DEFAULT_RULES).current).toBe(5)
+    expect(computeStreak(days, RULES_V1).current).toBe(5)
   })
 
   it("AC-057 chuỗi 8, ngày 9 Vắng (về 0) → đơn bù công ngày đó được duyệt → chuỗi tính lại 8", () => {
     const absent = workdays("2026-11-02", [...onTime(8), "ABSENT"])
-    expect(computeStreak(absent, DEFAULT_RULES).current).toBe(0)
+    expect(computeStreak(absent, RULES_V1).current).toBe(0)
     const corrected = workdays("2026-11-02", [...onTime(8), ["FULL", ["BC"]]])
-    expect(computeStreak(corrected, DEFAULT_RULES).current).toBe(8)
+    expect(computeStreak(corrected, RULES_V1).current).toBe(8)
   })
 
   it("AC-058 trong tháng đã có 2 ngày bù công giữ chuỗi, chuỗi 6 → ngày bù công thứ 3 → chuỗi về 0", () => {
     const days = workdays("2026-11-02", [["FULL", ["BC"]], "ON_TIME", ["FULL", ["BC"]], ...onTime(6), ["FULL", ["BC"]]])
-    expect(computeStreak(days.slice(0, -1), DEFAULT_RULES).current).toBe(7)
-    expect(computeStreak(days, DEFAULT_RULES).current).toBe(0)
+    expect(computeStreak(days.slice(0, -1), RULES_V1).current).toBe(7)
+    expect(computeStreak(days, RULES_V1).current).toBe(0)
     // Sự cố (SC) không tính vào hạn mức
     const incident = workdays("2026-11-02", [["FULL", ["BC"]], ["FULL", ["BC"]], ...onTime(6), ["FULL", ["SC"]]])
-    expect(computeStreak(incident, DEFAULT_RULES).current).toBe(6)
+    expect(computeStreak(incident, RULES_V1).current).toBe(6)
     // Hạn mức tính theo tháng: sang tháng mới được giữ lại 2 lần
     const end = monthEnd("2026-11-02")
     expect(end).toBe("2026-11-30")
   })
 
   it("AC-059 chuỗi 24 → ngày tiếp theo Đúng giờ → chuỗi 25, mốc chu kỳ +50; 40 → 300", () => {
-    expect(milestonePoints(25, DEFAULT_RULES)).toBe(50)
-    expect(milestonePoints(30, DEFAULT_RULES)).toBe(100)
-    expect(milestonePoints(40, DEFAULT_RULES)).toBe(300)
-    expect(milestonePoints(24, DEFAULT_RULES)).toBeNull()
-    const s = computeStreak(workdays("2026-11-02", onTime(25)), DEFAULT_RULES)
+    expect(milestonePoints(25, RULES_V1)).toBe(50)
+    expect(milestonePoints(30, RULES_V1)).toBe(100)
+    expect(milestonePoints(40, RULES_V1)).toBe(300)
+    expect(milestonePoints(24, RULES_V1)).toBeNull()
+    const s = computeStreak(workdays("2026-11-02", onTime(25)), RULES_V1)
     expect(s.current).toBe(25)
     expect(s.reached.map((r) => [r.level, r.points])).toEqual([[5, 50], [10, 100], [15, 200], [20, 300], [25, 50]])
-    expect(nextMilestone(25, DEFAULT_RULES)).toEqual({ level: 30, points: 100, remaining: 5 })
-    expect(nextMilestone(0, DEFAULT_RULES)).toEqual({ level: 5, points: 50, remaining: 5 })
+    expect(nextMilestone(25, RULES_V1)).toEqual({ level: 30, points: 100, remaining: 5 })
+    expect(nextMilestone(0, RULES_V1)).toEqual({ level: 5, points: 50, remaining: 5 })
   })
 
   it("AC-060 chuỗi đã nhận mốc 10, tính lại do bù công cũ được duyệt → không trả mốc 10 lần hai (chỉ trả mức chưa có)", () => {
     // Trước: chuỗi 3 → Vắng → chuỗi mới 10 (đã trả mốc 5, 10 của chuỗi mới)
     const before = workdays("2026-11-02", [...onTime(3), "ABSENT", ...onTime(10)])
-    const s1 = computeStreak(before, DEFAULT_RULES)
+    const s1 = computeStreak(before, RULES_V1)
     expect(s1.current).toBe(10)
     const paid = s1.reached.map((r) => r.level) // [5, 10]
     // Sau: ngày Vắng được duyệt bù công → chuỗi nối lại 13
     const after = workdays("2026-11-02", [...onTime(3), ["FULL", ["BC"]], ...onTime(10)])
-    const s2 = computeStreak(after, DEFAULT_RULES)
+    const s2 = computeStreak(after, RULES_V1)
     expect(s2.current).toBe(13)
     expect(unpaidMilestones(s2, paid)).toEqual([])
     // Thêm 2 ngày đúng giờ → chạm 15, chỉ trả mốc 15
-    const more = computeStreak(workdays("2026-11-02", [...onTime(3), ["FULL", ["BC"]], ...onTime(12)]), DEFAULT_RULES)
+    const more = computeStreak(workdays("2026-11-02", [...onTime(3), ["FULL", ["BC"]], ...onTime(12)]), RULES_V1)
     expect(unpaidMilestones(more, paid).map((m) => m.level)).toEqual([15])
   })
 
   it("hôm nay đang làm / chưa chấm không cộng không đứt; ngày bắt đầu chuỗi sau lần đứt gần nhất", () => {
     const days = workdays("2026-11-02", ["ON_TIME", "LATE", "ON_TIME", "ON_TIME", "IN_PROGRESS"])
-    const s = computeStreak(days, DEFAULT_RULES)
+    const s = computeStreak(days, RULES_V1)
     expect(s.current).toBe(2)
     expect(s.startDate).toBe(days[2]!.date)
     expect(s.marks.get(days[1]!.date)).toBe("break")
     expect(s.marks.get(days[4]!.date)).toBe("pending")
+  })
+})
+
+describe("FR-016 chuỗi v2 (PO 17/11): bắt đầu từ ngày thứ 3, mỗi ngày +10, thưởng mốc 5/10/15/20 = 50/100/150/200", () => {
+  it("ngày 1–2 chưa bắt đầu, chưa có điểm; ngày 3, 4 +10; ngày 5 = 10 + 50", () => {
+    expect([1, 2, 3, 4, 5].map((l) => streakStarted(l, DEFAULT_RULES))).toEqual([false, false, true, true, true])
+    expect([1, 2, 3, 4, 5, 6, 10, 15, 20].map((l) => milestonePoints(l, DEFAULT_RULES))).toEqual([null, null, 10, 10, 60, 10, 110, 160, 210])
+    const s = computeStreak(workdays("2026-11-02", onTime(5)), DEFAULT_RULES)
+    expect(s.reached.map((r) => [r.level, r.points])).toEqual([[3, 10], [4, 10], [5, 60]])
+  })
+
+  it("một vòng 20 ngày = 680; sau 20 lặp mốc (25 → +50) và vẫn +10 mỗi ngày", () => {
+    const s = computeStreak(workdays("2026-11-02", onTime(25)), DEFAULT_RULES)
+    expect(s.reached.filter((r) => r.level <= 20).reduce((t, r) => t + r.points, 0)).toBe(680)
+    expect(milestonePoints(21, DEFAULT_RULES)).toBe(10)
+    expect(milestonePoints(25, DEFAULT_RULES)).toBe(60)
+  })
+
+  it("mốc kế tiếp chỉ tính thưởng mốc (không tính điểm mỗi ngày)", () => {
+    expect(nextMilestone(12, DEFAULT_RULES)).toEqual({ level: 15, points: 150, remaining: 3 })
+    expect(nextMilestone(0, DEFAULT_RULES)).toEqual({ level: 5, points: 50, remaining: 5 })
+    expect(bonusPoints(7, DEFAULT_RULES)).toBe(0)
+  })
+
+  it("đi muộn → chuỗi về 0, phải đúng giờ lại 3 ngày mới có điểm", () => {
+    const s = computeStreak(workdays("2026-11-02", [...onTime(4), "LATE", ...onTime(2)]), DEFAULT_RULES)
+    expect(s.current).toBe(2)
+    expect(s.reached).toEqual([])
+  })
+
+  it("ADR-009 không áp dụng ngược: chuỗi kéo dài qua ngày đổi quy tắc — ngày trước 18/11 tính v1, từ 18/11 tính v2", () => {
+    const configFor = (date: string) => (date < "2026-11-18" ? RULES_V1 : DEFAULT_RULES)
+    // 09/11 → 20/11: 10 ngày làm việc (T2–T6 + T7 làm từ 16/11 không có trong helper — chỉ T2–T6)
+    const days = workdays("2026-11-09", onTime(10))
+    const s = computeStreak(days, configFor)
+    const byLevel = Object.fromEntries(s.reached.map((r) => [r.level, [r.date, r.points]]))
+    // Mức 5 (13/11, v1) = +50; mức 6–7 (16–17/11, v1) không có điểm; mức 8+ (từ 18/11, v2) +10; mức 10 = 10 + 100
+    expect(byLevel[5]).toEqual(["2026-11-13", 50])
+    expect(byLevel[6]).toBeUndefined()
+    expect(byLevel[8]).toEqual(["2026-11-18", 10])
+    expect(byLevel[10]).toEqual(["2026-11-20", 110])
   })
 })
 

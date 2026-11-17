@@ -12,6 +12,8 @@ import { requirePermission } from "@/lib/auth"
 import { db } from "@/lib/db"
 import { env } from "@/lib/env"
 import { formatDateTime } from "@/lib/format"
+import { Pagination } from "@/components/pagination"
+import { pageHref, pageParam } from "@/lib/pagination"
 
 export const metadata: Metadata = { title: "Nhật ký thao tác" }
 
@@ -29,7 +31,7 @@ export default async function AuditPage({ searchParams }: PageProps<"/admin/audi
   const group = one(sp.group) && one(sp.group)! in AUDIT_GROUPS ? (one(sp.group) as AuditGroup) : undefined
   const from = isYmd(one(sp.from)) ? one(sp.from) : undefined
   const to = isYmd(one(sp.to)) ? one(sp.to) : undefined
-  const page = Math.max(1, Number(one(sp.page)) || 1)
+  const page = pageParam(one(sp.page))
 
   const [{ items, total }, people] = await Promise.all([
     listAuditLogs({ personId, group, from, to, page }, env.APP_TIMEZONE),
@@ -37,8 +39,6 @@ export default async function AuditPage({ searchParams }: PageProps<"/admin/audi
   ])
   const pages = Math.max(1, Math.ceil(total / AUDIT_PAGE_SIZE))
   const fmt = (d: Date) => formatDateTime(d, env.APP_TIMEZONE)
-  const qs = (p: number) =>
-    "?" + new URLSearchParams(Object.entries({ person: personId, group, from, to, page: String(p) }).filter(([, v]) => v) as [string, string][]).toString()
 
   return (
     <div className="flex flex-col gap-4">
@@ -138,23 +138,15 @@ export default async function AuditPage({ searchParams }: PageProps<"/admin/audi
         </Card>
       )}
 
-      {pages > 1 && (
-        <div className="flex items-center gap-2 text-sm">
-          {page > 1 && (
-            <Link className={buttonVariants({ variant: "outline", size: "sm" })} href={qs(page - 1)}>
-              Trang trước
-            </Link>
-          )}
-          <span className="text-muted-foreground tabular-nums">
-            Trang {page}/{pages} · {total} dòng
-          </span>
-          {page < pages && (
-            <Link className={buttonVariants({ variant: "outline", size: "sm" })} href={qs(page + 1)}>
-              Trang sau
-            </Link>
-          )}
-        </div>
-      )}
+      <Pagination
+        page={Math.min(page, pages)}
+        pages={pages}
+        total={total}
+        pageSize={AUDIT_PAGE_SIZE}
+        href={(p) => pageHref("/admin/audit", { person: personId, group, from, to }, p)}
+        label="Trang nhật ký"
+        unit="dòng"
+      />
     </div>
   )
 }

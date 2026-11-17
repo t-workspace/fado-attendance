@@ -55,5 +55,5 @@ export async function setUserRoles(input: { userId: string; roles: string[] }): 
 /** API-002 listUsers — FR-002 (dùng ở SCR-018). */
 export async function listUsers() {
   await requirePermission("user_roles.manage")
-  return db.user.findMany({ include: { roles: true }, orderBy: { fullName: "asc" }, take: 200 })
+  return db.user.findMany({ include: { roles: true }, orderBy: { fullName: "asc" } }) // phân trang ở SCR-018 (lib/pagination.ts)
 }

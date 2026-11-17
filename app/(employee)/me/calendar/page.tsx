@@ -1,6 +1,7 @@
 import type { Metadata } from "next"
 import Link from "next/link"
 import { ChevronLeft, ChevronRight } from "lucide-react"
+import { Pagination } from "@/components/pagination"
 import { Badge } from "@/components/ui/badge"
 import { buttonVariants } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
@@ -14,6 +15,7 @@ import { requireUser } from "@/lib/auth"
 import { db } from "@/lib/db"
 import { env } from "@/lib/env"
 import { EMPLOYEE_SCREENS } from "@/lib/navigation"
+import { PAGE_SIZE, pageHref, pageParam, paginate } from "@/lib/pagination"
 import { localDate, localTime } from "@/lib/time"
 import { cn } from "@/lib/utils"
 
@@ -22,7 +24,10 @@ export const metadata: Metadata = { title: screen.title }
 
 const WEEK = ["T2", "T3", "T4", "T5", "T6", "T7", "CN"]
 
-/** SCR-007 — Lịch công của tôi (UC-017 · FR-035; BR-008, BR-032, BR-036): lịch theo kỳ công 28 → 27, ký hiệu A.13, giờ vào/ra từng ngày. `?month=YYYY-MM` */
+/**
+ * SCR-007 — Lịch công của tôi (UC-017 · FR-035; BR-008, BR-032, BR-036): lịch theo kỳ công 28 → 27, ký hiệu A.13, giờ vào/ra từng ngày.
+ * `?month=YYYY-MM&page=N` — "Chi tiết từng ngày" phân trang 10 ngày (PO 17/11, quy ước `lib/pagination.ts`).
+ */
 export default async function MyCalendarPage({ searchParams }: PageProps<"/me/calendar">) {
   const user = await requireUser()
   const today = localDate(new Date(), env.APP_TIMEZONE)
@@ -32,6 +37,7 @@ export default async function MyCalendarPage({ searchParams }: PageProps<"/me/ca
   const lead = isoWeekday(cal.dates[0]!) - 1
   const s = cal.summary
   const recorded = cal.days.map((d, i) => ({ d, date: cal.dates[i]! })).filter((x) => x.d && (x.d.symbol || x.d.inAt)).reverse()
+  const detail = paginate(recorded, pageParam(sp.page), PAGE_SIZE.mobile)
   const nav = (m: string) => `/me/calendar?month=${m}`
 
   return (
@@ -112,7 +118,7 @@ export default async function MyCalendarPage({ searchParams }: PageProps<"/me/ca
         </CardContent>
       </Card>
 
-      <Card>
+      <Card id="chi-tiet" className="scroll-mt-4">
         <CardHeader>
           <CardTitle>Chi tiết từng ngày</CardTitle>
         </CardHeader>
@@ -122,8 +128,9 @@ export default async function MyCalendarPage({ searchParams }: PageProps<"/me/ca
               {cal.startedOn ? "Kỳ này chưa có ngày công nào." : "Bạn chưa chấm công lần nào — lịch công bắt đầu từ lần chấm đầu tiên."}
             </p>
           ) : (
+            <>
             <ul className="flex flex-col divide-y">
-              {recorded.map(({ d, date }) => {
+              {detail.items.map(({ d, date }) => {
                 const st = DAY_STATUS[d!.status]
                 return (
                   <li key={date} className="flex flex-col gap-1 py-2.5 first:pt-0 last:pb-0">
@@ -148,6 +155,17 @@ export default async function MyCalendarPage({ searchParams }: PageProps<"/me/ca
                 )
               })}
             </ul>
+            <Pagination
+              className="mt-3"
+              page={detail.page}
+              pages={detail.pages}
+              total={detail.total}
+              pageSize={detail.pageSize}
+              href={(p) => pageHref("/me/calendar", { month }, p, "#chi-tiet")}
+              label="Trang chi tiết từng ngày"
+              unit="ngày"
+            />
+            </>
           )}
         </CardContent>
       </Card>
