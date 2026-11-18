@@ -1,6 +1,5 @@
-// SYSTEM_DESIGN.md §4.3 — chỉ bảng người dùng ở bước dựng nền (init-project).
-// Bảng nghiệp vụ được thêm cùng use case dùng nó (mỗi task một migration), xem docs/BACKLOG.md.
-// M1-01: devices, webauthn_challenges.
+// SYSTEM_DESIGN.md §4.3 — schema Fado Attendance. Bảng nghiệp vụ được thêm cùng use case dùng nó (mỗi task một migration), xem docs/BACKLOG.md.
+// CHECK / EXCLUDE / unique một phần / trigger viết SQL trong migration (--create-only).
 
 generator client {
   provider = "prisma-client"
@@ -11,58 +10,46 @@ datasource db {
   provider = "postgresql"
 }
 
-/// Vai trò cộng dồn (SYSTEM_DESIGN §3.2) = nhóm quyền, Admin gán; nhiều người cùng một vai trò, một người nhiều vai trò.
-/// EMPLOYEE ("Nhân viên" — User) ngầm định cho mọi người dùng nên không lưu.
-/// Quản lý trực tiếp (MANAGER) KHÔNG lưu ở đây: suy ra từ `users.manager_id` (có người báo cáo) — ADR-015.
-/// Vai trò ≠ chức vụ: chức vụ (`positions`) chỉ là chức danh do HR gán, không cấp quyền.
-enum Role {
-  HR
-  ADMIN
-  /// Ban giám đốc — không chấm công (trigger giữ `users.attendance_exempt` = có vai trò BOD; ADR-016)
-  BOD
-  /// Quản lý Solace — danh mục món, Còn / Tạm hết, xác nhận phiếu đổi quà (trước 16/11: SOLACE_STAFF "Quầy")
-  SOLACE_MANAGER
-
-  @@map("role")
-}
-
-/// Người dùng — FR-001, FR-002. Hồ sơ tạo ở lần đăng nhập Fado SSO đầu tiên (A-44).
+/// Người dùng = nhân viên (EMPLOYEES trong mô hình tổ chức) — FR-001, FR-002, FR-053. Một người một tài khoản; công ty, phòng ban,
+/// vị trí, quản lý trực tiếp nằm ở `employee_assignments` (một người nhiều công ty / nhiều vị trí — ADR-020).
 model User {
   id                   String                @id @default(uuid()) @db.Uuid
-  /// "sub" từ Fado SSO — khoá nghiệp vụ
-  ssoSubject           String                @unique @map("sso_subject")
-  /// Luôn lưu chữ thường (so trùng không phân biệt hoa thường)
+  /// "sub" từ Fado SSO — gắn ở lần đăng nhập SSO đầu tiên (Phase chính thức). NULL = tài khoản tạo sẵn (HR / Admin / seed)
+  ssoSubject           String?               @unique @map("sso_subject")
+  /// Luôn lưu chữ thường (so trùng không phân biệt hoa thường) — khoá đăng nhập email + mật khẩu
   email                String                @unique
   fullName             String                @map("full_name")
   /// Mã nhân viên cho Excel bảng công — Q-25
   employeeCode         String?               @unique @map("employee_code")
-  /// Miễn chấm công — HR bật ở SCR-024 (ADR-016 sửa 18/11/2026: không còn đi theo vai trò BOD). Không chấm, không điểm,
-  /// không vào bảng công / hạng / vinh danh; vẫn dùng các chức năng theo vai trò
+  /// Băm mật khẩu (scrypt — lib/password.ts). NULL = không đăng nhập bằng mật khẩu được (ADR-018: chỉ bản demo)
+  passwordHash         String?               @map("password_hash")
+  /// Tăng khi đổi / đặt lại mật khẩu, khoá tài khoản → mọi access token cũ hết hiệu lực ngay (claim `ver`)
+  tokenVersion         Int                   @default(0) @map("token_version")
+  /// Admin khoá tài khoản (không đăng nhập được, token cũ bị từ chối)
+  disabledAt           DateTime?             @map("disabled_at") @db.Timestamptz(6)
+  /// Chống dò mật khẩu (BR-039): sai liên tiếp ≥ 5 lần → khoá tạm 15 phút
+  failedLoginCount     Int                   @default(0) @map("failed_login_count")
+  lockedUntil          DateTime?             @map("locked_until") @db.Timestamptz(6)
+  lastLoginAt          DateTime?             @map("last_login_at") @db.Timestamptz(6)
+  /// Miễn chấm công — BOD (tự bật khi gán vai trò BOD) và người HR đánh dấu ở SCR-024 (ADR-016 sửa 18/11/2026). Không chấm,
+  /// không điểm, không vào bảng công / hạng / vinh danh; vẫn dùng các chức năng theo vai trò
   attendanceExempt     Boolean               @default(false) @map("attendance_exempt")
-  /// Công ty — HR gán khi onboarding (FR-048). Chỉ để phân loại, lọc / xuất bảng công; giờ làm, IP, lịch lễ dùng chung
-  companyId            String?               @map("company_id") @db.Uuid
-  company              Company?              @relation(fields: [companyId], references: [id], onDelete: Restrict, onUpdate: Restrict)
-  /// Phòng ban — phải thuộc đúng công ty (FK ghép `(department_id, company_id)`)
-  departmentId         String?               @map("department_id") @db.Uuid
-  department           Department?           @relation("DepartmentMembers", fields: [departmentId, companyId], references: [id, companyId], onDelete: Restrict, onUpdate: Restrict)
-  /// Vị trí (chức danh) — HR gán khi onboarding (FR-048). Không cấp quyền gì
-  positionId           String?               @map("position_id") @db.Uuid
-  position             Position?             @relation(fields: [positionId], references: [id], onDelete: Restrict)
-  /// Manager = người duyệt đơn của nhân viên này (FR-048, BR-034). CHECK khác chính mình; trigger chặn vòng
-  managerId            String?               @map("manager_id") @db.Uuid
-  manager              User?                 @relation("UserManager", fields: [managerId], references: [id], onDelete: Restrict)
-  reports              User[]                @relation("UserManager")
   /// Hoàn tất onboarding (BR-035): có thì mới đăng ký thiết bị được. Đặt cùng lúc với người bấm
   onboardedAt          DateTime?             @map("onboarded_at") @db.Timestamptz(6)
   onboardedById        String?               @map("onboarded_by_id") @db.Uuid
   onboardedBy          User?                 @relation("UserOnboarder", fields: [onboardedById], references: [id], onDelete: Restrict)
   onboardedUsers       User[]                @relation("UserOnboarder")
   headOfDepartments    Department[]          @relation("DepartmentHead")
+  /// Các vị trí công tác (công ty × phòng ban × vị trí × quản lý). Đúng một dòng `is_primary` khi đã có phân công
+  assignments          EmployeeAssignment[]  @relation("AssignmentEmployee")
+  /// Các phân công mà người này là quản lý trực tiếp → vai trò MANAGER suy ra (ADR-015)
+  managedAssignments   EmployeeAssignment[]  @relation("AssignmentManager")
   /// Ngày đăng nhập lần đầu (giờ VN). Chuỗi / hạng tính từ ngày chấm đầu tiên, không từ cột này (BR-015, PO chốt 13/11)
   firstSeenOn          DateTime              @default(now()) @map("first_seen_on") @db.Date
   /// FR-051 / BR-037 — tự ẩn tên khỏi trang Vinh danh tháng (SCR-026). Mặc định hiện; chỉ chính người đó đổi
   honorHidden          Boolean               @default(false) @map("honor_hidden")
   roles                UserRole[]            @relation("UserRoles")
+  grantedRoles         UserRole[]            @relation("UserRoleGrantor")
   devices              Device[]              @relation("DeviceOwner")
   reviewedDevices      Device[]              @relation("DeviceReviewer")
   webauthnChallenges   WebauthnChallenge[]
@@ -101,64 +88,175 @@ model User {
   createdAt            DateTime              @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt            DateTime              @updatedAt @map("updated_at") @db.Timestamptz(6)
 
-  @@index([managerId])
-  @@index([positionId])
-  @@index([companyId])
-  @@index([departmentId])
   @@map("users")
 }
 
-/// Công ty — danh mục HR quản lý (FR-048, SCR-025). Chỉ để phân loại; không có cấu hình riêng (PO 16/11/2026).
+/// Công ty — cây công ty mẹ / con (FR-048, ADR-020): Fado Group là công ty mẹ của Micafi, Woka, Proship. CHECK + trigger chống vòng.
 model Company {
-  id          String       @id @default(uuid()) @db.Uuid
-  name        String       @unique
-  users       User[]
+  id          String               @id @default(uuid()) @db.Uuid
+  /// Công ty mẹ (NULL = cấp cao nhất)
+  parentId    String?              @map("parent_id") @db.Uuid
+  parent      Company?             @relation("CompanyTree", fields: [parentId], references: [id], onDelete: Restrict)
+  children    Company[]            @relation("CompanyTree")
+  name        String               @unique
   departments Department[]
-  createdAt   DateTime     @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt   DateTime     @updatedAt @map("updated_at") @db.Timestamptz(6)
+  assignments EmployeeAssignment[]
+  createdAt   DateTime             @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt   DateTime             @updatedAt @map("updated_at") @db.Timestamptz(6)
 
+  @@index([parentId])
   @@map("companies")
 }
 
-/// Phòng ban — một cấp, thuộc một công ty (FR-048). Trưởng phòng (không bắt buộc) được gợi ý làm manager khi onboarding.
+/// Phòng ban / bộ phận — thuộc một công ty; bộ phận là phòng ban con (`parent_id`, cùng công ty — FK ghép). Trưởng phòng gợi ý làm quản lý.
 model Department {
-  id        String   @id @default(uuid()) @db.Uuid
-  companyId String   @map("company_id") @db.Uuid
-  company   Company  @relation(fields: [companyId], references: [id], onDelete: Restrict)
-  name      String
-  headId    String?  @map("head_id") @db.Uuid
-  head      User?    @relation("DepartmentHead", fields: [headId], references: [id], onDelete: Restrict)
-  members   User[]   @relation("DepartmentMembers")
-  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+  id          String               @id @default(uuid()) @db.Uuid
+  companyId   String               @map("company_id") @db.Uuid
+  company     Company              @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  /// Phòng ban cha (bộ phận thuộc phòng) — phải cùng công ty
+  parentId    String?              @map("parent_id") @db.Uuid
+  parent      Department?          @relation("DepartmentTree", fields: [parentId, companyId], references: [id, companyId], onDelete: Restrict, onUpdate: Restrict)
+  children    Department[]         @relation("DepartmentTree")
+  name        String
+  headId      String?              @map("head_id") @db.Uuid
+  head        User?                @relation("DepartmentHead", fields: [headId], references: [id], onDelete: Restrict)
+  assignments EmployeeAssignment[] @relation("AssignmentDepartment")
+  createdAt   DateTime             @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt   DateTime             @updatedAt @map("updated_at") @db.Timestamptz(6)
 
-  /// Đích của FK ghép từ users — bảo đảm phòng ban thuộc đúng công ty của nhân viên
+  /// Đích của FK ghép từ employee_assignments / departments.parent_id — bảo đảm cùng công ty
   @@unique([id, companyId])
   @@unique([companyId, name])
+  @@index([parentId])
   @@map("departments")
 }
 
-/// Chức vụ — danh mục HR tự quản lý (FR-048). Chỉ là chức danh để hiển thị / lọc; quyền đi theo vai trò, người duyệt đơn đi theo `manager_id`.
+/// Vị trí (chức danh) — danh mục dùng chung mọi công ty. Không cấp quyền: quyền đi theo vai trò (ADR-019).
 model Position {
-  id        String   @id @default(uuid()) @db.Uuid
-  name      String   @unique
+  id          String               @id @default(uuid()) @db.Uuid
+  name        String               @unique
   /// Thứ tự hiển thị (nhỏ trước)
-  sortOrder Int      @default(0) @map("sort_order")
-  users     User[]
-  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+  sortOrder   Int                  @default(0) @map("sort_order")
+  assignments EmployeeAssignment[]
+  createdAt   DateTime             @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt   DateTime             @updatedAt @map("updated_at") @db.Timestamptz(6)
 
   @@map("positions")
 }
 
-/// Vai trò của người dùng — PK (user_id, role), BCNF.
-model UserRole {
-  userId    String   @map("user_id") @db.Uuid
-  user      User     @relation("UserRoles", fields: [userId], references: [id], onDelete: Restrict)
-  role      Role
-  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+/// Nơi làm việc (văn phòng) — danh mục HR quản lý; hiển thị ở "Công việc & tổ chức".
+model WorkLocation {
+  id          String               @id @default(uuid()) @db.Uuid
+  name        String               @unique
+  address     String?
+  assignments EmployeeAssignment[]
+  createdAt   DateTime             @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt   DateTime             @updatedAt @map("updated_at") @db.Timestamptz(6)
 
-  @@id([userId, role])
+  @@map("work_locations")
+}
+
+/// Loại hình lao động của một phân công.
+enum EmploymentType {
+  FULL_TIME
+  PART_TIME
+  PROBATION
+  INTERN
+  CONTRACTOR
+
+  @@map("employment_type")
+}
+
+/// Phân công (EMPLOYEE_ASSIGNMENTS) — ADR-020: một nhân viên nhiều công ty, nhiều vị trí; mỗi phân công có quản lý trực tiếp riêng.
+/// Đúng một phân công chính (`is_primary`, unique một phần) — dùng cho hiển thị, bảng công, vinh danh. Người duyệt đơn: quản lý của
+/// bất kỳ phân công nào (BR-034 sửa 18/11/2026). CHECK, unique một phần, trigger chống vòng quản lý viết SQL trong migration.
+model EmployeeAssignment {
+  id             String         @id @default(uuid()) @db.Uuid
+  userId         String         @map("user_id") @db.Uuid
+  user           User           @relation("AssignmentEmployee", fields: [userId], references: [id], onDelete: Restrict)
+  companyId      String         @map("company_id") @db.Uuid
+  company        Company        @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  /// Phòng ban / bộ phận — phải thuộc đúng công ty (FK ghép `(department_id, company_id)`)
+  departmentId   String?        @map("department_id") @db.Uuid
+  department     Department?    @relation("AssignmentDepartment", fields: [departmentId, companyId], references: [id, companyId], onDelete: Restrict, onUpdate: Restrict)
+  positionId     String?        @map("position_id") @db.Uuid
+  position       Position?      @relation(fields: [positionId], references: [id], onDelete: Restrict)
+  /// Quản lý trực tiếp ở phân công này = người duyệt đơn (BR-034). Khác chính mình (CHECK), không tạo vòng (trigger)
+  managerId      String?        @map("manager_id") @db.Uuid
+  manager        User?          @relation("AssignmentManager", fields: [managerId], references: [id], onDelete: Restrict)
+  workLocationId String?        @map("work_location_id") @db.Uuid
+  workLocation   WorkLocation?  @relation(fields: [workLocationId], references: [id], onDelete: Restrict)
+  employmentType EmploymentType @default(FULL_TIME) @map("employment_type")
+  /// Ngày vào làm ở phân công này
+  startDate      DateTime?      @map("start_date") @db.Date
+  isPrimary      Boolean        @default(false) @map("is_primary")
+  createdAt      DateTime       @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt      DateTime       @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@index([userId])
+  @@index([managerId])
+  @@index([companyId])
+  @@index([departmentId])
+  @@index([positionId])
+  @@index([workLocationId])
+  @@map("employee_assignments")
+}
+
+/// Vai trò (RBAC — ADR-019) = nhóm quyền. `implicit`: EMPLOYEE (mọi người) và MANAGER (có người báo cáo) — hệ thống tự cấp, không gán tay.
+/// Vai trò hệ thống (`is_system`) không xoá được; Admin tạo thêm vai trò tuỳ chỉnh và chọn quyền ở SCR-030.
+model Role {
+  id          String           @id @default(uuid()) @db.Uuid
+  /// Mã ổn định dùng trong code (HR, ADMIN, BOD, SOLACE_STAFF, …) — CHECK chữ hoa + gạch dưới
+  code        String           @unique
+  name        String
+  description String?
+  isSystem    Boolean          @default(false) @map("is_system")
+  implicit    Boolean          @default(false)
+  permissions RolePermission[]
+  users       UserRole[]
+  createdAt   DateTime         @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt   DateTime         @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@map("roles")
+}
+
+/// Quyền — danh mục cố định theo code (lib/permissions.ts); migration nạp, Admin chỉ gán quyền cho vai trò.
+model Permission {
+  code        String           @id
+  name        String
+  groupName   String           @map("group_name")
+  description String?
+  sortOrder   Int              @default(0) @map("sort_order")
+  roles       RolePermission[]
+
+  @@map("permissions")
+}
+
+/// Quyền của vai trò — PK (role_id, permission_code), BCNF.
+model RolePermission {
+  roleId         String     @map("role_id") @db.Uuid
+  role           Role       @relation(fields: [roleId], references: [id], onDelete: Cascade)
+  permissionCode String     @map("permission_code")
+  permission     Permission @relation(fields: [permissionCode], references: [code], onDelete: Cascade)
+
+  @@id([roleId, permissionCode])
+  @@index([permissionCode])
+  @@map("role_permissions")
+}
+
+/// Vai trò của người dùng — PK (user_id, role_id), BCNF. Trigger chặn gán vai trò `implicit`.
+model UserRole {
+  userId      String   @map("user_id") @db.Uuid
+  user        User     @relation("UserRoles", fields: [userId], references: [id], onDelete: Restrict)
+  roleId      String   @map("role_id") @db.Uuid
+  role        Role     @relation(fields: [roleId], references: [id], onDelete: Restrict)
+  grantedById String?  @map("granted_by_id") @db.Uuid
+  grantedBy   User?    @relation("UserRoleGrantor", fields: [grantedById], references: [id], onDelete: Restrict)
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@id([userId, roleId])
+  @@index([roleId])
+  @@index([grantedById])
   @@map("user_roles")
 }
 

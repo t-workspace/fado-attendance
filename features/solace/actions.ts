@@ -14,7 +14,7 @@ import { upsertMonthlyBudget as saveBudget } from "./budget"
 import { cancelRedemption as cancel, confirmRedemption as confirm, createRedemption as create, lookupRedemption as lookup, type CounterView, type Voucher } from "./redemptions"
 
 /**
- * MOD-07 Solace — server action (API-047 → API-053). Quyền kiểm ở server: Quản lý Solace quản lý món và
+ * MOD-07 Solace — server action (API-047 → API-053). Quyền kiểm ở server: Nhân viên Solace quản lý món và
  * cập nhật Còn / Tạm hết, mọi người tạo phiếu của mình (PER-018), Quầy xác nhận (PER-018), Admin đặt ngân sách (PER-015).
  */
 
@@ -42,7 +42,7 @@ const itemSchema = z.object({
   active: z.boolean(),
 })
 
-/** API-047 upsertSolaceItem — Quản lý Solace. */
+/** API-047 upsertSolaceItem — Nhân viên Solace. */
 export async function upsertSolaceItem(input: z.input<typeof itemSchema>): Promise<FieldResult<{ id: string }>> {
   const actor = await requirePermission("solace.catalog")
   const v = itemSchema.safeParse(input)
@@ -58,7 +58,7 @@ export async function upsertSolaceItem(input: z.input<typeof itemSchema>): Promi
 
 const availSchema = z.object({ id: uuid, availability: z.enum(["AVAILABLE", "OUT_OF_STOCK"]) })
 
-/** API-048 setItemAvailability — Quản lý Solace. */
+/** API-048 setItemAvailability — Nhân viên Solace. */
 export async function setItemAvailability(input: z.input<typeof availSchema>): Promise<ActionResult<{ id: string }>> {
   const actor = await requirePermission("solace.catalog")
   const v = availSchema.safeParse(input)
@@ -120,7 +120,7 @@ export async function lookupRedemption(input: { code: string }): Promise<ActionR
   }
 }
 
-/** API-050 confirmRedemption — Quản lý Solace. Tự xác nhận phiếu của mình → chặn + nhật ký `.denied` (BR-001). */
+/** API-050 confirmRedemption — Nhân viên Solace. Tự xác nhận phiếu của mình → chặn + nhật ký `.denied` (BR-001). */
 export async function confirmRedemption(input: { id: string }): Promise<ActionResult<CounterView>> {
   const actor = await requirePermission("solace.counter")
   const id = uuid.safeParse(input?.id)
@@ -147,13 +147,13 @@ const budgetSchema = z.object({
 
 /** API-053 upsertMonthlyBudget — Admin. */
 export async function upsertMonthlyBudget(input: z.input<typeof budgetSchema>): Promise<FieldResult<{ month: string }>> {
-  const actor = await requirePermission("budget.manage")
+  const actor = await requirePermission("reward_rules.manage")
   const v = budgetSchema.safeParse(input)
   if (!v.success) return invalid(v.error)
   try {
     const r = await withTransaction((tx) => saveBudget(tx, actor, { ...v.data, month: `${v.data.month}-01` }))
     revalidatePath("/hr/rewards-report")
-    revalidatePath("/admin/settings")
+    revalidatePath("/admin/settings"); revalidatePath("/hr/settings"); revalidatePath("/hr/reward-rules")
     return { ok: true, data: { month: r.month } }
   } catch (e) {
     return fail(e)

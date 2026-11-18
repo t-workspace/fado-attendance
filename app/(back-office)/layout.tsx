@@ -1,18 +1,17 @@
 import { AppSidebar } from "@/components/app-sidebar"
 import { Separator } from "@/components/ui/separator"
 import { SidebarInset, SidebarProvider, SidebarTrigger } from "@/components/ui/sidebar"
-import { requireRole } from "@/lib/auth"
+import { requireBackOffice } from "@/lib/auth"
 import { countPendingDevices } from "@/features/devices/queries"
 import { countPendingRequests } from "@/features/requests/requests"
 import { countOpenErrorReports } from "@/features/attendance/error-reports"
 import { countPendingOnboarding } from "@/features/identity/employees"
 import { db } from "@/lib/db"
 import { can, permissionsOf } from "@/lib/permissions"
-import { BACK_OFFICE_ROLES } from "@/lib/rbac"
 
-/** Khu quản lý (menu theo quyền — lib/permissions.ts) — sidebar + header (STYLE_DESIGN.md §2, §4). */
+/** Khu quản lý (menu theo quyền — RBAC ADR-019: có ít nhất một quyền) — sidebar + header (STYLE_DESIGN.md §2, §4). */
 export default async function BackOfficeLayout({ children }: LayoutProps<"/">) {
-  const user = await requireRole(...BACK_OFFICE_ROLES)
+  const user = await requireBackOffice()
   // Số đếm hàng chờ trên menu (STYLE_DESIGN §6): đơn chờ manager duyệt (BR-034); người chờ onboarding, thiết bị, báo lỗi
   const counts: Record<string, number> = {}
   if (can(user, "request.review")) counts["/team/requests"] = await countPendingRequests(db, user.id)

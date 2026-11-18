@@ -26,7 +26,7 @@ describe.skipIf(!hasDb)("M9-01 / M9-07 đơn nghỉ phép + WFH (database)", asy
 
   const newUser = (tx: Tx, name: string, managerId?: string) => {
     const t = randomUUID().slice(0, 8)
-    return tx.user.create({ data: { ssoSubject: `vitest-${t}`, email: `vitest-${t}@example.test`, fullName: name, managerId } })
+    return tx.user.create({ data: { ssoSubject: `vitest-${t}`, email: `vitest-${t}@example.test`, fullName: name, ...(managerId ? { assignments: { create: { isPrimary: true, manager: { connect: { id: managerId } }, company: { connectOrCreate: { where: { name: "Cty kiểm thử" }, create: { name: "Cty kiểm thử" } } } } } } : {}) } })
   }
   const leave = (fromDate: string, toDate = fromDate, part: "FULL" | "AM" | "PM" = "FULL") =>
     ({ kind: "LEAVE" as const, fromDate, toDate, part, leaveType: "ANNUAL" as const, reason: "Việc nhà" })
@@ -95,7 +95,9 @@ describe.skipIf(!hasDb)("M9-01 / M9-07 đơn nghỉ phép + WFH (database)", asy
       await expect(req.cancelRequest(tx, other, "WFH", r.id, TODAY)).rejects.toMatchObject({ code: "FORBIDDEN" })
       expect(await req.cancelRequest(tx, hr, "WFH", r.id, TODAY)).toEqual({ status: "CANCELLED" })
       expect((await req.submitRequest(tx, hr, wfh("2026-11-21"), TODAY)).status).toBe("PENDING")
-      await tx.user.update({ where: { id: hr.id }, data: { managerId: other.id } })
+      await tx.employeeAssignment.create({
+        data: { isPrimary: true, user: { connect: { id: hr.id } }, manager: { connect: { id: other.id } }, company: { connectOrCreate: { where: { name: "Cty kiểm thử" }, create: { name: "Cty kiểm thử" } } } },
+      })
       expect(await req.countPendingRequests(tx, other.id)).toBe(1)
     }))
 

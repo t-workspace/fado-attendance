@@ -21,7 +21,7 @@ export function safeReturnTo(v: string | null | undefined) {
 let jwks: ReturnType<typeof createRemoteJWKSet> | null = null
 export async function verifyIdToken(idToken: string, nonce: string) {
   jwks ??= createRemoteJWKSet(new URL(`${env.OIDC_ISSUER}/jwks.json`))
-  const { payload } = await jwtVerify(idToken, jwks, { issuer: env.OIDC_ISSUER, audience: env.OIDC_CLIENT_ID })
+  const { payload } = await jwtVerify(idToken, jwks, { issuer: env.OIDC_ISSUER, audience: env.OIDC_CLIENT_ID! })
   if (payload.nonce !== nonce) throw new Error("nonce mismatch")
   return payload as typeof payload & { email?: string; name?: string }
 }
@@ -36,7 +36,7 @@ export async function exchangeCode(code: string, verifier: string) {
     body: new URLSearchParams({
       grant_type: "authorization_code",
       code,
-      redirect_uri: env.OIDC_REDIRECT_URI,
+      redirect_uri: env.OIDC_REDIRECT_URI!,
       code_verifier: verifier,
     }),
   })

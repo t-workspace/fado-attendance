@@ -107,12 +107,12 @@ const networkSchema = z.object({
 
 /** API-018 upsertOfficeNetwork — FR-010, PER-015 (Admin). */
 export async function upsertOfficeNetwork(input: z.input<typeof networkSchema>): Promise<ActionResult<OfficeNetworkRow>> {
-  const actor = await requirePermission("settings.manage")
+  const actor = await requirePermission("network.manage")
   try {
     const v = networkSchema.parse(input)
     const cidr = await normalizeCidr(db, v.cidr) // ngoài transaction: lỗi ép kiểu không hủy transaction
     const row = await withTransaction((tx) => upsertNetwork(tx, actor, { ...v, cidr }))
-    revalidatePath("/admin/settings")
+    revalidatePath("/admin/settings"); revalidatePath("/hr/settings"); revalidatePath("/hr/reward-rules")
     return { ok: true, data: row }
   } catch (e) {
     if (e instanceof z.ZodError) return { ok: false, error: { code: "VALIDATION_ERROR", message: "Dữ liệu không hợp lệ" } }
@@ -122,11 +122,11 @@ export async function upsertOfficeNetwork(input: z.input<typeof networkSchema>):
 
 /** API-019 deleteOfficeNetwork — FR-010, PER-015 (Admin). */
 export async function deleteOfficeNetwork(input: { id: string }): Promise<ActionResult<{ ok: true }>> {
-  const actor = await requirePermission("settings.manage")
+  const actor = await requirePermission("network.manage")
   try {
     const id = z.string().uuid().parse(input?.id)
     const r = await withTransaction((tx) => deleteNetwork(tx, actor, id))
-    revalidatePath("/admin/settings")
+    revalidatePath("/admin/settings"); revalidatePath("/hr/settings"); revalidatePath("/hr/reward-rules")
     return { ok: true, data: r }
   } catch (e) {
     if (e instanceof z.ZodError) return { ok: false, error: { code: "VALIDATION_ERROR", message: "Dữ liệu không hợp lệ" } }
@@ -142,11 +142,11 @@ const calendarSchema = z.object({
 
 /** API-021 upsertCalendarDay — FR-012, PER-015 (Admin). Ngày bị ảnh hưởng tính lại ngay (tính khi đọc — ADR-007). */
 export async function upsertCalendarDay(input: z.input<typeof calendarSchema>): Promise<ActionResult<CalendarDayRow>> {
-  const actor = await requirePermission("settings.manage")
+  const actor = await requirePermission("attendance_settings.manage")
   try {
     const v = calendarSchema.parse(input)
     const row = await withTransaction((tx) => upsertDay(tx, actor, v))
-    revalidatePath("/admin/settings")
+    revalidatePath("/admin/settings"); revalidatePath("/hr/settings"); revalidatePath("/hr/reward-rules")
     revalidatePath("/")
     return { ok: true, data: row }
   } catch (e) {
@@ -157,11 +157,11 @@ export async function upsertCalendarDay(input: z.input<typeof calendarSchema>): 
 
 /** API-022 deleteCalendarDay — FR-012, PER-015 (Admin). */
 export async function deleteCalendarDay(input: { date: string }): Promise<ActionResult<{ ok: true }>> {
-  const actor = await requirePermission("settings.manage")
+  const actor = await requirePermission("attendance_settings.manage")
   try {
     const date = calendarSchema.shape.date.parse(input?.date)
     const r = await withTransaction((tx) => deleteDay(tx, actor, date))
-    revalidatePath("/admin/settings")
+    revalidatePath("/admin/settings"); revalidatePath("/hr/settings"); revalidatePath("/hr/reward-rules")
     revalidatePath("/")
     return { ok: true, data: r }
   } catch (e) {

@@ -1,44 +1,42 @@
 import { AppError } from "@/lib/errors"
+import type { Permission } from "@/lib/permissions"
 
 /**
- * SYSTEM_DESIGN.md §3.2 — vai trò = nhóm quyền (khác vị trí `positions`, chỉ là chức danh). Quyền của từng vai trò: lib/permissions.ts.
- * EMPLOYEE (Nhân viên — User) ngầm định cho mọi người; HR, BOD, ADMIN, SOLACE_MANAGER lưu ở user_roles (Admin gán, SCR-018;
- * nhiều người cùng một vai trò); MANAGER suy ra — có ít nhất một người nhận mình là manager (`users.manager_id`; ADR-015).
+ * SYSTEM_DESIGN.md §3.2 — RBAC user → role → permission (ADR-019). Vai trò lưu ở bảng `roles`, gán ở `user_roles` (Admin, SCR-018),
+ * quyền của vai trò ở `role_permissions` (Admin, SCR-030). Vai trò ≠ vị trí (`positions` chỉ là chức danh).
+ * Hai vai trò ngầm định (`roles.implicit`): EMPLOYEE — mọi người; MANAGER — là quản lý trực tiếp ở ít nhất một phân công của
+ * người khác (`employee_assignments.manager_id`; ADR-015).
  */
-export const ROLES = ["EMPLOYEE", "HR", "BOD", "ADMIN", "SOLACE_MANAGER", "MANAGER"] as const
-export type AppRole = (typeof ROLES)[number]
+export const SYSTEM_ROLES = ["EMPLOYEE", "MANAGER", "HR", "BOD", "ADMIN", "SOLACE_STAFF"] as const
+export type SystemRole = (typeof SYSTEM_ROLES)[number]
+/** Mã vai trò — vai trò hệ thống hoặc vai trò Admin tự tạo */
+export type AppRole = SystemRole | (string & {})
 
-/** Vai trò Admin gán ở SCR-018 (EMPLOYEE ngầm định, MANAGER suy ra) — khớp enum `Role` của Prisma. */
-export const ASSIGNABLE_ROLES = ["HR", "BOD", "ADMIN", "SOLACE_MANAGER"] as const satisfies readonly AppRole[]
-
-/** Nhãn hiển thị đúng chữ BRD 2.1.1 */
-export const ROLE_LABELS: Record<AppRole, string> = {
+/** Nhãn hiển thị của vai trò hệ thống (vai trò tự tạo dùng `roles.name`) */
+export const ROLE_LABELS: Record<SystemRole, string> = {
   EMPLOYEE: "Nhân viên",
+  MANAGER: "Quản lý trực tiếp",
   HR: "HR",
   BOD: "BOD",
   ADMIN: "Admin hệ thống",
-  SOLACE_MANAGER: "Quản lý Solace",
-  MANAGER: "Manager",
+  SOLACE_STAFF: "Nhân viên Solace",
 }
-
-/** Mô tả ngắn cho SCR-018 */
-export const ROLE_HINTS: Record<(typeof ASSIGNABLE_ROLES)[number], string> = {
-  HR: "Onboarding, thiết bị, sự cố, giờ làm, bảng công, điều chỉnh điểm",
-  BOD: "Xem bảng công, báo cáo chi phí quà (miễn chấm công do HR bật ở hồ sơ nhân viên)",
-  ADMIN: "Vai trò, cấu hình, nhật ký, ngân sách quà",
-  SOLACE_MANAGER: "Danh mục món, Còn / Tạm hết, xác nhận phiếu đổi quà",
-}
-
-/** Có khu quản lý (sidebar) — mọi vai trò trừ Nhân viên thường. */
-export const BACK_OFFICE_ROLES: AppRole[] = ["HR", "BOD", "ADMIN", "SOLACE_MANAGER", "MANAGER"]
+export const roleLabel = (code: string, name?: string | null) => name ?? ROLE_LABELS[code as SystemRole] ?? code
 
 export type SessionUser = {
   id: string
   email: string
   fullName: string
+  /** Mã vai trò (gồm EMPLOYEE và MANAGER suy ra) */
   roles: AppRole[]
-  /** Miễn chấm công (HR bật — ADR-016 sửa 18/11/2026): ẩn chấm công, thành tích; không tính điểm */
+  /** Tên hiển thị theo mã vai trò */
+  roleNames: Record<string, string>
+  /** Quyền cộng dồn từ mọi vai trò (đọc từ `role_permissions` mỗi request) */
+  permissions: Permission[]
+  /** Miễn chấm công (BOD, HR bật — ADR-016): ẩn chấm công, thành tích; không tính điểm */
   attendanceExempt?: boolean
+  /** Cách đăng nhập của phiên hiện tại */
+  authMethod?: "pwd" | "sso"
 }
 
 export function hasRole(user: Pick<SessionUser, "roles">, ...roles: AppRole[]) {
@@ -48,13 +46,4 @@ export function hasRole(user: Pick<SessionUser, "roles">, ...roles: AppRole[]) {
 /** BR-001 — không tự duyệt / điều chỉnh cho chính mình. Gọi trong mọi action có "(trừ của mình)" ở §3.3. */
 export function assertNotSelf(actor: Pick<SessionUser, "id">, subjectUserId: string) {
   if (actor.id === subjectUserId) throw new AppError("SELF_ACTION_FORBIDDEN", "Không được tự duyệt cho chính mình")
-}
-
-/**
- * BR-032 — phạm vi dữ liệu (§3.4): Owner và Global. Phạm vi Team (MANAGER — đơn của người mình quản lý) lọc theo
- * `users.manager_id` trong `features/requests` (BR-034).
- * `global` = vai trò được xem toàn bộ cho tài nguyên đó (VD HR với dữ liệu công).
- */
-export function scopeWhere(user: Pick<SessionUser, "id" | "roles">, globalRoles: AppRole[]): { userId?: string } {
-  return hasRole(user, ...globalRoles) ? {} : { userId: user.id }
 }

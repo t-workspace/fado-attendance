@@ -21,9 +21,11 @@ import {
   deleteCompany,
   deleteDepartment,
   deletePosition,
+  deleteWorkLocation,
   upsertCompany,
   upsertDepartment,
   upsertPosition,
+  upsertWorkLocation,
 } from "../employee-actions"
 import type { Organization } from "../employees"
 
@@ -154,22 +156,24 @@ function DepartmentForm({ org, people, row, onDone }: { org: Organization; peopl
   const [companyId, setCompanyId] = useState(row?.companyId ?? org.companies[0]?.id ?? "")
   const [name, setName] = useState(row?.name ?? "")
   const [headId, setHeadId] = useState(row?.headId ?? "")
+  const [parentId, setParentId] = useState(row?.parentId ?? "")
   const [error, setError] = useState<{ field?: string; message: string } | null>(null)
   const [pending, start] = useTransition()
   const id = row?.id ?? "new"
   return (
     <form
-      className="grid gap-3 md:grid-cols-[1fr_1.2fr_1.2fr_auto] md:items-end"
+      className="grid gap-3 md:grid-cols-[1fr_1fr_1.2fr_1.2fr_auto] md:items-end"
       onSubmit={(e) => {
         e.preventDefault()
         setError(null)
         start(async () => {
-          const r = await upsertDepartment({ id: row?.id, companyId, name, headId: headId || null })
+          const r = await upsertDepartment({ id: row?.id, companyId, name, headId: headId || null, parentId: parentId || null })
           if (!r.ok) return setError({ field: r.field, message: r.error.message })
           toast.success(row ? "Đã lưu phòng ban" : "Đã thêm phòng ban")
           if (!row) {
             setName("")
             setHeadId("")
+            setParentId("")
           }
           onDone?.()
         })
@@ -177,8 +181,15 @@ function DepartmentForm({ org, people, row, onDone }: { org: Organization; peopl
     >
       <div className="flex flex-col gap-1.5">
         <Label htmlFor={`dept-company-${id}`}>Công ty</Label>
-        <select id={`dept-company-${id}`} value={companyId} onChange={(e) => setCompanyId(e.target.value)} className={selectClass} required>
+        <select id={`dept-company-${id}`} value={companyId} onChange={(e) => (setCompanyId(e.target.value), setParentId(""))} className={selectClass} required>
           {org.companies.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+        </select>
+      </div>
+      <div className="flex flex-col gap-1.5">
+        <Label htmlFor={`dept-parent-${id}`}>Thuộc phòng ban (bộ phận)</Label>
+        <select id={`dept-parent-${id}`} value={parentId} onChange={(e) => setParentId(e.target.value)} className={selectClass}>
+          <option value="">— Phòng ban cấp 1 —</option>
+          {org.departments.filter((d) => d.companyId === companyId && d.id !== row?.id && !d.parentId).map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}
         </select>
       </div>
       <div className="flex flex-col gap-1.5">
@@ -196,12 +207,12 @@ function DepartmentForm({ org, people, row, onDone }: { org: Organization; peopl
         <Button type="submit" variant="outline" className="h-9" disabled={pending || !org.companies.length}>{row ? "Lưu" : "Thêm"}</Button>
         {onDone && <Button type="button" variant="ghost" className="h-9" onClick={onDone} disabled={pending}>Hủy</Button>}
       </div>
-      {error && <p role="alert" className="text-sm text-destructive md:col-span-4">{error.message}</p>}
+      {error && <p role="alert" className="text-sm text-destructive md:col-span-5">{error.message}</p>}
     </form>
   )
 }
 
-/** Danh mục phòng ban (API-063, API-064): theo công ty, có trưởng phòng. */
+/** Danh mục phòng ban / bộ phận (API-063, API-064): theo công ty, bộ phận thuộc phòng ban cha, có trưởng phòng. */
 export function DepartmentCatalog({ org, people }: { org: Organization; people: { id: string; name: string }[] }) {
   const [editing, setEditing] = useState<string | null>(null)
   const companyName = (id: string) => org.companies.find((c) => c.id === id)?.name ?? ""
@@ -216,7 +227,7 @@ export function DepartmentCatalog({ org, people }: { org: Organization; people: 
             <li key={d.id} className="flex items-center justify-between gap-2 py-2">
               <span className="min-w-0">
                 <span className="flex flex-wrap items-center gap-2 text-sm">
-                  <span className="font-medium">{d.name}</span>
+                  <span className="font-medium">{d.parentId ? `${org.departments.find((x) => x.id === d.parentId)?.name} › ${d.name}` : d.name}</span>
                   <span className="text-muted-foreground">{companyName(d.companyId)}</span>
                   <Badge variant="secondary">{d.userCount} người</Badge>
                 </span>
@@ -224,13 +235,171 @@ export function DepartmentCatalog({ org, people }: { org: Organization; people: 
               </span>
               <span className="flex shrink-0">
                 <Button variant="ghost" size="icon" aria-label={`Sửa phòng ban ${d.name}`} onClick={() => setEditing(d.id)}><Pencil aria-hidden /></Button>
-                <DeleteButton label={d.name} blockedBy={d.userCount ? `còn ${d.userCount} người` : null} onDelete={() => deleteDepartment({ id: d.id })} />
+                <DeleteButton
+                  label={d.name}
+                  blockedBy={d.userCount || d.childCount ? `còn ${d.userCount} người, ${d.childCount} bộ phận` : null}
+                  onDelete={() => deleteDepartment({ id: d.id })}
+                />
               </span>
             </li>
           ),
         )}
       </ul>
       {org.companies.length ? <DepartmentForm org={org} people={people} /> : <p className="text-sm text-muted-foreground">Thêm công ty trước.</p>}
+    </div>
+  )
+}
+
+type CompanyRow = Organization["companies"][number]
+
+function CompanyForm({ org, row, onDone }: { org: Organization; row?: CompanyRow; onDone?: () => void }) {
+  const [name, setName] = useState(row?.name ?? "")
+  const [parentId, setParentId] = useState(row?.parentId ?? "")
+  const [error, setError] = useState<string | null>(null)
+  const [pending, start] = useTransition()
+  const id = row?.id ?? "new"
+  return (
+    <form
+      className="grid gap-3 md:grid-cols-[1.4fr_1fr_auto] md:items-end"
+      onSubmit={(e) => {
+        e.preventDefault()
+        setError(null)
+        start(async () => {
+          const r = await upsertCompany({ id: row?.id, name, parentId: parentId || null })
+          if (!r.ok) return setError(r.error.message)
+          toast.success(row ? "Đã lưu công ty" : "Đã thêm công ty")
+          if (!row) {
+            setName("")
+            setParentId("")
+          }
+          onDone?.()
+        })
+      }}
+    >
+      <div className="flex flex-col gap-1.5">
+        <Label htmlFor={`co-name-${id}`}>Tên công ty</Label>
+        <Input id={`co-name-${id}`} value={name} onChange={(e) => setName(e.target.value)} maxLength={100} className="h-9" required aria-invalid={!!error || undefined} />
+      </div>
+      <div className="flex flex-col gap-1.5">
+        <Label htmlFor={`co-parent-${id}`}>Công ty mẹ</Label>
+        <select id={`co-parent-${id}`} value={parentId} onChange={(e) => setParentId(e.target.value)} className={selectClass}>
+          <option value="">— Không có (cấp cao nhất) —</option>
+          {org.companies.filter((c) => c.id !== row?.id).map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+        </select>
+      </div>
+      <div className="flex gap-2">
+        <Button type="submit" variant="outline" className="h-9" disabled={pending}>{row ? "Lưu" : "Thêm"}</Button>
+        {onDone && <Button type="button" variant="ghost" className="h-9" onClick={onDone} disabled={pending}>Hủy</Button>}
+      </div>
+      {error && <p role="alert" className="text-sm text-destructive md:col-span-3">{error}</p>}
+    </form>
+  )
+}
+
+/** Danh mục công ty (API-061, API-062) — cây công ty mẹ / con (ADR-020). */
+export function CompanyCatalog({ org }: { org: Organization }) {
+  const [editing, setEditing] = useState<string | null>(null)
+  const parentName = (id: string | null) => org.companies.find((c) => c.id === id)?.name
+  return (
+    <div className="flex flex-col gap-4">
+      <ul className="flex flex-col divide-y">
+        {org.companies.length === 0 && <li className="py-3 text-sm text-muted-foreground">Chưa có công ty nào.</li>}
+        {org.companies.map((c) =>
+          editing === c.id ? (
+            <li key={c.id} className="py-3"><CompanyForm org={org} row={c} onDone={() => setEditing(null)} /></li>
+          ) : (
+            <li key={c.id} className="flex items-center justify-between gap-2 py-2">
+              <span className="flex min-w-0 flex-wrap items-center gap-2 text-sm">
+                <span className="font-medium">{c.name}</span>
+                {c.parentId ? <span className="text-muted-foreground">thuộc {parentName(c.parentId)}</span> : <Badge variant="info">Công ty mẹ</Badge>}
+                <Badge variant="secondary">{c.userCount} phân công</Badge>
+                <Badge variant="secondary">{c.departmentCount} phòng ban</Badge>
+              </span>
+              <span className="flex shrink-0">
+                <Button variant="ghost" size="icon" aria-label={`Sửa công ty ${c.name}`} onClick={() => setEditing(c.id)}><Pencil aria-hidden /></Button>
+                <DeleteButton
+                  label={c.name}
+                  blockedBy={c.userCount || c.departmentCount || c.childCount ? `còn ${c.userCount} phân công, ${c.departmentCount} phòng ban, ${c.childCount} công ty con` : null}
+                  onDelete={() => deleteCompany({ id: c.id })}
+                />
+              </span>
+            </li>
+          ),
+        )}
+      </ul>
+      <CompanyForm org={org} />
+    </div>
+  )
+}
+
+type LocationRow = Organization["workLocations"][number]
+
+function WorkLocationForm({ row, onDone }: { row?: LocationRow; onDone?: () => void }) {
+  const [name, setName] = useState(row?.name ?? "")
+  const [address, setAddress] = useState(row?.address ?? "")
+  const [error, setError] = useState<string | null>(null)
+  const [pending, start] = useTransition()
+  const id = row?.id ?? "new"
+  return (
+    <form
+      className="grid gap-3 md:grid-cols-[1fr_1.6fr_auto] md:items-end"
+      onSubmit={(e) => {
+        e.preventDefault()
+        setError(null)
+        start(async () => {
+          const r = await upsertWorkLocation({ id: row?.id, name, address: address || null })
+          if (!r.ok) return setError(r.error.message)
+          toast.success(row ? "Đã lưu nơi làm việc" : "Đã thêm nơi làm việc")
+          if (!row) {
+            setName("")
+            setAddress("")
+          }
+          onDone?.()
+        })
+      }}
+    >
+      <div className="flex flex-col gap-1.5">
+        <Label htmlFor={`wl-name-${id}`}>Tên</Label>
+        <Input id={`wl-name-${id}`} value={name} onChange={(e) => setName(e.target.value)} maxLength={150} placeholder="VD: FADO Building" className="h-9" required />
+      </div>
+      <div className="flex flex-col gap-1.5">
+        <Label htmlFor={`wl-addr-${id}`}>Địa chỉ</Label>
+        <Input id={`wl-addr-${id}`} value={address} onChange={(e) => setAddress(e.target.value)} maxLength={300} className="h-9" />
+      </div>
+      <div className="flex gap-2">
+        <Button type="submit" variant="outline" className="h-9" disabled={pending}>{row ? "Lưu" : "Thêm"}</Button>
+        {onDone && <Button type="button" variant="ghost" className="h-9" onClick={onDone} disabled={pending}>Hủy</Button>}
+      </div>
+      {error && <p role="alert" className="text-sm text-destructive md:col-span-3">{error}</p>}
+    </form>
+  )
+}
+
+/** Danh mục nơi làm việc — hiển thị ở "Công việc & tổ chức" của nhân viên. */
+export function WorkLocationCatalog({ rows }: { rows: LocationRow[] }) {
+  const [editing, setEditing] = useState<string | null>(null)
+  return (
+    <div className="flex flex-col gap-4">
+      <ul className="flex flex-col divide-y">
+        {rows.length === 0 && <li className="py-3 text-sm text-muted-foreground">Chưa có nơi làm việc nào.</li>}
+        {rows.map((w) =>
+          editing === w.id ? (
+            <li key={w.id} className="py-3"><WorkLocationForm row={w} onDone={() => setEditing(null)} /></li>
+          ) : (
+            <li key={w.id} className="flex items-center justify-between gap-2 py-2">
+              <span className="min-w-0 text-sm">
+                <span className="flex items-center gap-2 font-medium">{w.name} <Badge variant="secondary">{w.userCount} phân công</Badge></span>
+                <span className="block text-muted-foreground">{w.address ?? "Chưa có địa chỉ"}</span>
+              </span>
+              <span className="flex shrink-0">
+                <Button variant="ghost" size="icon" aria-label={`Sửa ${w.name}`} onClick={() => setEditing(w.id)}><Pencil aria-hidden /></Button>
+                <DeleteButton label={w.name} blockedBy={w.userCount ? `còn ${w.userCount} phân công` : null} onDelete={() => deleteWorkLocation({ id: w.id })} />
+              </span>
+            </li>
+          ),
+        )}
+      </ul>
+      <WorkLocationForm />
     </div>
   )
 }

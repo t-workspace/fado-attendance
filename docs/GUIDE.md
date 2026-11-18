@@ -4,7 +4,7 @@ doc: GUIDE
 version: "1.0"
 owner: "Nguyễn Minh Thuận (Product Owner)"
 created: "2026-11-12"
-updated: "2026-11-12"
+updated: "2026-11-18"
 language: "vi"
 template: "FDVC-T02 v1.3 — Thuan, 2026-11-11"
 ---
@@ -30,7 +30,7 @@ template: "FDVC-T02 v1.3 — Thuan, 2026-11-11"
 | Bug fix | Phần liên quan trong `SYSTEM_DESIGN.md`; ADR liên quan ở §8; Session Log trong `BACKLOG.md` |
 | UI change | `STYLE_DESIGN.md` (toàn bộ) |
 | Data model | `SYSTEM_DESIGN.md` §2.5–2.6, §4; ADR ở §8.3 |
-| Authorization | `SYSTEM_DESIGN.md` §3; BRD 2.3.5 |
+| Authorization | `SYSTEM_DESIGN.md` §3 (RBAC lưu bảng — ADR-019; token 12 giờ — ADR-018); BRD 2.3.5 |
 | API, integration | `SYSTEM_DESIGN.md` §2.8, §5 |
 | Testing, release | `SYSTEM_DESIGN.md` §1.4, §6.9; `BACKLOG.md` §2; `TRACEABILITY.md` |
 | Thêm hoặc đổi yêu cầu | `TRACEABILITY.md` (tác động); `PROPOSAL.md` §3.3 (cách xử lý theo loại thay đổi); mục BRD liên quan |
@@ -50,10 +50,10 @@ template: "FDVC-T02 v1.3 — Thuan, 2026-11-11"
 |---|---|---|---|---|
 | `PROPOSAL.md` | Đề xuất: yêu cầu, phương án, khả thi, cách hợp tác | Verified | 1.0 | Nguyễn Minh Thuận (Technical Supporter) |
 | `PROJECT_CHARTER.md` | Tôn chỉ dự án | Approved | 1.0 | BOD (ủy quyền Nguyễn Minh Thuận) |
-| `BRD.md` | Business requirements (baseline, chỉ đọc) | Baseline | 1.0 | Nguyễn Minh Thuận (Product Owner, Technical Supporter) |
+| `BRD.md` | Business requirements (baseline, sửa theo thay đổi PO có ghi lịch sử) | Baseline | 1.8 | Nguyễn Minh Thuận (Product Owner, Technical Supporter) |
 | `TRACEABILITY.md` | Ma trận truy vết sống | Active | — | — |
-| `SYSTEM_DESIGN.md` | System design specification: kiến trúc, nghiệp vụ, bảo mật, database, API, quy chuẩn, ADR | Approved (2026-11-12) | 1.0 | Nguyễn Minh Thuận (Technical Supporter) |
-| `STYLE_DESIGN.md` | UI/UX & style design | Approved — màu đã chốt; `init-project` áp dụng | 1.0 | Nguyễn Minh Thuận (Product Owner) |
+| `SYSTEM_DESIGN.md` | System design specification: kiến trúc, nghiệp vụ, bảo mật, database, API, quy chuẩn, ADR | Approved (2026-11-12), cập nhật 18/11 | 1.8 | Nguyễn Minh Thuận (Technical Supporter) |
+| `STYLE_DESIGN.md` | UI/UX & style design | Approved — màu đã chốt | 1.1 | Nguyễn Minh Thuận (Product Owner) |
 | `BACKLOG.md` | Backlog & progress tracking | Active | — | — |
 
 ## 5. Conventions

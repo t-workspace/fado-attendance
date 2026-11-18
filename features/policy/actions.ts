@@ -28,7 +28,7 @@ export async function acceptPolicy(input: { policyVersionId: string }): Promise<
 
 /** SCR-019 — Admin ban hành nội quy (PER-015). */
 export async function publishPolicy(input: { contentMd: string; effectiveFrom: string }): Promise<ActionResult<PolicyView>> {
-  const admin = await requirePermission("settings.manage")
+  const admin = await requirePermission("attendance_settings.manage")
   try {
     const v = z.object({ contentMd: z.string().max(MAX_POLICY_CHARS + 1_000), effectiveFrom: z.string() }).parse(input)
     const row = await withTransaction((tx) => publish(tx, admin, v, today()))

@@ -22,7 +22,7 @@ describe.skipIf(!hasDb)("Epic M4 — điểm thưởng (database)", async () => 
   const streak = await import("@/features/rewards/streak")
   const check = await import("@/features/attendance/check")
   const days = await import("@/features/attendance/days")
-  const { DEFAULT_RULES, RULES_V1 } = await import("@/features/rewards/engine/rules")
+  const { DEFAULT_RULES, RULES_V1, RULES_V3 } = await import("@/features/rewards/engine/rules")
 
   class Rollback extends Error {}
   const inRollback = (fn: (tx: Tx) => Promise<void>) =>
@@ -72,34 +72,40 @@ describe.skipIf(!hasDb)("Epic M4 — điểm thưởng (database)", async () => 
     const r = await rules.ruleSetFor(db, "2026-11-17")
     expect(r.config).toEqual(RULES_V1)
     expect((await rules.ruleSetFor(db, "2026-11-18")).config).toEqual(DEFAULT_RULES)
+    // v3 (PO 18/11): hộp quà random +5 → +100 từ 19/11/2026
+    expect((await rules.ruleSetFor(db, "2026-11-19")).config).toEqual(RULES_V3)
     expect(r.version).toBeGreaterThanOrEqual(1)
     await expect(rules.ruleSetFor(db, "2026-10-31")).rejects.toMatchObject({ code: "RULES_MISSING" })
   })
 
-  it("AC-069 / AC-070 Admin nạp cấu hình vượt giới hạn cứng → RULES_LIMIT_EXCEEDED, cấu hình cũ giữ nguyên", () =>
+  it("AC-069 / AC-070 HR nạp cấu hình vượt giới hạn cứng → RULES_LIMIT_EXCEEDED, cấu hình cũ giữ nguyên", () =>
     inRollback(async (tx) => {
       const admin = await newUser(tx, "Admin")
       const before = await tx.rewardRuleSet.count()
-      const expected9 = { ...DEFAULT_RULES, boxTiers: [{ tier: "COMMON", min: 8, max: 10, weight: 10_000 }] }
-      await expect(rules.saveRewardRuleSet(tx, admin, { config: expected9, effectiveFrom: "2026-11-21" }, "2026-11-20")).rejects.toMatchObject({
-        code: "RULES_LIMIT_EXCEEDED", message: expect.stringContaining("kỳ vọng ≤ 8"),
+      const expected14 = { ...RULES_V3, boxTiers: [{ tier: "COMMON", min: 13, max: 15, weight: 10_000 }] }
+      await expect(rules.saveRewardRuleSet(tx, admin, { config: expected14, effectiveFrom: "2026-11-21" }, "2026-11-20")).rejects.toMatchObject({
+        code: "RULES_LIMIT_EXCEEDED", message: expect.stringContaining("kỳ vọng ≤ 12"),
       })
-      const over20 = { ...DEFAULT_RULES, boxTiers: [{ ...DEFAULT_RULES.boxTiers[0]!, max: 25 }, ...DEFAULT_RULES.boxTiers.slice(1)] }
-      await expect(rules.saveRewardRuleSet(tx, admin, { config: over20, effectiveFrom: "2026-11-21" }, "2026-11-20")).rejects.toMatchObject({
-        code: "RULES_LIMIT_EXCEEDED", message: expect.stringContaining("một lần quay ≤ 20"),
+      const over40 = { ...RULES_V3, boxTiers: [{ ...RULES_V3.boxTiers[0]!, max: 45 }, ...RULES_V3.boxTiers.slice(1)] }
+      await expect(rules.saveRewardRuleSet(tx, admin, { config: over40, effectiveFrom: "2026-11-21" }, "2026-11-20")).rejects.toMatchObject({
+        code: "RULES_LIMIT_EXCEEDED", message: expect.stringContaining("một lần quay ≤ 40"),
+      })
+      // Dải điểm PO 18/11: hộp thấp nhất từ +5 (bảng v2 2–4 điểm không lưu mới được nữa)
+      await expect(rules.saveRewardRuleSet(tx, admin, { config: DEFAULT_RULES, effectiveFrom: "2026-11-21" }, "2026-11-20")).rejects.toMatchObject({
+        code: "RULES_LIMIT_EXCEEDED", message: expect.stringContaining("+5"),
       })
       await expect(rules.saveRewardRuleSet(tx, admin, { config: { boxTiers: [] }, effectiveFrom: "2026-11-21" }, "2026-11-20")).rejects.toMatchObject({
         code: "VALIDATION_ERROR",
       })
       expect(await tx.rewardRuleSet.count()).toBe(before)
-      expect((await rules.ruleSetFor(tx, "2026-11-21")).config).toEqual(DEFAULT_RULES)
+      expect((await rules.ruleSetFor(tx, "2026-11-21")).config).toEqual(RULES_V3)
     }))
 
   it("AC-071 lưu cấu hình hợp lệ ngày 20/11 → 20/11 dùng bản cũ, 21/11 dùng bản mới; nhật ký ghi thay đổi; không sửa được bản cũ", () =>
     inRollback(async (tx) => {
       const admin = await newUser(tx, "Admin")
       const old = await rules.ruleSetFor(tx, "2026-11-20")
-      const next = { ...DEFAULT_RULES, monthlyBoxCap: 120 }
+      const next = { ...RULES_V3, monthlyBoxCap: 120 }
       await expect(rules.saveRewardRuleSet(tx, admin, { config: next, effectiveFrom: "2026-11-20" }, "2026-11-20")).rejects.toMatchObject({
         code: "VALIDATION_ERROR", message: "Quy tắc mới chỉ có hiệu lực từ ngày mai trở đi",
       })
@@ -306,11 +312,11 @@ describe.skipIf(!hasDb)("Epic M4 — điểm thưởng (database)", async () => 
   it("AC-072 đã có 1.495 điểm trong tháng từ mọi nguồn → nhận điểm chuỗi ngày 5 (+60) → chỉ ghi +5, lịch sử ghi \"Chạm trần tổng tháng\"", () =>
     inRollback(async (tx) => {
       const c = await newUser(tx, "C")
-      for (const date of ["2026-11-16", "2026-11-17", "2026-11-18", "2026-11-19"]) await workDay(tx, c.id, date, "08:30", "17:30") // hộp 6/ngày
-      // 4 hộp × 6 + chuỗi ngày 3, 4 (18–19/11, quy tắc v2) × 10
-      expect(await ledger.monthEarned(tx, c.id, "2026-11-19")).toBe(44)
-      // Bù cho đủ: sau hộp 6 của ngày 20/11 sẽ là 1.495 điểm trong tháng
-      await tx.pointTransaction.create({ data: { userId: c.id, amount: 1495 - 6 - 44, source: "OVERTIME", workDate: D("2026-11-02") } })
+      for (const date of ["2026-11-16", "2026-11-17", "2026-11-18", "2026-11-19"]) await workDay(tx, c.id, date, "08:30", "17:30") // hộp Khá
+      // Hộp Khá: v2 (16–18/11) 5–8 → 6; v3 (từ 19/11) 11–20 → 12. 3 × 6 + 12 + chuỗi ngày 3, 4 (18–19/11) × 10
+      expect(await ledger.monthEarned(tx, c.id, "2026-11-19")).toBe(50)
+      // Bù cho đủ: sau hộp 12 của ngày 20/11 sẽ là 1.495 điểm trong tháng
+      await tx.pointTransaction.create({ data: { userId: c.id, amount: 1495 - 12 - 50, source: "OVERTIME", workDate: D("2026-11-02") } })
       await workDay(tx, c.id, "2026-11-20", "08:30", "17:30")
       const ms = await tx.pointTransaction.findMany({ where: { userId: c.id, source: "STREAK", workDate: D("2026-11-20") } })
       expect(ms).toHaveLength(1)
@@ -329,10 +335,11 @@ describe.skipIf(!hasDb)("Epic M4 — điểm thưởng (database)", async () => 
       const c = await newUser(tx, "C")
       await wallet.adjustPoints(tx, hr, { userId: c.id, amount: 100, reason: "Số dư đầu kỳ (thử)" })
       await workDay(tx, c.id, "2026-11-16", "08:30", "17:30", rigged(7000, 1)) // +6 hộp
-      for (const date of ["2026-11-17", "2026-11-18", "2026-11-19", "2026-11-20"]) await workDay(tx, c.id, date, "08:30", "17:30", rigged(0, 0)) // +2 mỗi ngày
-      const w = await wallet.getWallet(tx, { id: c.id, roles: ["EMPLOYEE"] }, { userId: c.id, page: 1 })
+      // Hộp Thường điểm thấp nhất: v2 (17, 18/11) +2; v3 (19, 20/11 — PO 18/11: thấp nhất +5) +5
+      for (const date of ["2026-11-17", "2026-11-18", "2026-11-19", "2026-11-20"]) await workDay(tx, c.id, date, "08:30", "17:30", rigged(0, 0))
+      const w = await wallet.getWallet(tx, { id: c.id, permissions: [] }, { userId: c.id, page: 1 })
       // Chuỗi (v2 từ 18/11): ngày 3 (18/11) +10, ngày 4 +10, ngày 5 +60 (10 + mốc 50)
-      expect(w.balance).toBe(100 + 6 + 4 * 2 + 10 + 10 + 60)
+      expect(w.balance).toBe(100 + 6 + 2 * 2 + 2 * 5 + 10 + 10 + 60)
       expect(w.history.find((h) => h.source === "STREAK")).toMatchObject({ amount: 60, streakLevel: 5, workDate: "2026-11-20" })
       expect(w.history.find((h) => h.source === "BOX" && h.workDate === "2026-11-16")).toMatchObject({ amount: 6 })
       expect(w.history.at(-1)).toMatchObject({ source: "ADJUSTMENT", amount: 100, createdBy: "HR" })
@@ -342,8 +349,8 @@ describe.skipIf(!hasDb)("Epic M4 — điểm thưởng (database)", async () => 
     inRollback(async (tx) => {
       const b = await newUser(tx, "B")
       const c = await newUser(tx, "C")
-      await expect(wallet.getWallet(tx, { id: b.id, roles: ["EMPLOYEE"] }, { userId: c.id, page: 1 })).rejects.toMatchObject({ code: "FORBIDDEN" })
-      await expect(wallet.getWallet(tx, { id: b.id, roles: ["EMPLOYEE", "HR"] }, { userId: c.id, page: 1 })).resolves.toMatchObject({ balance: 0 })
+      await expect(wallet.getWallet(tx, { id: b.id, permissions: [] }, { userId: c.id, page: 1 })).rejects.toMatchObject({ code: "FORBIDDEN" })
+      await expect(wallet.getWallet(tx, { id: b.id, permissions: ["timesheet.detail"] }, { userId: c.id, page: 1 })).resolves.toMatchObject({ balance: 0 })
     }))
 
   it("API-040 điều chỉnh tay: tự điều chỉnh bị chặn, thiếu lý do bị chặn, trừ quá số dư bị chặn; hợp lệ → giao dịch + nhật ký", () =>

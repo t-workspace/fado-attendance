@@ -1,7 +1,7 @@
 import { DEVICE_STATUS, type DeviceStatusValue } from "@/features/devices/labels"
 import type { CalendarKind } from "@/features/attendance/engine/workday"
 import { CALENDAR_KIND } from "@/features/attendance/labels"
-import { ROLE_LABELS, type AppRole } from "@/lib/rbac"
+import { roleLabel } from "@/lib/rbac"
 
 const ACTION_LABELS: Record<string, string> = {
   "device.approve": "Duyệt thiết bị",
@@ -10,6 +10,24 @@ const ACTION_LABELS: Record<string, string> = {
   "device_exception.grant": "Bật ngoại lệ thiết bị",
   "device_exception.revoke": "Thu hồi ngoại lệ thiết bị",
   "user.roles": "Đổi vai trò",
+  "user.create": "Tạo tài khoản",
+  "user.disable": "Khoá tài khoản",
+  "user.enable": "Mở khoá tài khoản",
+  "user.password.reset": "Đặt lại mật khẩu",
+  "user.password.change": "Đổi mật khẩu",
+  "user.onboard": "Hoàn tất onboarding",
+  "user.employee": "Sửa hồ sơ nhân viên",
+  "auth.login": "Đăng nhập",
+  "auth.login.failed": "Đăng nhập sai",
+  "auth.login.locked": "Khoá tạm do sai mật khẩu",
+  "role.create": "Tạo vai trò",
+  "role.update": "Sửa vai trò & quyền",
+  "role.delete": "Xoá vai trò",
+  "assignment.create": "Thêm phân công",
+  "assignment.update": "Sửa phân công",
+  "assignment.delete": "Xoá phân công",
+  "work_location.upsert": "Lưu nơi làm việc",
+  "work_location.delete": "Xoá nơi làm việc",
   "office_network.upsert": "Lưu dải IP",
   "office_network.delete": "Xoá dải IP",
   "calendar_day.upsert": "Lưu ngày trong lịch",
@@ -38,7 +56,7 @@ type Json = Record<string, unknown> | null | undefined
 
 const statusLabel = (s: unknown) => (typeof s === "string" && s in DEVICE_STATUS ? DEVICE_STATUS[s as DeviceStatusValue].label : String(s))
 const rolesLabel = (r: unknown) =>
-  Array.isArray(r) && r.length ? r.map((x) => ROLE_LABELS[x as AppRole] ?? String(x)).join(", ") : "Chỉ Nhân viên"
+  Array.isArray(r) && r.length ? r.map((x) => roleLabel(String(x))).join(", ") : "Chỉ Nhân viên"
 
 /** "cũ → mới" cho một dòng nhật ký (AC-007: "Chờ duyệt → Đang dùng"). */
 export function auditChange(before: unknown, after: unknown, formatDate: (d: Date) => string): string | null {

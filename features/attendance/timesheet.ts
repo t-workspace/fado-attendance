@@ -6,6 +6,7 @@ import type { Tx } from "@/lib/transaction"
 import { computeDaysForUsers, dateRange, firstDayOf, firstDaysOf } from "./days"
 import type { DayResult } from "./engine/compute-day"
 import { periodBounds, summarizeMonth, type MonthSummary } from "./engine/timesheet"
+import { PRIMARY_ASSIGNMENT_SELECT, primaryUnit } from "@/features/identity/employees"
 
 /**
  * API-041 getMyCalendar (FR-035) và API-042 getTimesheet (FR-036) — tính khi đọc (ADR-007) từ `computeDay`.
@@ -67,8 +68,17 @@ export async function timesheet(
   const q = input.q?.trim()
   const where: Prisma.UserWhereInput = {
     attendanceExempt: false,
-    ...(input.companyId ? { companyId: input.companyId } : {}),
-    ...(input.departmentId ? { departmentId: input.departmentId } : {}),
+    // ADR-020: lọc theo bất kỳ phân công nào ở công ty / phòng ban (kể cả bộ phận con của phòng ban)
+    ...(input.companyId || input.departmentId
+      ? {
+          assignments: {
+            some: {
+              ...(input.companyId ? { companyId: input.companyId } : {}),
+              ...(input.departmentId ? { OR: [{ departmentId: input.departmentId }, { department: { parentId: input.departmentId } }] } : {}),
+            },
+          },
+        }
+      : {}),
     ...(q
       ? { OR: [{ fullName: { contains: q, mode: "insensitive" } }, { email: { contains: q, mode: "insensitive" } }, { employeeCode: { contains: q, mode: "insensitive" } }] }
       : {}),
@@ -81,7 +91,7 @@ export async function timesheet(
     orderBy: [{ fullName: "asc" }],
     select: {
       id: true, fullName: true, email: true, employeeCode: true,
-      company: { select: { name: true } }, department: { select: { name: true } }, position: { select: { name: true } },
+      ...PRIMARY_ASSIGNMENT_SELECT,
     },
     ...(w ? { skip: w.skip, take: w.take } : {}),
   })
@@ -92,7 +102,7 @@ export async function timesheet(
     const days = fill(dates, map.get(p.id))
     const user = {
       id: p.id, fullName: p.fullName, email: p.email, employeeCode: p.employeeCode,
-      company: p.company?.name ?? null, department: p.department?.name ?? null, position: p.position?.name ?? null,
+      ...primaryUnit(p),
     }
     return { user, days, summary: summarizeMonth(days, input.today) }
   })

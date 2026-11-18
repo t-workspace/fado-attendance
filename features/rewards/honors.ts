@@ -6,6 +6,7 @@ import type { Tx } from "@/lib/transaction"
 import { buildHonorList, type HonorEntry, type HonorList } from "./engine/honors"
 import { previewTier, tierStats, type TierValue } from "./engine/tier"
 import { ruleSetFor } from "./rules"
+import { PRIMARY_ASSIGNMENT_SELECT, primaryUnit } from "@/features/identity/employees"
 
 /**
  * FR-051 — Vinh danh tháng (SCR-026, API-065). Hai phần:
@@ -17,13 +18,14 @@ import { ruleSetFor } from "./rules"
 type Client = Tx | typeof db
 const toYmd = (d: Date) => d.toISOString().slice(0, 10)
 
-const PERSON = {
-  id: true, fullName: true, honorHidden: true,
-  company: { select: { name: true } }, department: { select: { name: true } },
-} as const
-type Person = { id: string; fullName: string; honorHidden: boolean; company: { name: string } | null; department: { name: string } | null }
+const PERSON = { id: true, fullName: true, honorHidden: true, ...PRIMARY_ASSIGNMENT_SELECT } as const
+type Person = { id: string; fullName: string; honorHidden: boolean } & Parameters<typeof primaryUnit>[0]
 
-const unitOf = (p: Person) => [p.company?.name, p.department?.name].filter(Boolean).join(" · ") || null
+/** Công ty · phòng ban của phân công chính (ADR-020) */
+const unitOf = (p: Person) => {
+  const u = primaryUnit(p)
+  return [u.company, u.department].filter(Boolean).join(" · ") || null
+}
 
 /** `diamondRate`: ngưỡng 💎 của tháng (quy tắc hiệu lực ngày cuối tháng — v2: 0,9) để trang nói đúng tiêu chí */
 export type HonorSection = HonorList & { month: string; diamondRate: number }

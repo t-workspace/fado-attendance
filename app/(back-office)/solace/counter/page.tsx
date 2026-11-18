@@ -15,7 +15,7 @@ import { localDate, localTime } from "@/lib/time"
 const screen = findBackOfficeScreen("/solace/counter")
 export const metadata: Metadata = { title: screen.title }
 
-/** SCR-022 — Quản lý Solace: quét / gõ mã phiếu → Đã giao (FR-040, API-050); Còn / Tạm hết (FR-039, API-048); phiếu đã giao hôm nay. */
+/** SCR-022 — Nhân viên Solace: quét / gõ mã phiếu → Đã giao (FR-040, API-050); Còn / Tạm hết (FR-039, API-048); phiếu đã giao hôm nay. */
 export default async function CounterPage({ searchParams }: PageProps<"/solace/counter">) {
   await requirePermission("solace.counter")
   const today = localDate(new Date(), env.APP_TIMEZONE)

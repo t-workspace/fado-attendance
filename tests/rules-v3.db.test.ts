@@ -26,7 +26,7 @@ describe.skipIf(!hasDb)("M14 quy tắc chấm công v3 (database)", async () => 
 
   const newUser = (tx: Tx, name: string, managerId?: string) => {
     const t = randomUUID().slice(0, 8)
-    return tx.user.create({ data: { ssoSubject: `vitest-${t}`, email: `vitest-${t}@example.test`, fullName: `${name} ${t}`, managerId } })
+    return tx.user.create({ data: { ssoSubject: `vitest-${t}`, email: `vitest-${t}@example.test`, fullName: `${name} ${t}`, ...(managerId ? { assignments: { create: { isPrimary: true, manager: { connect: { id: managerId } }, company: { connectOrCreate: { where: { name: "Cty kiểm thử" }, create: { name: "Cty kiểm thử" } } } } } } : {}) } })
   }
   const ev = async (tx: Tx, userId: string, kind: "IN" | "OUT", date: string, hm: string) => {
     const [row] = await tx.$queryRaw<{ id: string }[]>`INSERT INTO attendance_events (id, user_id, kind, occurred_at, source, created_by_id) VALUES

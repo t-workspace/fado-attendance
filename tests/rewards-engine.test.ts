@@ -7,7 +7,7 @@ import { workMinutesBetween } from "@/features/attendance/engine/work-minutes"
 import { addDays, monthEnd } from "@/features/attendance/engine/workday"
 import { DEFAULT_GREETINGS, pickBySeed, renderGreeting } from "@/features/rewards/engine/greeting"
 import { capAmount, drawBox, overtimeBracketPoints, overtimeDelta } from "@/features/rewards/engine/points"
-import { checkRules, cycleTotal, DEFAULT_RULES, expectedBoxPoints, RULES_V1, type RewardConfig } from "@/features/rewards/engine/rules"
+import { checkBoxBand, checkRules, cycleTotal, DEFAULT_RULES, expectedBoxPoints, RULES_V1, RULES_V3, type RewardConfig } from "@/features/rewards/engine/rules"
 import { bonusPoints, computeStreak, milestonePoints, nextMilestone, streakEffect, streakStarted, unpaidMilestones, type StreakDayInput } from "@/features/rewards/engine/streak"
 
 const clone = (): RewardConfig => structuredClone(DEFAULT_RULES)
@@ -38,25 +38,50 @@ describe("FR-020 quy tắc điểm + giới hạn cứng (BR-016)", () => {
     expect(checkRules(big)).toMatch(/tổng mốc một chu kỳ ≤ 1000/)
   })
 
-  it("AC-069 bảng xác suất kỳ vọng 9 điểm/ngày → từ chối \"Vượt giới hạn cứng: kỳ vọng ≤ 8\"", () => {
+  it("AC-069 (sửa 18/11) bảng xác suất kỳ vọng 14 điểm/ngày → từ chối \"Vượt giới hạn cứng: kỳ vọng ≤ 12\"", () => {
     const c = clone()
-    // 100% hộp 8–10 (≤ 20/lần nhưng kỳ vọng 9)
-    c.boxTiers = [{ tier: "COMMON", min: 8, max: 10, weight: 10_000 }]
-    expect(expectedBoxPoints(c)).toBe(9)
-    expect(checkRules(c)).toMatch(/^Vượt giới hạn cứng: kỳ vọng ≤ 8/)
+    // 100% hộp 13–15 (≤ 40/lần nhưng kỳ vọng 14)
+    c.boxTiers = [{ tier: "COMMON", min: 13, max: 15, weight: 10_000 }]
+    expect(expectedBoxPoints(c)).toBe(14)
+    expect(checkRules(c)).toMatch(/^Vượt giới hạn cứng: kỳ vọng ≤ 12/)
   })
 
-  it("AC-070 hộp thường tối đa 25 → từ chối \"một lần quay ≤ 20\"", () => {
+  it("AC-070 (sửa 18/11) hộp thường tối đa 45 → từ chối \"một lần quay ≤ 40\"", () => {
     const c = clone()
-    c.boxTiers[0] = { tier: "COMMON", min: 2, max: 25, weight: 7000 }
-    expect(checkRules(c)?.toLowerCase()).toContain("một lần quay ≤ 20")
+    c.boxTiers[0] = { tier: "COMMON", min: 2, max: 45, weight: 7000 }
+    expect(checkRules(c)?.toLowerCase()).toContain("một lần quay ≤ 40")
   })
 
-  it("BR-016 các giới hạn cứng khác: Jackpot ≤ 50, dư công ≤ 15/ngày ≤ 200/tháng, mốc ≤ 500, chu kỳ ≤ 1.000, hạng ≤ 300, tổng ≤ 1.500", () => {
+  it("AC-154 quy tắc v3: hộp random +5 → +100, trúng số hiếm — hợp lệ, kỳ vọng ≈ 11 điểm/ngày", () => {
+    expect(checkRules(RULES_V3)).toBeNull()
+    expect(checkBoxBand(RULES_V3)).toBeNull()
+    expect(expectedBoxPoints(RULES_V3)).toBeCloseTo(11.02, 2)
+  })
+
+  it("AC-155 dải điểm HR lưu: thấp nhất +5…+10, trúng số +50…+100, tỉ lệ ≤ 1%", () => {
+    const v3 = () => structuredClone(RULES_V3)
+    const low = v3()
+    low.boxTiers[0] = { tier: "COMMON", min: 3, max: 10, weight: 7000 }
+    expect(checkBoxBand(low)).toMatch(/từ \+5/)
+    const high = v3()
+    high.boxTiers = high.boxTiers.map((t) => ({ ...t, min: t.min + 10 }))
+    expect(checkBoxBand(high)).toMatch(/Hộp thấp nhất phải bắt đầu/)
+    const jp = v3()
+    jp.boxTiers[3] = { tier: "JACKPOT", min: 40, max: 100, weight: 50 }
+    expect(checkBoxBand(jp)).toMatch(/Trúng số phải từ \+50/)
+    const common = v3()
+    common.boxTiers[3] = { tier: "JACKPOT", min: 50, max: 100, weight: 150 }
+    common.boxTiers[0] = { tier: "COMMON", min: 5, max: 10, weight: 6900 }
+    expect(checkBoxBand(common)).toMatch(/tối đa 1%/)
+    // Phiên bản cũ (hộp 2–4) vẫn đọc được — chỉ kiểm khi lưu
+    expect(checkRules(RULES_V1)).toBeNull()
+  })
+
+  it("BR-016 các giới hạn cứng khác: Jackpot ≤ 100, dư công ≤ 15/ngày ≤ 200/tháng, mốc ≤ 500, chu kỳ ≤ 1.000, hạng ≤ 300, tổng ≤ 1.500", () => {
     const cases: [(c: RewardConfig) => void, RegExp][] = [
-      [(c) => { c.boxTiers[3] = { tier: "JACKPOT", min: 60, max: 60, weight: 50 } }, /Jackpot ≤ 50/],
+      [(c) => { c.boxTiers[3] = { tier: "JACKPOT", min: 110, max: 110, weight: 50 } }, /Jackpot ≤ 100/],
       [(c) => { c.jackpot.perCompany = 11 }, /10 lần\/công ty/],
-      [(c) => { c.monthlyBoxCap = 201 }, /hộp\/tháng ≤ 200/],
+      [(c) => { c.monthlyBoxCap = 301 }, /hộp\/tháng ≤ 300/],
       [(c) => { c.overtimeDailyCap = 16 }, /≤ 15 điểm\/ngày/],
       [(c) => { c.overtimeMonthlyCap = 201 }, /≤ 200 điểm\/tháng/],
       [(c) => { c.streakMilestones[3] = { days: 20, points: 501 } }, /một mốc chuỗi ≤ 500/],

@@ -20,11 +20,11 @@ export const WALLET_PAGE_SIZE = 10
 const toDate = (ymd: string) => new Date(`${ymd}T00:00:00.000Z`)
 
 /** BR-032, PER-012 — nhân viên chỉ xem ví của mình; HR xem mọi người (AC-068: gọi ví người khác → 403). */
-export function assertCanViewWallet(actor: Pick<SessionUser, "id" | "roles">, userId: string) {
+export function assertCanViewWallet(actor: Pick<SessionUser, "id" | "permissions">, userId: string) {
   if (actor.id !== userId && !can(actor, "timesheet.detail")) throw new AppError("FORBIDDEN", "Bạn không có quyền xem ví của người khác")
 }
 
-export async function getWallet(client: Client, actor: Pick<SessionUser, "id" | "roles">, input: { userId: string; page: number }) {
+export async function getWallet(client: Client, actor: Pick<SessionUser, "id" | "permissions">, input: { userId: string; page: number }) {
   assertCanViewWallet(actor, input.userId)
   const page = Math.max(1, Math.floor(input.page) || 1)
   const [balance, held, total, history] = await Promise.all([

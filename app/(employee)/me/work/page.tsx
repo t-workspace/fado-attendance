@@ -1,8 +1,9 @@
 import type { Metadata } from "next"
 import Link from "next/link"
-import { BadgeCheck, Building2, BriefcaseBusiness, ChevronLeft, Hash, Mail, UserCheck, Users } from "lucide-react"
+import { BadgeCheck, BriefcaseBusiness, ChevronLeft, Mail } from "lucide-react"
 import { Badge } from "@/components/ui/badge"
 import { Card } from "@/components/ui/card"
+import { formatYmd } from "@/features/attendance/engine/workday"
 import { myProfile } from "@/features/identity/employees"
 import { requireUser } from "@/lib/auth"
 import { db } from "@/lib/db"
@@ -12,18 +13,24 @@ import { cn } from "@/lib/utils"
 const screen = EMPLOYEE_SCREENS.work!
 export const metadata: Metadata = { title: screen.title }
 
-/** SCR-027 — Thông tin công việc (FR-048, chỉ xem): tách khỏi SCR-009 theo góp ý PO 17/11 để trang Tôi gọn. */
+/** Một ô "nhãn — giá trị" của thẻ (kẻ dưới, giá trị canh phải — theo mẫu PO 18/11/2026). */
+function Row({ label, value }: { label: string; value: string | null }) {
+  return (
+    <div className="flex items-start justify-between gap-4 border-b py-3 last:border-b-0 sm:[&:nth-last-child(2):nth-child(odd)]:border-b-0">
+      <dt className="shrink-0 text-sm text-muted-foreground">{label}</dt>
+      <dd className={cn("min-w-0 text-right text-sm font-medium", !value && "font-normal text-muted-foreground")}>{value ?? "Chưa cập nhật"}</dd>
+    </div>
+  )
+}
+
+/**
+ * SCR-027 — Thông tin công việc (FR-048, chỉ xem). ADR-020: một người có thể nhiều phân công (công ty × phòng ban × vị trí), mỗi
+ * phân công một thẻ "Công việc & tổ chức" — phân công chính trước. Bộ phận = phòng ban con.
+ */
 export default async function WorkInfoPage() {
   const user = await requireUser()
   const p = await myProfile(db, user.id)
-  const rows = [
-    { icon: Mail, label: "Email", value: user.email },
-    { icon: Building2, label: "Công ty", value: p?.company ?? null },
-    { icon: Users, label: "Phòng ban", value: p?.department ?? null },
-    { icon: BriefcaseBusiness, label: "Vị trí", value: p?.position ?? null },
-    { icon: UserCheck, label: "Manager", value: p?.manager ?? null },
-    { icon: Hash, label: "Mã nhân viên", value: p?.employeeCode ?? null },
-  ]
+  const assignments = p?.assignments ?? []
 
   return (
     <>
@@ -39,19 +46,38 @@ export default async function WorkInfoPage() {
         )}
       </div>
 
-      <Card className="gap-0 py-0">
-        <dl className="divide-y">
-          {rows.map((r) => (
-            <div key={r.label} className="flex items-center gap-3 px-4 py-3">
-              <r.icon className="size-4 shrink-0 text-muted-foreground" aria-hidden />
-              <dt className="w-24 shrink-0 text-sm text-muted-foreground">{r.label}</dt>
-              <dd className={cn("min-w-0 flex-1 truncate text-right text-sm font-medium", !r.value && "font-normal text-muted-foreground")} title={r.value ?? undefined}>
-                {r.value ?? "Chưa cập nhật"}
-              </dd>
-            </div>
-          ))}
-        </dl>
+      <Card className="flex-row items-center gap-3 px-4 py-3">
+        <Mail className="size-4 shrink-0 text-muted-foreground" aria-hidden />
+        <span className="text-sm text-muted-foreground">Email</span>
+        <span className="ml-auto truncate text-sm font-medium">{user.email}</span>
       </Card>
+
+      {assignments.length === 0 && (
+        <Card className="px-4 py-6 text-center text-sm text-muted-foreground">HR chưa cập nhật công ty, phòng ban, vị trí của bạn.</Card>
+      )}
+
+      {assignments.map((a) => (
+        <Card key={a.id} className="gap-0 overflow-hidden py-0">
+          <div className="flex items-center gap-2 border-b bg-muted/40 px-4 py-3">
+            <BriefcaseBusiness className="size-4 text-primary" aria-hidden />
+            <h2 className="text-sm font-semibold uppercase tracking-wide">Công việc & tổ chức</h2>
+            <span className="ml-auto flex min-w-0 items-center gap-1.5">
+              {a.position && <span className="truncate text-sm text-muted-foreground">{a.position}</span>}
+              {assignments.length > 1 && a.isPrimary && <Badge variant="info">Chính</Badge>}
+            </span>
+          </div>
+          <dl className="grid px-4 sm:grid-cols-2 sm:gap-x-8">
+            <Row label="Mã nhân viên" value={p?.employeeCode ?? null} />
+            <Row label="Công ty" value={a.company} />
+            <Row label="Phòng ban" value={a.department} />
+            <Row label="Bộ phận" value={a.division} />
+            <Row label="Quản lý trực tiếp" value={a.manager} />
+            <Row label="Loại hình lao động" value={a.employmentType} />
+            <Row label="Ngày vào làm" value={a.startDate ? formatYmd(a.startDate, false) : null} />
+            <Row label="Nơi làm việc" value={a.workLocation} />
+          </dl>
+        </Card>
+      ))}
 
       <p className="flex items-center justify-center gap-1.5 text-xs text-muted-foreground">
         <BadgeCheck className="size-3.5" aria-hidden /> HR cập nhật khi onboarding — sai thì báo HR

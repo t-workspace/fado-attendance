@@ -53,14 +53,17 @@ export const rewardConfigSchema = z.object({
 
 export type RewardConfig = z.infer<typeof rewardConfigSchema>
 
-/** PROPOSAL Phụ lục A.12 — chỉ đổi bằng sửa code. */
+/**
+ * PROPOSAL Phụ lục A.12 — chỉ đổi bằng sửa code. PO 18/11/2026 (BR-016 sửa): hộp quà random thấp nhất +5 (hoặc +10), cao nhất
+ * 50–100 (trúng số, tỉ lệ hiếm) → nới trần một lần quay 40, Jackpot 100, kỳ vọng 12 điểm/ngày, hộp 300 điểm/tháng.
+ */
 export const HARD_LIMITS = {
-  boxSinglePoints: 20,
-  jackpotPoints: 50,
+  boxSinglePoints: 40,
+  jackpotPoints: 100,
   jackpotPerUser: 1,
   jackpotPerCompany: 10,
-  expectedBoxPerDay: 8,
-  monthlyBoxCap: 200,
+  expectedBoxPerDay: 12,
+  monthlyBoxCap: 300,
   overtimeDaily: 15,
   overtimeMonthly: 200,
   milestonePoints: 500,
@@ -132,6 +135,49 @@ export const DEFAULT_RULES: RewardConfig = {
     SILVER: { minRate: 0.7, maxCorrections: null, points: 50 },
   },
   tierNoAbsence: false,
+}
+
+/**
+ * Quy tắc v3 — PO 18/11/2026 (seed trong migration `reward_rules_v3_box_band`, hiệu lực từ 19/11/2026): hộp quà random
+ * thường +5 → +10 (70%), khá +11 → +20 (24%), hiếm +21 → +40 (5,5%), trúng số +50 → +100 (0,5%) — kỳ vọng ≈ 11 điểm/ngày.
+ * Trần điểm hộp 300 / tháng; chuỗi, hạng, dư công giữ như v2. HR đổi dải điểm ở SCR-029 (BOX_BAND kiểm khi lưu).
+ */
+export const RULES_V3: RewardConfig = {
+  ...DEFAULT_RULES,
+  boxTiers: [
+    { tier: "COMMON", min: 5, max: 10, weight: 7000 },
+    { tier: "GOOD", min: 11, max: 20, weight: 2400 },
+    { tier: "RARE", min: 21, max: 40, weight: 550 },
+    { tier: "JACKPOT", min: 50, max: 100, weight: 50 },
+  ],
+  monthlyBoxCap: 300,
+}
+
+/**
+ * Dải điểm hộp quà HR được chọn khi lưu phiên bản mới (PO 18/11/2026). Chỉ kiểm lúc lưu — phiên bản cũ (v1, v2: hộp 2–4 điểm)
+ * vẫn đọc được để tính lại ngày cũ (ADR-009).
+ */
+export const BOX_BAND = {
+  /** Điểm thấp nhất của mọi loại hộp */
+  floor: 5,
+  /** Hộp thấp nhất phải bắt đầu ở +5 … +10 */
+  lowestMinCeil: 10,
+  /** Trúng số (Jackpot): 50 → 100 điểm, tỉ lệ ≤ 1% */
+  jackpotMin: 50,
+  jackpotMaxWeight: 100,
+} as const
+
+/** Kiểm dải điểm hộp khi HR lưu (ngoài giới hạn cứng `checkRules`). `null` = hợp lệ. */
+export function checkBoxBand(c: Pick<RewardConfig, "boxTiers">): string | null {
+  const B = BOX_BAND
+  if (c.boxTiers.some((t) => t.min < B.floor)) return `Điểm thấp nhất của mỗi loại hộp phải từ +${B.floor} trở lên`
+  const lowest = Math.min(...c.boxTiers.map((t) => t.min))
+  if (lowest > B.lowestMinCeil) return `Hộp thấp nhất phải bắt đầu từ +${B.floor} đến +${B.lowestMinCeil}`
+  const jackpot = c.boxTiers.find((t) => t.tier === "JACKPOT")
+  if (!jackpot) return "Cần có hộp Trúng số (Jackpot)"
+  if (jackpot.min < B.jackpotMin) return `Hộp Trúng số phải từ +${B.jackpotMin} trở lên`
+  if (jackpot.weight > B.jackpotMaxWeight) return `Tỉ lệ Trúng số tối đa ${B.jackpotMaxWeight / 100}% (tỉ lệ hiếm)`
+  return null
 }
 
 /** Kỳ vọng điểm hộp mỗi ngày đúng giờ = Σ xác suất × trung bình khoảng (A.5: ≈ 4,5). */

@@ -171,7 +171,7 @@ export async function lookupRedemption(client: Client, code: string): Promise<Co
 }
 
 /**
- * API-050 confirmRedemption — Quản lý Solace (PER-018). `HELD → DELIVERED` có điều kiện còn hạn, chèn giao dịch REDEMPTION
+ * API-050 confirmRedemption — Nhân viên Solace (PER-018). `HELD → DELIVERED` có điều kiện còn hạn, chèn giao dịch REDEMPTION
  * âm cùng transaction. Đã giao → VOUCHER_USED "Phiếu đã dùng" (AC-119); quá hạn → VOUCHER_EXPIRED; quầy không xác nhận
  * phiếu của chính mình (BR-001).
  */

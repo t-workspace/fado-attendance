@@ -12,7 +12,7 @@ import { localDate } from "@/lib/time"
 const screen = findBackOfficeScreen("/solace/catalog")
 export const metadata: Metadata = { title: screen.title }
 
-/** SCR-021 — Quản lý Solace: danh mục món (PO đổi 16/11/2026) (UC-018 · FR-039; API-047, API-048; PER-017). */
+/** SCR-021 — Nhân viên Solace: danh mục món (PO đổi 16/11/2026) (UC-018 · FR-039; API-047, API-048; PER-017). */
 export default async function SolaceCatalogPage() {
   await requirePermission("solace.catalog")
   const today = localDate(new Date(), env.APP_TIMEZONE)

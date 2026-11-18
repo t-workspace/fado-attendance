@@ -9,7 +9,7 @@ owner: "Nguyễn Minh Thuận (Product Owner)"
 reviewer: "Nguyễn Minh Thuận (Technical Supporter)"
 source_brd: "BRD.md v1.1"
 created: "2026-11-12"
-updated: "2026-11-12"
+updated: "2026-11-18"
 language: "vi"
 template: "FDVC-T07 v2.0 — Thuan, 2026-11-11"
 standard: FDVC-S07
@@ -40,7 +40,7 @@ AI đọc file này **trước mọi thay đổi giao diện**. Muốn đổi ph
 
 | ID | Screen | Route | Roles | Use case · function | Primary action |
 |---|---|---|---|---|---|
-| SCR-001 | Đăng nhập | `/login` | Mọi người | UC-001 · FR-001 | Đăng nhập bằng Fado SSO |
+| SCR-001 | Đăng nhập | `/login` | Mọi người | UC-001 · FR-001, FR-054 | Phase demo: form **email + mật khẩu** (nút chính) + nút Fado SSO viền (bấm → hộp "Fado SSO mở ở bản chính thức"), badge "Bản demo"; Phase chính thức: chỉ nút Fado SSO |
 | SCR-002 | Chấm công (trang chủ) | `/` | Mọi người | UC-003, UC-004 · FR-003, FR-008 → FR-011, FR-016, FR-022 | Chấm vào / Chấm ra |
 | SCR-003 | Biên nhận & mở hộp (lớp phủ trên SCR-002) | `/` (sheet) | Mọi người | UC-003, UC-004 · FR-013, FR-014, FR-015, FR-016 | Mở hộp / Xong |
 | SCR-004 | Thiết bị của tôi | `/me/device` | Mọi người | UC-002 · FR-005, FR-021 | Đăng ký thiết bị này |
@@ -48,7 +48,7 @@ AI đọc file này **trước mọi thay đổi giao diện**. Muốn đổi ph
 | SCR-006 | Thành tích & ví | `/rewards` | Mọi người | UC-007 · FR-016 → FR-019 | Xem lịch sử điểm |
 | SCR-007 | Lịch công của tôi | `/me/calendar` | Mọi người | UC-017 · FR-035 | Đổi tháng |
 | SCR-008 | Đơn của tôi + tạo đơn | `/requests`, `/requests/new` | Mọi người | UC-010, UC-015, UC-016 · FR-025, FR-026 (hủy), FR-033, FR-034 | Tạo đơn |
-| SCR-009 | Tôi (cài đặt cá nhân) | `/me` | Mọi người | UC-014, UC-012 · FR-003 (hướng dẫn cài app), FR-029, FR-030 | Kết nối Telegram |
+| SCR-009 | Tôi (cài đặt cá nhân) | `/me` | Mọi người | UC-014, UC-012 · FR-003 (hướng dẫn cài app), FR-029, FR-030, FR-055 (đổi mật khẩu — ngăn dưới, Phase demo) | Kết nối Telegram |
 | SCR-010 | Đổi quà Solace | `/rewards/solace` | Mọi người | UC-018 · FR-039, FR-040 | Đổi món |
 | SCR-011 | HR — Thiết bị & ngoại lệ | `/hr/devices` | HR | UC-002 · FR-006, FR-007 | Duyệt |
 | SCR-012 | Quản lý — Đơn chờ duyệt (đổi 16/11/2026: HR không duyệt) | `/team/requests` | Quản lý trực tiếp | UC-010, UC-015, UC-016, UC-023 · FR-026, FR-048 | Duyệt / Từ chối |
@@ -56,18 +56,21 @@ AI đọc file này **trước mọi thay đổi giao diện**. Muốn đổi ph
 | SCR-014 | HR — Sự cố & báo lỗi | `/hr/incidents` | HR | UC-012 · FR-028, FR-029 | Khai báo sự cố |
 | SCR-015 | Bảng công theo kỳ 28 → 27 | `/hr/timesheet` | HR, BOD (chỉ xem, không mở SCR-016) | UC-017 · FR-036, FR-037 | Xuất Excel |
 | SCR-016 | HR — Chi tiết ngày công | `/hr/timesheet/[userId]/[date]` | HR | UC-013, UC-017 · FR-019 (điều chỉnh điểm), FR-023, FR-036 | Điều chỉnh điểm |
-| SCR-017 | Báo cáo chi phí quà | `/hr/rewards-report` | HR, BOD, Admin, Quản lý Solace | UC-018 · FR-041 | Đổi tháng |
-| SCR-018 | Admin — Người dùng & vai trò | `/admin/users` | Admin | UC-001 · FR-002 | Lưu vai trò (lọc theo vai trò) |
-| SCR-019 | Admin — Cấu hình | `/admin/settings` | Admin | UC-008 · FR-010, FR-012, FR-013, FR-020 (chỉ đọc), FR-024, FR-041 | Lưu |
+| SCR-017 | Báo cáo chi phí quà (+ ngân sách — HR) | `/hr/rewards-report` | HR, BOD | UC-018 · FR-041 | Đổi tháng |
+| SCR-018 | Admin — Người dùng | `/admin/users` | Admin | UC-001 · FR-002, FR-055 | Thêm người dùng (ngăn phải, mật khẩu tạm sinh sẵn) · lưu vai trò (checkbox theo bảng `roles`) · Khoá / Mở · Đặt lại mật khẩu; lọc theo vai trò, tìm |
+| SCR-019 | Admin — Wi-Fi văn phòng (18/11: lịch, nội quy, lời chúc → SCR-031; quy tắc điểm → SCR-029) | `/admin/settings` | Admin | UC-008 · FR-010 | Thêm dải IP |
 | SCR-020 | Admin — Nhật ký | `/admin/audit` | Admin | UC-009 · FR-004 | Lọc |
-| SCR-021 | Quản lý Solace — Danh mục Solace (đổi 16/11/2026) | `/solace/catalog` | Quản lý Solace | UC-018 · FR-039 | Thêm món |
-| SCR-022 | Quản lý Solace — Xác nhận phiếu | `/solace/counter` | Quản lý Solace | UC-018 · FR-039 (còn/hết), FR-040 | Quét phiếu |
+| SCR-021 | Nhân viên Solace — Danh mục Solace | `/solace/catalog` | Nhân viên Solace | UC-018 · FR-039 | Thêm món |
+| SCR-022 | Nhân viên Solace — Xác nhận phiếu | `/solace/counter` | Nhân viên Solace | UC-018 · FR-039 (còn/hết), FR-040 | Quét phiếu |
 | SCR-023 | HR — Giờ làm việc (M12-02) | `/hr/work-schedule` | HR | UC-008 · FR-011, FR-008 | Lưu giờ làm việc |
-| SCR-024 | HR — Nhân viên / onboarding (M13-01) | `/hr/employees` | HR | UC-023 · FR-048 | Hoàn tất onboarding |
-| SCR-025 | HR — Tổ chức (M13-04) | `/hr/organization` | HR | UC-023 · FR-048 | Thêm công ty / phòng ban / vị trí |
+| SCR-024 | HR — Nhân viên / onboarding (M13-01, M15-04) | `/hr/employees` | HR | UC-023 · FR-048, FR-055, FR-057 | Thêm nhân viên · ngăn phải: danh sách **phân công** (thêm / sửa / xoá, ★ chính) + mã NV + miễn chấm công → Hoàn tất onboarding |
+| SCR-025 | HR — Tổ chức (M13-04, M15-04) | `/hr/organization` | HR | UC-023 · FR-048, FR-057 | Tab Công ty (công ty mẹ) · Phòng ban (bộ phận = phòng ban con) · Vị trí · Nơi làm việc |
 | SCR-026 | Vinh danh tháng (M5-03) | `/rewards/honors` | Mọi người (gồm BOD — chỉ xem) | UC-007 · FR-051 | Ẩn / hiện tên tôi |
-| SCR-027 | Thông tin công việc (M13-07) | `/me/work` | Mọi người | UC-023 · FR-048 | Chỉ xem (email, công ty, phòng ban, vị trí, manager, mã NV) |
+| SCR-027 | Thông tin công việc (M13-07, M15-09) | `/me/work` | Mọi người | UC-023 · FR-048, FR-057 | Chỉ xem — mỗi phân công một thẻ **"Công việc & tổ chức"** (mẫu PO 18/11): icon cặp, tiêu đề chữ hoa; lưới 2 cột (1 cột trên điện thoại) nhãn trái xám — giá trị phải đậm, kẻ dưới: Mã nhân viên, Công ty, Phòng ban, Bộ phận, Quản lý trực tiếp, Loại hình lao động, Ngày vào làm, Nơi làm việc |
 | SCR-028 | Quy tắc tính điểm (M5-08) | `/rewards/rules` | Mọi người | UC-007 · FR-014 → FR-018, FR-020, FR-040 | Xem danh mục đổi quà |
+| SCR-029 | HR — Cấu hình điểm (M15-07) | `/hr/reward-rules` | HR | UC-008 · FR-020 | Bảng 4 loại hộp (điểm thấp nhất / cao nhất / tỉ lệ %), tổng tỉ lệ + kỳ vọng tính ngay, lỗi giới hạn hiện dưới bảng → Lưu phiên bản mới (từ ngày mai) |
+| SCR-030 | Admin — Vai trò & quyền (M15-02) | `/admin/roles` | Admin | UC-001 · FR-056 | Mỗi vai trò một thẻ: tên, mã, số người, quyền theo nhóm (checkbox) → Lưu; Thêm vai trò |
+| SCR-031 | HR — Lịch, nội quy & lời chúc (M15-06) | `/hr/settings` | HR | UC-008 · FR-012, FR-013, FR-024 | Lưu ngày lễ / ban hành nội quy / lưu câu chúc |
 
 **Main user flows**
 
@@ -318,3 +321,4 @@ Thư viện: shadcn/ui (Base UI). Chỉ thêm component khi màn hình cần; co
 | 1.0 | 2026-11-17 | Góp ý PO lần 6: SCR-026 thành bản ghi nhận chính thức (đầu thẻ + câu tiêu chí, hàng số liệu, lưới tên hai cột không cắt chữ); SCR-006 gọn — thẻ 🔥 bỏ thanh tiến độ và badge, thẻ hạng bỏ bậc thang / mốc / nhãn đầu-cuối tháng, còn một thanh và một câu việc cần làm | Nguyễn Minh Thuận (PO) |
 | 1.0 | 2026-11-17 | Góp ý PO lần 7: SCR-026 danh sách một cột; avatar SCR-002 dùng `HonorAvatar` như SCR-009; câu thưởng chuỗi và thưởng hạng cùng mẫu "Thưởng <khoản>: +X điểm <khi nào> · <điều kiện>" | Nguyễn Minh Thuận (PO) |
 | 1.0 | 2026-11-17 | Quy tắc điểm v2 (BRD 1.6): tách bạch **Chuỗi 🔥** (đếm ngày, xám khi chưa bắt đầu, "+10 điểm mỗi ngày · Mốc N") và **Chuyên cần tháng** (% đúng giờ + một thanh có vạch 🥈 🥇 💎 tại 70 / 80 / 90%, một câu "được lỡ tối đa N ngày"); 🔥 + số chuỗi sau tên ở SCR-009; tiêu chí SCR-026 theo ngưỡng của tháng; biên nhận: ngày thường "+10 điểm chuỗi", ngày mốc mới chúc mừng to | Nguyễn Minh Thuận (PO) |
+| 1.1 | 2026-11-18 | Phase demo (BRD 1.8): SCR-001 form email + mật khẩu + hộp "Fado SSO mở ở bản chính thức"; SCR-018 thành Người dùng (tạo, khoá, đặt lại mật khẩu); SCR-030 Vai trò & quyền; SCR-019 chỉ Wi-Fi văn phòng; SCR-031 (HR) lịch, nội quy, lời chúc; SCR-029 (HR) cấu hình hộp quà; SCR-024 phân công nhiều công ty; SCR-025 thêm công ty mẹ, bộ phận, nơi làm việc; SCR-027 thẻ "Công việc & tổ chức" theo mẫu PO; Quản lý Solace → Nhân viên Solace | Nguyễn Minh Thuận (PO) |

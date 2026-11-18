@@ -7,7 +7,9 @@ const PUBLIC_PATHS = ["/login", "/api/auth", "/api/health", "/api/cron", "/manif
 export function proxy(request: NextRequest) {
   const { pathname, search } = request.nextUrl
   if (PUBLIC_PATHS.some((p) => pathname === p || pathname.startsWith(`${p}/`))) return NextResponse.next()
-  if (!request.cookies.has("session")) {
+  // ADR-018: access token ở cookie (trình duyệt / PWA) hoặc header Bearer (ứng dụng khác gọi API)
+  const hasToken = request.cookies.has("session") || /^Bearer\s+\S+/i.test(request.headers.get("authorization") ?? "")
+  if (!hasToken) {
     if (pathname.startsWith("/api/")) return NextResponse.json({ ok: false, error: { code: "UNAUTHENTICATED" } }, { status: 401 })
     const url = new URL("/login", request.url)
     url.searchParams.set("returnTo", pathname + search)

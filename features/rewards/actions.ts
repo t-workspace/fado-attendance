@@ -20,11 +20,11 @@ const invalidResult = { ok: false as const, error: { code: "VALIDATION_ERROR", m
 
 /** API-037 saveRewardRuleSet — FR-020, PER-015 (Admin). Trong hạn dùng bởi script nạp quy tắc; UI sửa ở FR-043 (sau hạn). */
 export async function saveRewardRuleSet(input: z.input<typeof saveRuleSetSchema>): Promise<ActionResult<{ version: number; effectiveFrom: string }>> {
-  const actor = await requirePermission("settings.manage")
+  const actor = await requirePermission("reward_rules.manage")
   try {
     const v = saveRuleSetSchema.parse(input)
     const r = await withTransaction((tx) => saveRules(tx, actor, { config: v.config, effectiveFrom: v.effectiveFrom }, localDate(new Date(), env.APP_TIMEZONE)))
-    revalidatePath("/admin/settings")
+    revalidatePath("/admin/settings"); revalidatePath("/hr/settings"); revalidatePath("/hr/reward-rules")
     return { ok: true, data: r }
   } catch (e) {
     if (invalid(e)) return invalidResult
@@ -44,11 +44,11 @@ const greetingSchema = z.object({
 
 /** API-038 upsertGreeting — FR-013, PER-015 (Admin). */
 export async function upsertGreeting(input: z.input<typeof greetingSchema>): Promise<ActionResult<GreetingRow>> {
-  const actor = await requirePermission("settings.manage")
+  const actor = await requirePermission("attendance_settings.manage")
   try {
     const v = greetingSchema.parse(input)
     const row = await withTransaction((tx) => upsertG(tx, actor, v))
-    revalidatePath("/admin/settings")
+    revalidatePath("/admin/settings"); revalidatePath("/hr/settings"); revalidatePath("/hr/reward-rules")
     return { ok: true, data: row }
   } catch (e) {
     if (invalid(e)) return invalidResult
@@ -58,11 +58,11 @@ export async function upsertGreeting(input: z.input<typeof greetingSchema>): Pro
 
 /** API-039 deleteGreeting — FR-013, PER-015 (Admin). */
 export async function deleteGreeting(input: { id: string }): Promise<ActionResult<{ ok: true }>> {
-  const actor = await requirePermission("settings.manage")
+  const actor = await requirePermission("attendance_settings.manage")
   try {
     const id = z.string().uuid().parse(input?.id)
     const r = await withTransaction((tx) => deleteG(tx, actor, id))
-    revalidatePath("/admin/settings")
+    revalidatePath("/admin/settings"); revalidatePath("/hr/settings"); revalidatePath("/hr/reward-rules")
     return { ok: true, data: r }
   } catch (e) {
     if (invalid(e)) return invalidResult

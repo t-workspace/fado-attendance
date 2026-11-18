@@ -23,8 +23,12 @@ async function main() {
     return
   }
   if (!file || !effectiveFrom || !adminEmail) throw new Error("Cách dùng: pnpm rules:save <file.json> <YYYY-MM-DD> <email Admin>")
-  const admin = await db.user.findFirst({ where: { email: adminEmail.toLowerCase(), roles: { some: { role: "ADMIN" } } }, select: { id: true } })
-  if (!admin) throw new Error(`Không tìm thấy Admin có email ${adminEmail}`)
+  // PO 18/11/2026: HR cấu hình điểm (quyền reward_rules.manage — ADR-019)
+  const admin = await db.user.findFirst({
+    where: { email: adminEmail.toLowerCase(), roles: { some: { role: { permissions: { some: { permissionCode: "reward_rules.manage" } } } } } },
+    select: { id: true },
+  })
+  if (!admin) throw new Error(`Không tìm thấy người có quyền cấu hình điểm với email ${adminEmail}`)
   const config: unknown = JSON.parse(readFileSync(file, "utf8"))
   const r = await withTransaction((tx) => saveRewardRuleSet(tx, admin, { config, effectiveFrom }, today))
   console.log(`Đã lưu quy tắc phiên bản ${r.version}, hiệu lực từ ${r.effectiveFrom}`)

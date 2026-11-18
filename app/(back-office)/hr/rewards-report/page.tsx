@@ -31,7 +31,7 @@ export default async function RewardsReportPage({ searchParams }: PageProps<"/hr
   const asked = typeof sp.month === "string" ? sp.month : ""
   const month = monthBounds(asked) ? asked : today.slice(0, 7)
   const r = await costReport(db, `${month}-01`, today)
-  const isAdmin = can(user, "budget.manage")
+  const isAdmin = can(user, "reward_rules.manage")
   const href = (m: string) => `/hr/rewards-report?month=${m}`
   const fmt = (n: number) => new Intl.NumberFormat("vi-VN").format(n)
 

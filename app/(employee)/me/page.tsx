@@ -15,7 +15,8 @@ import { db } from "@/lib/db"
 import { env } from "@/lib/env"
 import { firstBackOfficeHref } from "@/lib/navigation"
 import { permissionsOf } from "@/lib/permissions"
-import { ROLE_LABELS } from "@/lib/rbac"
+import { passwordLoginEnabled } from "@/lib/env"
+import { ChangePasswordRow } from "@/features/auth/components/change-password"
 import { localDate } from "@/lib/time"
 
 export const metadata: Metadata = { title: "Tôi" }
@@ -63,9 +64,9 @@ export default async function MePage({ searchParams }: PageProps<"/me">) {
             )}
           </div>
           <div className="flex min-w-0 flex-wrap items-center gap-1.5">
-            <Badge variant="secondary">{profile?.position ?? ROLE_LABELS.EMPLOYEE}</Badge>
+            <Badge variant="secondary">{profile?.position ?? user.roleNames.EMPLOYEE ?? "Nhân viên"}</Badge>
             {extraRoles.map((r) => (
-              <Badge key={r}>{ROLE_LABELS[r]}</Badge>
+              <Badge key={r}>{user.roleNames[r] ?? r}</Badge>
             ))}
             {unit && <span className="truncate text-sm text-muted-foreground">{unit}</span>}
           </div>
@@ -105,6 +106,7 @@ export default async function MePage({ searchParams }: PageProps<"/me">) {
             <span className="flex-1">Kết nối Telegram</span>
             <span className="text-xs text-muted-foreground">Sắp có (M8-01)</span>
           </div>
+          {passwordLoginEnabled() && <ChangePasswordRow />}
           <div className="last:[&>button]:pb-0">
             <ErrorReportDialog defaultOpen={openReport} />
           </div>

@@ -89,6 +89,8 @@ Câu không rõ ý thì hỏi lại một câu kèm 2–3 lựa chọn, không �
 
 ## 8. Default Engineering Standards
 
+- **Phân quyền (ADR-019, 18/11/2026):** kiểm bằng **quyền**, không bằng tên vai trò — `requirePermission("…")` / `can(user, "…")`; quyền mới thêm vào `PERMISSIONS` + `DEFAULT_ROLE_PERMISSIONS` (`lib/permissions.ts`) **và** migration `INSERT INTO permissions` / `role_permissions` (`tests/rbac.db.test.ts` đối chiếu). Đăng nhập / token: `lib/session.ts`, `lib/auth.ts` (ADR-018) — không đưa quyền vào token. Công ty / phòng ban / vị trí / quản lý đọc từ `employee_assignments` (phân công chính: `PRIMARY_ASSIGNMENT_SELECT`, `primaryUnit` — ADR-020), không có cột trên `users`.
+
 - **Phân trang bắt buộc** cho mọi danh sách có thể dài ra (PO 17/11/2026): dùng `lib/pagination.ts` (`PAGE_SIZE`, `pageParam`, `pageWindow`, `paginate`, `pageHref`) và component `components/pagination.tsx`; trang trên URL `?page=N`; không cắt cứng `take: N`. Chi tiết: STYLE_DESIGN §6, SYSTEM_DESIGN §6.6.
 
 Áp dụng khi `SYSTEM_DESIGN.md` §6 không quy định khác.

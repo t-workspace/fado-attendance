@@ -30,6 +30,9 @@ template: "FDVC-T05 v1.3 — Thuan, 2026-11-11"
 
 ## 1. Resume Here
 
+- **Session 32 (2026-11-18) — Epic M15 Phase demo xong code, chưa commit (BRD 1.8, SYSTEM_DESIGN 1.8, STYLE_DESIGN 1.1):** đăng nhập **email + mật khẩu** (scrypt, sai 5 lần khoá 15 phút) + **access token JWT 12 giờ, không refresh token** (cookie httpOnly cho trình duyệt / PWA, Bearer qua `POST /api/auth/token`, `GET /api/auth/me`; thu hồi bằng `users.token_version`); nút Fado SSO báo "mở ở bản chính thức" (`AUTH_PASSWORD_LOGIN=1`, `AUTH_SSO_LOGIN=0`). **RBAC lưu bảng** `roles` / `permissions` / `role_permissions` / `user_roles.role_id` (ADR-019, thay ADR-017) — Admin chỉnh quyền ở SCR-030; Admin chỉ Wi-Fi, người dùng, vai trò; HR thêm lịch / nội quy / lời chúc (SCR-031), **cấu hình hộp quà random +5 → +100** (SCR-029, quy tắc v3 từ 19/11), ngân sách; `SOLACE_MANAGER` → `SOLACE_STAFF`; BOD tự miễn chấm công (trigger). **Nhiều công ty** (ADR-020): `employee_assignments`, công ty mẹ / con, bộ phận, nơi làm việc; quản lý của phân công nào cũng duyệt được đơn. Migration `auth_rbac_org_assignments`, `reward_rules_v3_box_band` **đã áp database dev (Neon)**. **Seed demo** (`pnpm db:seed`): 4 công ty, 12 phòng ban / bộ phận, 16 tài khoản theo danh sách PO, 12 người chấm công 28/10 → 18/11 (375 lần chấm, hộp điểm / dư công / chuỗi qua engine thật; điểm từ 01/11), 4 đơn chờ duyệt; người dùng thử cũ `@example.test` đã gỡ. Mật khẩu ban đầu = `SEED_DEFAULT_PASSWORD` trong `.env` (không ghi ở docs). Đăng nhập thử theo vai trò (`/api/auth/dev-login`) đã bỏ — dùng tài khoản seed.
+- **Next task (Session 33+):** PO thử trên trình duyệt các tài khoản demo → đóng Epic M15 → **Epic M16 PWA** (manifest, icon, service worker, cài lên màn hình chính iOS / Android, offline trang lỗi) → **Epic M17 deploy Coolify** (Postgres riêng, migrate deploy + seed demo, `SESSION_SECRET`, `AUTH_*`, `WEBAUTHN_RP_ID` = tên miền thật, Admin thêm IP Wi-Fi văn phòng — seed chỉ có localhost). Sau demo: Q-26 ngày chuyển sang chỉ Fado SSO.
+
 - **Session 30 (2026-11-18) — Epic M14 quy tắc chấm công v3 xong code, chưa commit, chờ PO thử trên trình duyệt:** công theo buổi, bỏ 10:15, khung chấm 05:00–24:00, đơn làm ngày nghỉ, gỡ lần chấm nhầm, ❄️ đóng băng chuỗi, miễn chấm công do HR bật. Migration `attendance_rules_v3` đã áp database dev (bộ giờ 19/11, bảng `offday_work_requests`, bỏ trigger BOD). Hiệu lực **19/11/2026** — ngày trước giữ cách tính cũ. Chưa làm: nhắc chấm ra 19:30 qua Telegram (chờ Epic M8), đơn tăng ca ngày thường (PO chưa chốt công ty có trả lương tăng ca qua app không).
 - **Last updated:** 2026-11-14, session 17 (Epic M10 xong — đổi quà Solace: danh mục 55 món, phiếu QR 15 phút giữ điểm, quầy quét / gõ mã xác nhận, báo cáo chi phí + ngân sách tháng. Session 16: Epic M12 xong — góp ý PO sau dùng thử: Thứ 7 14/11 là ngày làm việc, giờ làm 08:30–17:30 / khung chấm 07:30–20:00 do HR đặt ở SCR-023, vào sau 10:15 tối đa ½ công, mỗi ngày một lần ra, selfie vào + ra lên RustFS, tab Quy tắc chấm công. Epic M9, M7 xong từ session 15 — chờ PO đóng).
 - **Current status:** Epic M1 → M5 Done (PO chấp nhận; M3, M4, M5 đóng 13/11). Epic M5: hạng tạm tính SCR-006, chốt tháng tự động ở yêu cầu đầu tiên sau khi hết tháng. PO đổi 13/11: hộp quà mọi giờ chấm vào, cộng ví ngay, popup mở hộp ngay sau chấm vào (BR-010, BR-011 — xem Spec Changes). **Epic M6 xong code (chờ PO đóng):** nội quy, khóa thiết bị, selfie + HR xem + cron xoá 60 ngày (RustFS local). M0-04 (repo GitHub), M0-07 Done. **Epic M4:** quy tắc điểm v1 + giới hạn cứng + sổ cái chỉ thêm, lời chúc từ kho (SCR-019 quản lý), hộp điểm treo → cộng / bay mất, dư công chênh lệch, 🔥 chuỗi + mốc + dải T2–T6 (SCR-002, SCR-006), ví điểm (SCR-006) + HR điều chỉnh tay (SCR-016). AC-036, AC-038 đạt nốt phần chuỗi / hộp.
@@ -59,7 +62,7 @@ template: "FDVC-T05 v1.3 — Thuan, 2026-11-11"
 | O-02 | Q-22: người duyệt thay cho Admin kiêm HR duy nhất | Thiết bị, đơn, điều chỉnh của chính người yêu cầu không duyệt được (BR-001) | M1-02 — 12/11 |
 | O-03 | ~~Duyệt SYSTEM_DESIGN và các ADR Proposed~~ — **Đã duyệt 2026-11-12** (ADR-001 chờ init-project điền phiên bản) | — | Xong |
 | O-04 | ~~Chọn màu chủ đạo và màu "vui"~~ — **Đã chốt 2026-11-12:** Xanh dương + Cam, chế độ tối theo máy (`STYLE_DESIGN.md` v1.0) | — | Xong |
-| O-05 | Fado SSO: `OIDC_CLIENT_SECRET` của test client (local) và client riêng cho `attendance.fadoai.com` (Production); DNS trỏ về Coolify | Chưa đăng nhập được bằng tài khoản Fado thật (đang dùng đăng nhập thử) | M0-03, M0-05 |
+| O-05 | Fado SSO: `OIDC_CLIENT_SECRET` của test client (local) và client riêng cho `attendance.fadoai.com` (Production); DNS trỏ về Coolify | **Không còn chặn demo** (18/11 — đăng nhập email + mật khẩu, ADR-018); chặn Phase chính thức (chỉ SSO, Q-26) | Phase chính thức |
 | O-06 | HR ban hành nội quy chấm công + điều khoản dữ liệu (nội dung cho `policy_versions`) | Không bật được FR-024, selfie | M6-01 — 15/11 |
 | O-07 | Q-03: người đứng quầy Solace, giờ mở | Không chạy được đổi quà | M10 — 17/11 |
 | O-08 | Thiết bị thử: ≥ 1 iPhone (iOS ≥ 16.4) + ≥ 1 Android (≥ 9) tại văn phòng | Không kiểm được Passkey (AC-009, AC-016, AC-073) | M1-01 — 12/11 |
@@ -274,6 +277,40 @@ Definition of Done chung: `SYSTEM_DESIGN.md` §6.9.
 | M14-07 | Excel bảng công: cột tổng thành công thức `SUMIFS` (theo Email) trên 9 cột số tô vàng của sheet "Chi tiết" — HR sửa số ở "Chi tiết" thì tổng tự tính lại; `dayTotals()` tách từ `summarizeMonth` để số trong file khớp màn hình; ngày chưa tới ghi 0 + ghi chú; thêm cột Email; API-043 áp cả ô tìm `q` như SCR-015 (AC-112) | FR-037 | P1 | S | M14-02 | done |
 |  | ↳ Xong 18/11: `corrections.db.test.ts` (AC-112) tự tính lại từng `SUMIFS` từ sheet Chi tiết và so với màn hình. Trình duyệt / curl (HR Thử, `next dev` cổng 3000): tải `bang-cong-ky-2026-11.xlsx` 49 người, 441 ô công thức, tính lại khớp kết quả lưu sẵn 441/441; `fullCalcOnLoad="1"`. **Chưa kiểm:** mở bằng Excel thật (máy không có Excel / LibreOffice) |  |  |  |  |  | done |
 
+### Epic M15 — Phase demo: đăng nhập email + mật khẩu, RBAC, nhiều công ty, dữ liệu demo (PO 18/11/2026 — BRD 1.8)
+
+> PO 18/11: demo trước khi làm PWA và deploy — form email + mật khẩu tạm (SSO để Phase chính thức), token 12 giờ không refresh, user → role → permission, Admin chỉ Wi-Fi / người dùng / vai trò, HR cấu hình điểm random, SOLACE_STAFF phục vụ nước, BOD + người HR đánh dấu miễn chấm công, mô hình nhiều công ty theo sơ đồ COMPANIES / EMPLOYEE_ASSIGNMENTS, seed danh sách 16 email + ngày công 28/10 → hôm nay. Onboarding tự phục vụ: làm sau.
+
+| ID | Task | Feature | Priority | Size | Depends on | Status |
+|---|---|---|---|---|---|---|
+| M15-01 | Đăng nhập email + mật khẩu (scrypt, BR-039 khoá tạm), access token JWT 12 giờ (cookie + Bearer, `token_version`, `disabled_at`), API-068, API-070 → API-072; nút SSO + thông báo bản demo; `AUTH_PASSWORD_LOGIN`, `AUTH_SSO_LOGIN`; bỏ dev-login (AC-152, AC-153, AC-161, AC-162; ADR-018; SCR-001) | FR-054 | P0 | M | — | done |
+|  | ↳ Xong 18/11: `lib/password.ts`, `lib/session.ts`, `lib/auth.ts`, `features/auth/*`, `app/api/auth/{token,me}`, `proxy.ts` nhận Bearer. Test `auth.test.ts` (4). **Chưa kiểm trên trình duyệt:** khoá tạm sau 5 lần sai (AC-161 — kiểm bằng đọc code), hộp SSO (AC-162) |  |  |  |  |  |
+| M15-02 | RBAC lưu bảng `roles`, `permissions`, `role_permissions`, `user_roles(role_id)` + trigger vai trò ngầm định / BOD miễn chấm; `getCurrentUser` cộng dồn quyền; SCR-030 Vai trò & quyền (API-076, API-077) (AC-156, AC-158, AC-159; ADR-019) | FR-056 | P0 | M | — | done |
+|  | ↳ Xong 18/11: migration `auth_rbac_org_assignments`, `lib/permissions.ts` (`DEFAULT_ROLE_PERMISSIONS`), `features/identity/accounts.ts`, `role-editor.tsx`. Test `rbac.db.test.ts` (4), `period-permissions.test.ts` (+2) |  |  |  |  |  |
+| M15-03 | SCR-018 Người dùng: tạo tài khoản, gán vai trò theo bảng `roles`, khoá / mở, đặt lại mật khẩu; SCR-009 đổi mật khẩu (API-003, API-071, API-073 → API-075) | FR-055, FR-002 | P0 | S | M15-02 | done |
+| M15-04 | `employee_assignments` + công ty mẹ, bộ phận (phòng ban con), nơi làm việc; SCR-024 ngăn phân công, SCR-025 4 tab; đơn / bảng công / vinh danh / Excel theo phân công; BR-034 quản lý của mọi phân công (AC-160, AC-127, AC-131, AC-132; ADR-020; API-069, API-078, API-079) | FR-057, FR-048 | P0 | L | — | done |
+|  | ↳ Xong 18/11: `features/identity/employees.ts`, `employee-list.tsx`, `org-catalogs.tsx`; `requests.ts` (team, approver), `timesheet.ts`, `honors.ts`. Test `employees.db.test.ts` viết lại (11) |  |  |  |  |  |
+| M15-05 | HR tạo tài khoản ngay ở SCR-024 ("Thêm nhân viên") | FR-055 | P1 | S | M15-03 | done |
+| M15-06 | Tách cấu hình: SCR-019 chỉ Wi-Fi (Admin, `network.manage`); SCR-031 lịch, nội quy, lời chúc (HR, `attendance_settings.manage`); ngân sách quà → HR (`reward_rules.manage`) | FR-010, FR-012, FR-013, FR-024, FR-041 | P0 | S | M15-02 | done |
+| M15-07 | SCR-029 HR cấu hình hộp quà random (+5 / +10 → 50–100 trúng số ≤ 1%), giới hạn cứng mới (BR-016), quy tắc v3 từ 19/11 (AC-154, AC-155, AC-157) | FR-020 | P0 | M | M15-02 | done |
+|  | ↳ Xong 18/11: `RULES_V3`, `BOX_BAND`, `checkBoxBand`, migration `reward_rules_v3_box_band`, `box-rules-form.tsx`; `rewards-engine.test` (+2), `rewards.db.test` sửa theo v3 |  |  |  |  |  |
+| M15-08 | Seed demo `prisma/seed.ts`: 4 công ty, phòng ban / bộ phận, vị trí, 16 tài khoản + phân công + vai trò, nội quy + đồng ý, IP localhost, ngày công 28/10 → hôm nay qua engine (`openBox`, `settleDay`), đơn nghỉ / WFH đã duyệt, 4 đơn chờ; chạy lại không trùng | — | P0 | M | M15-04 | done |
+| M15-09 | SCR-027 thẻ "Công việc & tổ chức" theo mẫu PO (mỗi phân công một thẻ) | FR-057 | P1 | S | M15-04 | done |
+
+### Epic M16 — PWA (M0-06 — sau Phase demo)
+
+| ID | Task | Feature | Priority | Size | Depends on | Status |
+|---|---|---|---|---|---|---|
+| M16-01 | Manifest (`app/manifest.ts`), icon 192 / 512 / maskable, theme màu chủ đạo, `display: standalone`, hướng dẫn cài iOS (đã có `ios-install-hint`) (AC-005, AC-006) | FR-003 | P0 | S | M15 | todo |
+| M16-02 | Service worker tối giản: cache vỏ app + trang offline "Cần mạng để chấm công"; không cache API / dữ liệu cá nhân | FR-003 | P0 | S | M16-01 | todo |
+
+### Epic M17 — Deploy Coolify (M0-05)
+
+| ID | Task | Feature | Priority | Size | Depends on | Status |
+|---|---|---|---|---|---|---|
+| M17-01 | `pre-release-check`; Postgres riêng trên Coolify, `prisma migrate deploy` + `pnpm db:seed` (bản demo); biến môi trường (`SESSION_SECRET`, `AUTH_PASSWORD_LOGIN=1`, `AUTH_SSO_LOGIN=0`, `SEED_DEFAULT_PASSWORD`, `WEBAUTHN_*`, `S3_*`, `CRON_SECRET`); HTTPS tên miền thật | — | P0 | M | M16 | todo |
+| M17-02 | Admin thêm IP Wi-Fi văn phòng (O-01); người dùng thử đăng ký điện thoại, HR duyệt; đo thời gian chấm (NFR-001) | FR-010 | P0 | S | M17-01 | todo |
+
 ### Epic M10 — UC-018 Đổi quà Solace *(mở rộng, Phase 4, T3 17/11 — cắt đầu tiên nếu trễ)*
 
 | ID | Task | Feature | Priority | Size | Depends on | Status |
@@ -361,6 +398,7 @@ Definition of Done chung: `SYSTEM_DESIGN.md` §6.9.
 | 30 | 2026-11-18 | Epic M14 quy tắc chấm công v3: migration `attendance_rules_v3` (bảng `offday_work_requests`, bỏ trigger BOD, bộ giờ 19/11 khung 05:00–23:59); `computeDay` theo buổi + về sớm + ngày nghỉ có đơn; đơn làm ngày nghỉ; gỡ lần chấm (API-067); ❄️ đóng băng chuỗi; miễn chấm công do HR bật; BRD v1.7, SYSTEM_DESIGN v1.5, TRACEABILITY | — (chưa commit) |
 | 29 | 2026-11-18 | M12-08 — đọc lời chúc bằng giọng nói sau chấm vào / ra (Web Speech, giọng tiếng Việt trên máy), nút loa tắt / bật ở biên nhận + popup hộp quà | — (chưa commit) |
 | 31 | 2026-11-18 | Database dev chuyển Supabase → Neon (Singapore): `.env` pooled `DATABASE_URL` + direct `DIRECT_URL`, `prisma.config.ts` ưu tiên `DIRECT_URL`, `lib/env.ts`, `.env.example`, README, SYSTEM_DESIGN v1.7 (ADR-002). Database mới: `prisma migrate deploy` (27 migration), `pnpm db:seed`; 17 file test database (124 test) pass trên Neon. Dữ liệu dev cũ trên Supabase không chuyển | — (chưa commit) |
+| 32 | 2026-11-18 | Epic M15 Phase demo: đăng nhập email + mật khẩu + JWT 12 giờ, RBAC lưu bảng, nhiều công ty / phân công, HR cấu hình hộp quà random, seed demo 16 tài khoản + ngày công 28/10 → 18/11; docs BRD 1.8, SYSTEM_DESIGN 1.8 (ADR-018 → ADR-020), STYLE_DESIGN 1.1, TRACEABILITY | — (chưa commit) |
 
 ## 8. Spec Changes
 
@@ -387,6 +425,7 @@ Definition of Done chung: `SYSTEM_DESIGN.md` §6.9.
 | 2026-11-17 | SCR-002 thêm **thống kê kỳ công** (giờ làm, công, thiếu công, phép đã dùng trong năm) — ngoài BRD; dải 🔥 hiện **số ngày chuỗi** trong ô 🔥, ✓ xanh lá | PO: trang chấm công cần thống kê nhỏ gọn; trạng thái đã chấm dấu tích xanh lá, đúng giờ / giữ chuỗi là ngọn lửa kèm số chuỗi | PO yêu cầu 17/11 — M5-05. Số dư phép năm chờ Q-06 / FR-049 |
 | 2026-11-17 | **Phân trang bắt buộc cho mọi danh sách** (10 / 20 / 30 dòng, `?page=N`); SCR-026 bỏ "bảng vàng" + vàng kim, dùng màu chủ đạo | PO: lịch công chưa phân trang, mọi danh sách phải phân trang và ghi vào docs; bảng vàng không hợp mục đích vinh danh, màu vàng không liên quan | PO yêu cầu 17/11 — M11-03, M5-07 |
 | 2026-11-18 | **Quy tắc chấm công v3** (BRD v1.7, hiệu lực 19/11/2026): công theo buổi (BR-008), bỏ hạn vào muộn 10:15, đi muộn / về sớm chỉ ghi số phút; phút làm tính từ 08:30; khung chấm 05:00–24:00 (BR-007); một lần vào / ra, HR / Admin gỡ lần chấm nhầm (BR-006, FR-053); đơn làm ngày nghỉ Tính công / Tăng ca (FR-052, BR-038); ❄️ đóng băng chuỗi 1 lần/tháng (BR-013); miễn chấm công do HR bật, không điểm (ADR-016 sửa) — M14 | PO đối chiếu với tài liệu FADO AssetFlow: 4 tình huống (vào 12:30, ra 12:30, chấm sớm, ra muộn) đang bị phạt nặng hoặc tính sai (làm đủ buổi sáng vẫn 0 công) | PO yêu cầu 18/11. Lưu ý: "có mặt là tính" → ra 14:00 vẫn đủ 2 buổi (1 công, về sớm 3,5 giờ) — muộn / sớm chỉ thể hiện bằng số phút trên bảng công |
+| 2026-11-18 | **Phase demo (BRD 1.8)**: đăng nhập email + mật khẩu tạm, token 12 giờ không refresh (SSO sang Phase chính thức); RBAC user → role → permission lưu bảng, Admin chỉnh quyền; Admin chỉ Wi-Fi / người dùng / vai trò, HR nhận lịch / nội quy / lời chúc / cấu hình điểm / ngân sách; Quản lý Solace → Nhân viên Solace; BOD tự miễn chấm công; nhiều công ty / nhiều phân công; hộp quà random +5 → +100 từ 19/11 | PO 18/11: chuẩn bị demo trước PWA + deploy | PO quyết |
 
 ## 9. Open Questions
 

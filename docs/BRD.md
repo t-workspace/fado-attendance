@@ -1,6 +1,6 @@
 ---
 title: BRD — Fado Attendance (Ứng dụng chấm công vui vẻ)
-version: 1.7
+version: 1.8
 status: Baseline
 scale: L (vượt ngưỡng L — 39 yêu cầu, 7 module)
 feasibility: "Phase 1: 65% · Vàng — Toàn bộ: 75% · Xanh"
@@ -76,6 +76,8 @@ standard: FDVC-S04
 | 3+ — Telegram cho HR *(mở rộng)* | FR-038 | T2 16/11 | FR-030 | |
 | 4 — Đổi quà Solace *(mở rộng)* | FR-039 → FR-041 | T3 17/11 | Q-03 (người đứng quầy) | Cắt đầu tiên nếu trễ |
 | 5 — Ổn định & phát hành | — | T4 18/11 → 16:50 | | UAT, phát hành chính thức |
+| 5+ — Demo (PO 18/11) | FR-054 → FR-057, FR-020 (HR cấu hình hộp quà), seed dữ liệu demo | T4 18/11 | Bản phát hành 18/11 | Đăng nhập email + mật khẩu tạm cho demo; Fado SSO bật ở Phase chính thức (ADR-018) |
+| 6 — PWA & deploy | M0-06 PWA, M0-05 deploy Coolify | 19/11 → | Phase 5+ chốt docs | Sau đó dùng chính thức: tắt mật khẩu, chỉ Fado SSO |
 | Sau hạn | FR-042 → FR-050 | 19/11 → | | FR-018 chốt tháng phải chạy đúng ngày 01/12 |
 
 ### 1.6 AS-IS Business Process — Quy trình hiện tại
@@ -127,13 +129,15 @@ standard: FDVC-S04
 | Tác nhân | Vai trò & trách nhiệm | Mục đích sử dụng | Quyền hạn & phạm vi thao tác | Xem được dữ liệu của |
 |---|---|---|---|---|
 | Nhân viên | Mọi người chấm công, kể cả Admin và HR | Chấm công, xem điểm, tạo đơn, đổi quà | Thao tác dữ liệu của chính mình | Chỉ của mình |
-| HR | Quản lý công | Onboarding (chức vụ, quản lý trực tiếp, không chấm công); duyệt thiết bị; sự cố; giờ làm việc; bảng công; xem selfie; danh mục Solace. **Không duyệt đơn** (16/11/2026) | Mọi nhân viên, **trừ thao tác cho chính mình** (BR-001) | Toàn bộ dữ liệu công |
-| Admin hệ thống | Quản trị | Gán vai trò, lịch, IP, quy tắc điểm, kho lời chúc, nội quy, ngân sách quà, nhật ký | Cấu hình toàn hệ thống; không tự đổi vai trò của mình (BR-001) | Cấu hình, nhật ký, báo cáo chi phí quà |
-| BOD | Ban giám đốc | Xem bảng công, báo cáo chi phí quà; **không chấm công** | Chỉ xem | Bảng công (không có selfie), báo cáo chi phí quà |
-| Quản lý Solace | Quầy & danh mục Solace | Thêm / sửa món, Còn / Tạm hết, xác nhận phiếu đổi quà | Danh mục quà, phiếu đổi quà | Phiếu đổi quà (tên, món), báo cáo chi phí quà |
-| Manager | Duyệt đơn của nhóm (không phải vai trò — suy ra từ ô Manager HR chọn) | Duyệt / từ chối đơn của nhân viên nhận mình là manager, trước ngày chốt công 27 | Nhân viên được HR gán cho mình, **trừ đơn của chính mình** (BR-001, BR-034) | Đơn của nhân viên mình |
+| HR | Quản lý nhân sự & công | Tạo tài khoản, onboarding / phân công (công ty, phòng ban, bộ phận, vị trí, quản lý trực tiếp — nhiều công ty được), đánh dấu miễn chấm công; duyệt thiết bị; sự cố; giờ làm việc; lịch nghỉ lễ, nội quy, lời chúc; **cấu hình điểm (hộp quà ngẫu nhiên)**, ngân sách quà; bảng công; xem selfie. **Không duyệt đơn** (16/11/2026) | Mọi nhân viên, **trừ thao tác cho chính mình** (BR-001) | Toàn bộ dữ liệu công |
+| Admin hệ thống | Quản trị hệ thống (PO 18/11/2026: **chỉ** Wi-Fi văn phòng, người dùng, vai trò) | Cấu hình Wi-Fi / IP văn phòng; tạo tài khoản, khoá / mở, đặt lại mật khẩu; gán vai trò; vai trò & quyền; xem nhật ký | Không quản lý bảng công, chi phí quà, cấu hình điểm; không tự đổi vai trò / tài khoản của mình (BR-001) | Tài khoản, vai trò, nhật ký |
+| BOD | Ban giám đốc | Xem bảng công, báo cáo chi phí quà; **miễn chấm công** (tự bật khi được gán vai trò BOD — PO 18/11/2026) | Chỉ xem | Bảng công (không có selfie), báo cáo chi phí quà |
+| Nhân viên Solace (SOLACE_STAFF — đổi lại tên 18/11/2026) | Phục vụ nước tại quầy Solace | Cập nhật món Còn / Tạm hết, danh mục món, xác nhận phiếu đổi nước bằng điểm | Danh mục quà, phiếu đổi quà | Phiếu đổi quà (tên, món) |
+| Quản lý trực tiếp (MANAGER) | Duyệt đơn của nhân viên mình (vai trò ngầm định — suy ra từ phân công HR chọn) | Duyệt / từ chối đơn của nhân viên nhận mình là quản lý trực tiếp ở **bất kỳ phân công nào**, trước ngày chốt công 27 | Nhân viên được HR gán cho mình, **trừ đơn của chính mình** (BR-001, BR-034) | Đơn của nhân viên mình |
 
 > **Vai trò ≠ vị trí ≠ manager (16/11/2026, BRD 1.3).** *Vai trò* là nhóm quyền trong hệ thống — **Nhân viên** (User, mặc định cho mọi người), **HR**, **BOD**, **Admin**, **Quản lý Solace** — Admin gán, một người nhiều vai trò, nhiều người cùng một vai trò; quyền của từng vai trò cố định trong hệ thống. *Vị trí* (Trưởng nhóm, Nhân viên, Thực tập sinh… — HR tự thêm) chỉ là chức danh, không cấp quyền. *Manager* không gán tay: ai được HR chọn làm manager của ít nhất một nhân viên thì có quyền duyệt đơn của người đó — bất kể là Nhân viên, HR hay BOD. Vai trò BOD tự động không chấm công.
+
+> **RBAC user → role → permission (18/11/2026, BRD 1.8 — ADR-019).** Quyền là danh mục cố định (VD "Wi-Fi văn phòng", "Cấu hình điểm"); *vai trò* là nhóm quyền lưu trong hệ thống — Admin chọn quyền cho từng vai trò và tạo thêm vai trò mới ở màn hình Vai trò & quyền; người dùng nhận quyền cộng dồn từ mọi vai trò. Vai trò hệ thống: **Nhân viên** (tự có), **Quản lý trực tiếp** (tự có khi là quản lý ở một phân công), **HR**, **BOD**, **Admin**, **Nhân viên Solace**. **Tổ chức nhiều công ty (ADR-020):** Fado Group là công ty mẹ của Micafi, Woka, Proship; một nhân viên có thể thuộc nhiều công ty, nhiều vị trí (mỗi *phân công* = công ty × phòng ban / bộ phận × vị trí × quản lý trực tiếp), đúng một phân công chính. **Miễn chấm công:** BOD (tự động) và người được HR đánh dấu.
 | Hệ thống | Tác vụ tự động | Tính công, chuỗi, chốt tháng, gửi thông báo | — | — |
 
 #### 2.1.2 External Systems
@@ -452,7 +456,11 @@ standard: FDVC-S04
 | FR-051 | Vinh danh tháng (không xếp hạng) | Trang vinh danh: mọi người đạt 💎 Kim cương của tháng đã chốt gần nhất và của tháng này (tạm tính), xếp theo tên (ABC), không thứ hạng, không số liệu từng người; số liệu tập thể; mỗi người tự ẩn tên mình (BR-037). Đáp ứng đề thi "không so sánh hơn thua, hàng tháng tự vinh danh người chuyên cần nhất" | REQ-22, REQ-34 (phần trong app) | UC-007 | BO-05 | P0 | 1 |
 | FR-052 | Đơn làm ngày nghỉ (Chủ nhật / lễ / nghỉ bù) | Thêm 18/11 (BRD 1.7): nhân viên tạo đơn cho một ngày nghỉ (trước tối đa 90 ngày hoặc báo sau tối đa 30 ngày), chọn **Tính công** (làm theo ca / đổi ngày nghỉ: công theo buổi như ngày thường — ký hiệu LC) hoặc **Tăng ca** (giờ làm thực ghi vào cột tăng ca ngày nghỉ để HR tính lương — TC, không cộng công; ngày lễ vẫn L = 1). Quản lý trực tiếp duyệt như mọi đơn; vẫn chấm vào / ra ở Wi-Fi văn phòng + selfie (BR-038) | PO 18/11/2026 | UC-010 | BO-02 | P0 | 3 |
 | FR-053 | Gỡ lần chấm nhầm | Thêm 18/11 (BRD 1.7): HR / Admin gỡ một lần chấm nhầm (bắt buộc lý do, ghi nhật ký; gỡ lần vào thì gỡ luôn lần ra của ngày đó) để nhân viên chấm lại; không xoá dữ liệu, không thu hồi điểm đã cộng, không gỡ ngày thuộc kỳ đã chốt (BR-006, BR-036) | PO 18/11/2026 | UC-013 | BO-03 | P0 | 3 |
-| FR-020 | Quy tắc điểm có giới hạn cứng | Quy tắc lưu trong database (seed trong hạn), có ngày hiệu lực; kiểm giới hạn cứng khi lưu; trần tổng 1.500/người/tháng | REQ-24 | UC-008 | BO-06 | P0 | 1 |
+| FR-054 | Đăng nhập email + mật khẩu (Phase demo) & access token 12 giờ | Thêm 18/11 (BRD 1.8, ADR-018): form email công ty + mật khẩu do HR / Admin cấp; đăng nhập xong nhận **access token sống 12 giờ, không có refresh token** (hết hạn đăng nhập lại) — trình duyệt / PWA giữ ở cookie httpOnly, ứng dụng khác lấy qua API và gửi `Authorization: Bearer`. Sai 5 lần → khoá tạm 15 phút (BR-039). Nút Fado SSO vẫn hiện; bản demo bấm vào báo "Fado SSO mở ở bản chính thức". Khi dùng chính thức: tắt form mật khẩu, chỉ Fado SSO (tài khoản cùng email được gắn SSO ở lần đầu, giữ dữ liệu) | REQ-40 | UC-001 | BO-02 | P0 | 5+ |
+| FR-055 | Tài khoản người dùng | Thêm 18/11 (BRD 1.8): HR và Admin **tạo tài khoản** (email, họ tên, mã NV, mật khẩu tạm); Admin **khoá / mở** tài khoản, **đặt lại mật khẩu** (mọi phiên cũ của người đó hết hiệu lực); nhân viên tự **đổi mật khẩu**. Onboarding tự phục vụ: Phase sau | REQ-40, REQ-41 | UC-001, UC-023 | BO-02 | P0 | 5+ |
+| FR-056 | Vai trò & quyền (RBAC) | Thêm 18/11 (BRD 1.8, ADR-019): người dùng → vai trò → quyền lưu trong hệ thống. Admin xem quyền của từng vai trò, bật / tắt quyền, tạo vai trò mới (mã, tên, mô tả), xoá vai trò tự tạo không còn ai giữ. Vai trò hệ thống không đổi mã, không xoá; vai trò Admin luôn giữ quyền "Vai trò & quyền", "Gán vai trò". Đổi quyền có hiệu lực ngay ở lần thao tác kế tiếp | REQ-41, REQ-44 | UC-001 | BO-02 | P0 | 5+ |
+| FR-057 | Tổ chức nhiều công ty & phân công | Thêm 18/11 (BRD 1.8, ADR-020): công ty có công ty mẹ (Fado Group → Micafi, Woka, Proship); phòng ban có bộ phận con cùng công ty; nơi làm việc. Một nhân viên nhiều **phân công** (công ty, phòng ban / bộ phận, vị trí, quản lý trực tiếp, loại hình lao động, ngày vào làm, nơi làm việc), đúng một phân công chính (dùng cho hiển thị, bảng công, vinh danh). Nhân viên xem thẻ "Công việc & tổ chức" cho từng phân công | REQ-42 | UC-023 | BO-02 | P0 | 5+ |
+| FR-020 | Quy tắc điểm có giới hạn cứng | **Sửa 18/11 (BRD 1.8):** HR (không còn Admin) cấu hình hộp quà ngẫu nhiên trên màn hình SCR-029 — thấp nhất +5 hoặc +10, cao nhất 50 → 100 là "trúng số" tỉ lệ hiếm (≤ 1%); lưu thành phiên bản mới, hiệu lực từ ngày mai (BR-016). Quy tắc lưu trong database (seed trong hạn), có ngày hiệu lực; kiểm giới hạn cứng khi lưu; trần tổng 1.500/người/tháng | REQ-24 | UC-008 | BO-06 | P0 | 1 |
 
 **Module G — Thông báo Telegram (mở rộng)**
 | ID | Chức năng | Mô tả | REQ | UC | BO | Ưu tiên | Phase |
@@ -533,11 +541,11 @@ standard: FDVC-S04
 | FR-041 | Chi phí đạt 80% ngân sách | Cảnh báo trên báo cáo | Admin, HR — trong app; Telegram |
 
 #### 2.3.5 Authorization — Phân quyền
-| Chức năng / hành động | Nhân viên | HR | Admin | Quản lý Solace |
+| Chức năng / hành động | Nhân viên | HR | Admin | Nhân viên Solace |
 
 > Cột BOD: BOD có quyền của Nhân viên (trừ chấm công) cộng **xem bảng công, báo cáo chi phí quà**. Manager không phải cột — xem dòng FR-026.
 |---|---|---|---|---|
-| FR-048 Onboarding (công ty, phòng ban, vị trí, manager, mã NV); danh mục tổ chức | ❌ | ✅ (trừ dòng của mình) | ❌ | ❌ |
+| FR-048, FR-057 Onboarding, phân công (công ty, phòng ban / bộ phận, vị trí, quản lý trực tiếp), miễn chấm công; danh mục tổ chức | ❌ | ✅ (trừ dòng của mình) | ❌ | ❌ |
 | FR-008, FR-009 Chấm vào/ra | ✅ (của mình) | ✅ (của mình) | ✅ (của mình) | ✅ (của mình) |
 | FR-005 Đăng ký thiết bị | ✅ (của mình) | ✅ (của mình) | ✅ (của mình) | ✅ (của mình) |
 | FR-006 Duyệt / thu hồi thiết bị | ❌ | ✅ (trừ của mình) | ❌ | ❌ |
@@ -548,17 +556,25 @@ standard: FDVC-S04
 | FR-028 Khai báo sự cố | ❌ | ✅ | ❌ | ❌ |
 | FR-023 Xem selfie | ❌ | ✅ | ❌ | ❌ |
 | FR-035 Lịch công cá nhân | ✅ (của mình) | ✅ | ❌ (trừ của mình) | ✅ (của mình) |
-| FR-036, FR-037 Bảng công, Excel (kỳ 28 → 27) | ❌ (BOD: ✅ chỉ xem) | ✅ | ❌ | ❌ |
+| FR-036, FR-037 Bảng công, Excel (kỳ 28 → 27) | ❌ (BOD: ✅ chỉ xem) | ✅ | ❌ (bỏ 18/11) | ❌ |
 | FR-019 Ví điểm | ✅ (của mình) | ✅ (xem mọi người) | ❌ (trừ của mình) | ✅ (của mình) |
 | FR-002 Vai trò | ❌ | ❌ | ✅ (trừ vai trò của mình) | ❌ |
-| FR-010, FR-012, FR-013, FR-020 Cấu hình | ❌ | ❌ | ✅ | ❌ |
+| FR-054 Đăng nhập email + mật khẩu, đổi mật khẩu của mình | ✅ | ✅ | ✅ | ✅ |
+| FR-055 Tạo tài khoản | ❌ | ✅ | ✅ | ❌ |
+| FR-055 Khoá / mở, đặt lại mật khẩu | ❌ | ❌ | ✅ (trừ của mình) | ❌ |
+| FR-056 Vai trò & quyền | ❌ | ❌ | ✅ | ❌ |
+| FR-010 Wi-Fi / IP văn phòng | ❌ | ❌ | ✅ | ❌ |
+| FR-012, FR-013, FR-024 Lịch nghỉ lễ, lời chúc, nội quy (chuyển HR 18/11) | ❌ | ✅ | ❌ | ❌ |
+| FR-020 Cấu hình điểm (hộp quà ngẫu nhiên), FR-041 ngân sách quà (chuyển HR 18/11) | ❌ | ✅ | ❌ | ❌ |
 | FR-004 Nhật ký | ❌ | ❌ | ✅ (chỉ xem) | ❌ |
 | FR-039 Danh mục quà | ❌ | ❌ | ❌ | ✅ |
 | FR-040 Xác nhận phiếu đổi quà | ❌ | ❌ | ❌ | ✅ |
-| FR-041 Báo cáo chi phí | ❌ (BOD: ✅) | ✅ | ✅ | ✅ |
+| FR-041 Báo cáo chi phí | ❌ (BOD: ✅) | ✅ | ❌ (bỏ 18/11) | ❌ (bỏ 18/11) |
 | Điều chỉnh điểm tay | ❌ | ✅ (trừ của mình, lý do bắt buộc) | ❌ | ❌ |
 
 Mọi quyền được kiểm **phía server**, không chỉ ẩn nút (BR-032). Người giữ cả vai trò HR và Admin vẫn bị BR-001 chặn khi thao tác cho chính mình.
+
+> Bảng trên là **bộ quyền mặc định** của vai trò hệ thống (18/11/2026). Từ BRD 1.8 quyền của vai trò lưu trong hệ thống — Admin chỉnh ở SCR-030 (FR-056); vai trò tự tạo dùng cùng danh mục quyền.
 
 #### 2.3.6 Data Handling — Tạo, đọc, sửa, xoá
 | Dữ liệu | Tạo | Đọc | Sửa (ai, ở trạng thái nào) | Xoá (mềm / cứng, ai) | Lưu lịch sử |
@@ -590,7 +606,7 @@ Mọi quyền được kiểm **phía server**, không chỉ ẩn nút (BR-032).
 | BR-013 | Chuỗi đúng giờ | **Sửa 18/11 (BRD 1.7, áp dụng cho ngày từ 19/11/2026):** mỗi tháng **1 lần ❄️ đóng băng** — ngày đầu tiên trong tháng làm đứt chuỗi đang có được tự giữ chuỗi (không cộng, không điểm); lần đứt thứ hai trong tháng đứt như cũ. Đi muộn / về sớm vẫn là ngày không Đúng giờ. Ngày Đúng giờ: +1. Giữ nguyên: T7, CN, lễ, nghỉ phép duyệt (cả hoặc nửa ngày, nửa còn lại ≥ 240 phút), công tác duyệt, sự cố. Bù công được duyệt (kể cả quên / hỏng máy): giữ, tối đa 2 lần/tháng, lần 3 → đứt. Đứt về 0: đi muộn, thiếu công, vắng, đơn bị từ chối. Chuỗi luôn **tính lại từ dữ liệu ngày công**. Sửa 17/11 (BRD 1.6): chuỗi **bắt đầu** khi đạt 3 ngày liên tiếp (🔥 hiện sau tên, bắt đầu có điểm — BR-014); 1–2 ngày là "sắp bắt đầu" | Khi tính công | Cập nhật chuỗi | Không có | Chuỗi 8, vắng ngày 9 → 0; ngày 9 sau đó được duyệt bù công → chuỗi tính lại 8 | FR-016 |
 | BR-014 | Điểm chuỗi | Sửa 17/11 (BRD 1.6, quy tắc điểm v2 hiệu lực 18/11/2026): **từ ngày thứ 3 của chuỗi, mỗi ngày +10**; thêm thưởng mốc 5 → 50, 10 → 100, 15 → 150, 20 → 200; sau 20 lặp chu kỳ 20 ngày (25 → +50 …). Một vòng 20 ngày ≈ 680 điểm (v1: 650). Mỗi mức của một chuỗi chỉ trả một lần. Mỗi ngày tính theo quy tắc hiệu lực ngày đó — ngày trước 18/11 theo v1 (chỉ mốc 5/10/15/20 = 50/100/200/300), không truy thu | Khi chuỗi tăng | Ghi giao dịch điểm chuỗi (nguồn "Chuỗi 🔥 ngày N") | Tính lại chuỗi không trả mức đã trả | Chuỗi 2 → 3: +10; 4 → 5: +60 (10 + 50); 24 → 25: +60 | FR-016 |
 | BR-015 | Hạng chuyên cần tháng | Ngày phải đi làm = ngày làm việc − phép duyệt − công tác duyệt (tính từ ngày bắt đầu dùng app). Tỉ lệ = ngày Đúng giờ / ngày phải đi làm. Sửa 17/11 (BRD 1.6, áp dụng từ lần chốt tháng 11/2026): **chỉ xét tỉ lệ** — 💎 ≥ 90% → 200; 🥇 ≥ 80% → 120; 🥈 ≥ 70% → 50; ngày vắng, bù công chỉ là ngày không Đúng giờ (bỏ "không vắng", bỏ giới hạn bù công). Ngày sự cố (·SC) và WFH không tính vào ngày phải đi làm. Cần ≥ 10 ngày phải đi làm (tháng 11/2026: ≥ 8 ngày). Chốt một lần. (v1: 💎 100% không bù công không vắng; 🥇 ≥ 95%, ≤ 1 bù công; 🥈 ≥ 85%; mọi hạng không vắng) | Tạm tính hằng ngày; chốt sau khi hết tháng | Hiện hạng tạm tính; cộng điểm khi chốt | Đơn duyệt sau khi chốt không chốt lại [Giả định A-51] | 19/21 = 90,5% (1 vắng, 1 đi muộn) → Kim cương +200; 17/21 = 81% → Vàng +120; 15/21 = 71% → Bạc +50; tháng 11 có 9 ngày phải đi làm, 9/9 → Kim cương +200 | FR-017, FR-018 |
-| BR-016 | Giới hạn cứng điểm | Cấu hình không được vượt: một lần quay ≤ 20 (trừ Jackpot ≤ 50); kỳ vọng hộp/ngày ≤ 8; hộp/tháng ≤ 200; dư công ≤ 15/ngày, ≤ 200/tháng; một mốc ≤ 500, chu kỳ 20 ngày ≤ 1.000; hạng ≤ 300; **tổng mọi nguồn ≤ 1.500/người/tháng**. Cấu hình mới hiệu lực từ ngày hôm sau | Khi lưu cấu hình; khi ghi điểm | Vượt → từ chối lưu; điểm vượt trần tổng không được cộng | Giới hạn cứng chỉ đổi bằng sửa code | Bảng xác suất kỳ vọng 9/ngày → từ chối | FR-020 |
+| BR-016 | Giới hạn cứng điểm | **Sửa 18/11 (BRD 1.8):** giới hạn cứng mới — một lần quay hộp thường ≤ 40, Jackpot ≤ 100, kỳ vọng ≤ 12 điểm/ngày, hộp ≤ 300 điểm/tháng; khi HR lưu phiên bản mới: hộp thấp nhất bắt đầu +5 … +10, Jackpot +50 … +100 với tỉ lệ ≤ 1% (phiên bản cũ giữ nguyên để tính ngày cũ). Cấu hình không được vượt: một lần quay ≤ 20 (trừ Jackpot ≤ 50); kỳ vọng hộp/ngày ≤ 8; hộp/tháng ≤ 200; dư công ≤ 15/ngày, ≤ 200/tháng; một mốc ≤ 500, chu kỳ 20 ngày ≤ 1.000; hạng ≤ 300; **tổng mọi nguồn ≤ 1.500/người/tháng**. Cấu hình mới hiệu lực từ ngày hôm sau | Khi lưu cấu hình; khi ghi điểm | Vượt → từ chối lưu; điểm vượt trần tổng không được cộng | Giới hạn cứng chỉ đổi bằng sửa code | Bảng xác suất kỳ vọng 9/ngày → từ chối | FR-020 |
 | BR-017 | Sổ cái điểm | Giao dịch chỉ ghi thêm; điều chỉnh tay phải có lý do, người điều chỉnh khác người nhận; điểm không chuyển nhượng, không đổi tiền mặt | Mọi thay đổi điểm | Số dư = tổng giao dịch | Không có | +6 hộp, +50 mốc → số dư tăng 56, 2 dòng lịch sử | FR-019, FR-004 |
 | BR-018 | Ngoại lệ thiết bị | HR bật cho từng người, hiệu lực tối đa 14 ngày, gia hạn được [Giả định A-43]; chấm bằng phiên SSO + IP văn phòng; bản ghi gắn nhãn | Máy không chạy Passkey | Cho chấm không cần chữ ký | Hết hạn → phải đăng ký thiết bị | Bật 14 ngày từ 13/11 → hết hạn 27/11 | FR-007 |
 | BR-019 | Khóa thiết bị bổ sung | Từ Phase 2, mỗi lần chấm phải ký bằng cả Passkey và khóa thiết bị đã đăng ký | Khi chấm | Thiếu/sai khóa thiết bị → từ chối "Thiết bị chưa được đăng ký" | Ngoại lệ thiết bị | Passkey đồng bộ sang máy tính, không có khóa → từ chối | FR-021, FR-008, FR-009 |
@@ -608,11 +624,12 @@ Mọi quyền được kiểm **phía server**, không chỉ ẩn nút (BR-032).
 | BR-030 | Ngân sách điểm | Chi phí = điểm đã đổi × 100 đ; cảnh báo khi đạt 80% ngân sách tháng; khi đạt 100% làm theo lựa chọn của Admin (chỉ cảnh báo / tạm dừng hộp điểm tới tháng sau) | Khi tính báo cáo / khi ghi điểm | Cảnh báo / tạm dừng | Chấm công không bao giờ bị dừng | Ngân sách 5.000.000 đ, đã đổi 41.000 điểm = 4.100.000 đ (82%) → cảnh báo | FR-041, FR-020 |
 | BR-031 | Giờ Việt Nam | Thời gian lưu theo UTC; mọi phép tính ngày, giờ, đúng giờ theo Asia/Ho_Chi_Minh | Mọi phép tính thời gian | Ngày công cắt lúc 00:00 giờ Việt Nam | Không có | Chấm lúc 01:21 UTC → 08:21 giờ VN, Đúng giờ | FR-011 |
 | BR-032 | Phạm vi dữ liệu | Nhân viên chỉ xem dữ liệu của mình; HR xem toàn bộ dữ liệu công; mọi kiểm tra ở server | Mọi yêu cầu đọc/ghi | Sai phạm vi → 403, không trả dữ liệu | Không có | Nhân viên gọi ví của người khác → 403 | FR-002, FR-019, FR-023, FR-035, FR-036 |
-| BR-034 | Người duyệt đơn | Đơn của một người chỉ do **quản lý trực tiếp hiện tại** của người đó duyệt / từ chối (HR không duyệt). HR gán quản lý ở FR-048; không tự làm quản lý của mình, tuyến quản lý không tạo vòng. Đổi quản lý khi đơn đang chờ → đơn chuyển sang quản lý mới | Khi duyệt / từ chối; khi HR gán quản lý | Người khác duyệt → 403 "Chỉ quản lý trực tiếp của nhân viên này mới duyệt được đơn"; chọn chính mình / tạo vòng → báo lỗi tại ô | Chưa có quản lý: đơn vẫn gửi được, nằm chờ tới khi HR gán (người tạo được báo) | C có quản lý M → M duyệt được, HR và quản lý khác bị chặn; BOD → M → C: chọn C làm quản lý của BOD → chặn | FR-026, FR-048 |
-| BR-035 | Onboarding trước khi chấm công | Chưa "Hoàn tất onboarding" (đủ công ty, phòng ban thuộc công ty đó, vị trí, manager — BOD được trống manager) thì không đăng ký thiết bị, HR không duyệt thiết bị / bật ngoại lệ. Người đã đăng ký thiết bị trước 16/11/2026 coi như đã onboarding | Đăng ký / duyệt thiết bị, bật ngoại lệ | Báo "Hồ sơ chưa được HR hoàn tất — liên hệ HR" | Không có | C đăng nhập lần đầu → Chờ onboarding → HR chọn đủ 4 mục, bấm Hoàn tất → C đăng ký thiết bị → HR duyệt | FR-005, FR-006, FR-007, FR-048 |
+| BR-034 | Người duyệt đơn | **Sửa 18/11 (BRD 1.8, ADR-020):** một nhân viên có thể nhiều phân công, mỗi phân công một quản lý trực tiếp — **quản lý của bất kỳ phân công nào** đều duyệt được; người duyệt hiển thị cho nhân viên là quản lý ở phân công chính. Đơn của một người chỉ do **quản lý trực tiếp hiện tại** của người đó duyệt / từ chối (HR không duyệt). HR gán quản lý ở FR-048; không tự làm quản lý của mình, tuyến quản lý không tạo vòng. Đổi quản lý khi đơn đang chờ → đơn chuyển sang quản lý mới | Khi duyệt / từ chối; khi HR gán quản lý | Người khác duyệt → 403 "Chỉ quản lý trực tiếp của nhân viên này mới duyệt được đơn"; chọn chính mình / tạo vòng → báo lỗi tại ô | Chưa có quản lý: đơn vẫn gửi được, nằm chờ tới khi HR gán (người tạo được báo) | C có quản lý M → M duyệt được, HR và quản lý khác bị chặn; BOD → M → C: chọn C làm quản lý của BOD → chặn | FR-026, FR-048 |
+| BR-035 | Onboarding trước khi chấm công | **Sửa 18/11 (BRD 1.8):** điều kiện "đủ" xét trên **phân công chính** (công ty, phòng ban, vị trí, quản lý — BOD / người miễn chấm công được trống quản lý); đã onboarding thì phải còn ít nhất một phân công. Chưa "Hoàn tất onboarding" (đủ công ty, phòng ban thuộc công ty đó, vị trí, manager — BOD được trống manager) thì không đăng ký thiết bị, HR không duyệt thiết bị / bật ngoại lệ. Người đã đăng ký thiết bị trước 16/11/2026 coi như đã onboarding | Đăng ký / duyệt thiết bị, bật ngoại lệ | Báo "Hồ sơ chưa được HR hoàn tất — liên hệ HR" | Không có | C đăng nhập lần đầu → Chờ onboarding → HR chọn đủ 4 mục, bấm Hoàn tất → C đăng ký thiết bị → HR duyệt | FR-005, FR-006, FR-007, FR-048 |
 | BR-036 | Kỳ công & chốt công | Kỳ công tháng M = 28/(M−1) → 27/M; chốt công hết ngày 27, từ ngày 28 là kỳ mới. Từ ngày 28, mọi ngày của kỳ đã chốt bị khoá: không tạo, hủy, duyệt / từ chối đơn có ngày thuộc kỳ đó, không khai báo sự cố cho ngày đó; manager phải duyệt trước hết ngày 27. Chỉ áp cho bảng công, Excel, lịch công; hạng chuyên cần, trần điểm tháng, ngân sách quà vẫn theo tháng dương lịch | Mọi thao tác đơn, sự cố | Báo "Kỳ công đến dd/MM/yyyy đã chốt"; đơn còn chờ của kỳ cũ hiện "Quá hạn chốt công" | Không có | Đơn nghỉ 27/11 còn chờ: 27/11 duyệt được; 28/11 → khoá | FR-025, FR-026, FR-028, FR-033, FR-034, FR-035 → FR-037 |
 | BR-037 | Vinh danh không xếp hạng | "Người chuyên cần nhất" = **mọi người đạt 💎 Kim cương** (BR-015 — từ 17/11: ≥ 90% ngày Đúng giờ) — ngưỡng cố định, không giới hạn số người. Trang chỉ có tên người đạt; không bao giờ hiện người không đạt, không số thứ tự, không tỉ lệ / số ngày của từng người. Xếp theo tên gọi (từ cuối của họ tên), bảng chữ cái tiếng Việt. Tháng này: hạng tạm tính (FR-017); tháng trước: snapshot đã chốt (FR-018). Người đạt nhưng tự ẩn tên chỉ được đếm ("và N người khác chọn ẩn tên"). Mặc định hiện tên [Giả định A-56 — PO xác nhận]; chỉ chính người đó đổi. BOD (không chấm công) xem được, không có tên. Số liệu tập thể (cả công ty đúng giờ x% số ngày) chỉ hiện khi > 0 | Mở trang Vinh danh tháng | Danh sách theo quy tắc trên | Chưa ai đạt: câu khích lệ, không nêu tên ai | 3 người Kim cương (An, Bình, Cường — Cường ẩn tên), 20 người khác → hiện "An, Bình" + "và 1 người khác chọn ẩn tên" | FR-051 |
 | BR-038 | Làm ngày nghỉ | Thêm 18/11 (BRD 1.7): đi làm Chủ nhật, ngày lễ, nghỉ bù chỉ được tính khi có **đơn làm ngày nghỉ đã duyệt** (FR-052). Chấm như ngày thường (Wi-Fi văn phòng + selfie, một lần vào, một lần ra). **Tính công**: công theo buổi như BR-008 (ký hiệu LC), không áp cho ngày lễ / nghỉ bù (đã là 1 công). **Tăng ca**: phút làm thực từ lúc vào tới lúc ra (tối đa đóng chấm) trừ nghỉ trưa, ghi cột "Phút tăng ca ngày nghỉ" (TC), không cộng công; ngày lễ vẫn L = 1 công. Ngày nghỉ không hộp điểm, không dư công, chuỗi giữ, không tính vào hạng. Một đơn chờ / đã duyệt mỗi người mỗi ngày | Khi tạo đơn / tính công | Không có đơn duyệt → chấm vẫn ghi nhận, 0 công | Tăng ca ngày thường (sau 17:30) chưa có đơn — chỉ là phút dư cộng điểm (BR-012) | CN 22/11 có đơn Tăng ca, chấm 07:00–12:00 → TC, 300 phút, 0 công; có đơn Tính công, 08:30–17:30 → LC, 1 công | FR-052, FR-011, FR-036 |
+| BR-039 | Mật khẩu & phiên đăng nhập (Phase demo) | Thêm 18/11 (BRD 1.8, ADR-018): mật khẩu ≥ 8 ký tự, có chữ và số, lưu dạng băm (không ai đọc được); sai **5 lần liên tiếp** → khoá tạm **15 phút**; câu báo lỗi giống nhau dù email có hay không có tài khoản. Access token sống **12 giờ**, không có refresh token; đổi / đặt lại mật khẩu hoặc Admin khoá tài khoản → mọi token cũ của người đó hết hiệu lực ngay | Khi đăng nhập, mỗi lần gọi | Sai → "Email hoặc mật khẩu không đúng"; khoá tạm → "Sai mật khẩu quá 5 lần — thử lại sau N phút"; tài khoản bị khoá → "Tài khoản đã bị khoá — liên hệ Admin" | Quên mật khẩu: nhờ Admin đặt lại (không có email tự đặt lại ở bản demo) | Sai lần 5 lúc 09:00 → 09:10 đúng mật khẩu vẫn bị từ chối, 09:15 đăng nhập được | FR-054, FR-055 |
 
 ## PHẦN 4. NON-FUNCTIONAL REQUIREMENTS
 
@@ -724,6 +741,17 @@ Mọi quyền được kiểm **phía server**, không chỉ ẩn nút (BR-032).
 | AC-149 | FR-053 | Gỡ lần chấm nhầm | E chấm ra nhầm lúc 10:05 | HR (hoặc Admin) mở ngày công của E, bấm Gỡ lần chấm ra, nhập lý do | Lần ra hiện "Đã gỡ / thay thế", nhật ký ghi lý do; E chấm ra lại được; HR gỡ của chính mình / ngày thuộc kỳ đã chốt → bị chặn | BR-006, BR-001, BR-036 |
 | AC-150 | FR-048, FR-002 | Miễn chấm công do HR bật | BOD B chưa được đánh dấu; HR bật Miễn chấm công cho nhân viên N | HR lưu hồ sơ | N không còn nút Chấm, không tab Thành tích, không có trong bảng công / hạng / vinh danh, HR cộng điểm cho N bị chặn; B (vai trò BOD) vẫn chấm công như thường cho tới khi HR bật | ADR-016 |
 | AC-151 | FR-016 | ❄️ Đóng băng chuỗi | Chuỗi 6 ngày 20/11 | 21/11 đi muộn; 24/11 đi muộn lần nữa | 21/11 ❄️, chuỗi giữ 6; 24/11 đứt về 0; tháng 12 có lượt đóng băng mới | BR-013 |
+| AC-152 | FR-054 | Access token 12 giờ | Nhân viên E có tài khoản email + mật khẩu | E đăng nhập đúng | Nhận access token chứa mã người dùng, phiên bản token, cách đăng nhập; hết hạn đúng 12 giờ sau; không có refresh token | BR-039 |
+| AC-153 | FR-054 | Token không hợp lệ | Token của E | Gọi API với token đã hết hạn / bị sửa chữ ký / ký bằng khoá khác; hoặc sau khi E đổi mật khẩu, Admin khoá E | Bị từ chối (401 / về trang đăng nhập), không lộ dữ liệu | BR-039 |
+| AC-154 | FR-020 | Hộp quà random v3 | Quy tắc v3 hiệu lực 19/11/2026 | Kiểm cấu hình | Hợp lệ: thường +5…+10 (70%), khá +11…+20 (24%), hiếm +21…+40 (5,5%), trúng số +50…+100 (0,5%); kỳ vọng ≈ 11 điểm/ngày | BR-016 |
+| AC-155 | FR-020 | HR lưu dải điểm sai | HR mở Cấu hình điểm | Lưu: hộp thấp nhất +3; hộp thấp nhất +15; trúng số từ +40; trúng số tỉ lệ 1,5% | Từng trường hợp bị từ chối với lý do; phiên bản cũ giữ nguyên | BR-016 |
+| AC-156 | FR-056 | Admin chỉ quản trị hệ thống | Tài khoản chỉ có vai trò Admin | Mở menu, gọi thẳng bảng công / báo cáo chi phí / cấu hình điểm | Thấy Wi-Fi văn phòng, Người dùng, Vai trò & quyền, Nhật ký; các trang kia → "Không có quyền" | — |
+| AC-157 | FR-056, FR-020 | HR cấu hình điểm | Tài khoản vai trò HR | Mở menu | Thấy Cấu hình điểm, Lịch / nội quy / lời chúc, Nhân viên (tạo tài khoản); không thấy Wi-Fi văn phòng, Vai trò & quyền | — |
+| AC-158 | FR-002, FR-056 | Vai trò ngầm định, BOD | Admin A, nhân viên U | A gán "Quản lý trực tiếp" / "Nhân viên" cho U; gán BOD cho U; A tự đổi vai trò của mình | Hai lần đầu bị chặn (vai trò tự động); gán BOD → U tự Miễn chấm công; tự đổi → chặn, ghi nhật ký | BR-001, ADR-016 |
+| AC-159 | FR-056 | Vai trò tự tạo | Admin | Tạo vai trò KE_TOAN với quyền Xem bảng công + Báo cáo chi phí quà, gán cho K; bỏ quyền quản trị khỏi vai trò Admin; xoá vai trò HR | K thấy hai màn hình đó; bỏ quyền quản trị → chặn; xoá vai trò hệ thống → chặn; xoá KE_TOAN khi không ai giữ → được | — |
+| AC-160 | FR-057, FR-026 | Một người hai công ty | C có phân công ở công ty A (quản lý M1) và công ty B (quản lý M2, phân công chính) | C gửi đơn nghỉ; M1 duyệt; HR chọn C làm quản lý của M1; HR đặt công ty A là con của B khi B đã là con của A | Cả M1, M2 thấy đơn, M1 duyệt được; đúng một phân công chính; tạo vòng quản lý / vòng công ty → chặn tại ô | BR-034 |
+| AC-161 | FR-054 | Khoá tạm khi sai mật khẩu | E đăng nhập sai 4 lần | Sai lần 5; ngay sau đó nhập đúng; 15 phút sau nhập đúng | Lần 5 và lần đúng ngay sau bị từ chối "thử lại sau N phút"; sau 15 phút đăng nhập được, bộ đếm về 0; nhật ký có các lần sai | BR-039 |
+| AC-162 | FR-054 | Nút Fado SSO ở bản demo | AUTH_SSO_LOGIN = 0 | Bấm "Đăng nhập bằng tài khoản Fado (SSO)" | Hiện thông báo "Fado SSO mở ở bản chính thức", hướng dẫn dùng email + mật khẩu; gọi thẳng /api/auth/login → về trang đăng nhập với cùng thông báo | ADR-018 |
 | AC-067 | FR-019 | Lịch sử ví | Số dư 100 | Nhận +6 hộp và +50 mốc | Số dư 156; lịch sử có 2 dòng với nguồn và ngày | BR-017 |
 | AC-068 | FR-019 | Xem ví người khác | Nhân viên B | Gọi API ví của C | 403; không trả dữ liệu | BR-032 |
 | AC-069 | FR-020 | Kỳ vọng vượt | Admin nạp bảng xác suất có kỳ vọng 9 điểm/ngày | Lưu cấu hình | Từ chối "Vượt giới hạn cứng: kỳ vọng ≤ 8"; cấu hình cũ giữ nguyên | BR-016 |
@@ -833,6 +861,8 @@ Mọi quyền được kiểm **phía server**, không chỉ ẩn nút (BR-032).
 | A-52 | Dữ liệu chấm công, đơn, điểm, nhật ký lưu tối thiểu 2 năm | 4.3 | Đổi thời hạn lưu |
 | A-53 | Ngày bù do sự cố giữ điểm treo đã mở | BR-011 | Nhân viên mất điểm vì lỗi hệ thống |
 | A-56 | Trang Vinh danh tháng mặc định hiện tên người đạt Kim cương; mỗi người tự ẩn tên mình được (thay vì phải tự bật mới hiện) | BR-037, FR-051 | Đổi sang mặc định ẩn — trang có thể trống |
+| A-59 | Dữ liệu demo (seed 18/11): họ tên viết theo thứ tự Việt Nam (họ trước — app gọi theo chữ cuối): Triệu Giàu, Nguyễn Thy, Võ Phú, Lê Tài, Nguyễn Tiến, Nguyễn Admin; "Trần Khánh Liêm" (liemtk) suy từ email; Lê Minh Triết, Phan Huỳnh Toàn Đức, Lan Nhi cùng phân công với Nguyễn Minh Thuận (Woka › Phòng Công Nghệ › AI Automation, quản lý Lâm Hiếu Nghĩa); Thy, Phú, Tài, Tiến ở bộ phận "Phát triển sản phẩm" (quản lý Nguyễn Minh Trí); Phạm Văn Đạt có quản lý là Giàu Triệu; Trà Phương Nam thêm phân công IT Support bán thời gian ở Proship; Nguyễn Minh Trí thêm phân công Thành viên Ban Giám đốc Fado Group; mã NV ngoài FD.488 là mã giả | FR-057, seed | HR sửa lại ở SCR-024 |
+| A-60 | Bản demo cho phép đăng nhập email + mật khẩu; khi dùng chính thức tắt hẳn (chỉ Fado SSO), tài khoản cùng email được gắn SSO ở lần đăng nhập đầu | FR-054, ADR-018 | Nếu email trên Fado SSO khác email công ty → tạo trùng tài khoản, HR gộp tay |
 
 Các giả định của PROPOSAL đã chốt ở v0.9 (A-01, A-03, A-04, A-06 → A-12…A-30, A-32, A-34) được dùng như quy tắc đã thống nhất trong BRD.
 
@@ -978,6 +1008,7 @@ Các giả định của PROPOSAL đã chốt ở v0.9 (A-01, A-03, A-04, A-06 �
 | Q-13 | Có cần bảng xếp hạng không? | FR-016, FR-017 | Người yêu cầu | — | Không |
 | Q-20 | Thành tích nào được vinh danh trên nhóm, ai duyệt nội dung câu chúc? | FR-047, FR-013 | Người yêu cầu, HR | — | Không |
 | Q-21 | (Hoãn) IT chặn proxy/exit node, tách Wi-Fi nhân viên | C-05, R-05 | IT | Rủi ro L-02 vẫn còn | Không |
+| Q-26 | Ngày chuyển sang dùng chính thức (tắt mật khẩu, chỉ Fado SSO) và cấp client Fado SSO cho attendance.fadoai.com | FR-054, O-05 | Người yêu cầu, IT | Bản demo vẫn dùng mật khẩu | Không |
 
 ### 7.4 Traceability Matrix — Ma trận truy vết
 | REQ | FR | UC | BO | BR | AC | NFR |
@@ -1021,6 +1052,10 @@ Các giả định của PROPOSAL đã chốt ở v0.9 (A-01, A-03, A-04, A-06 �
 | REQ-37 | FR-010 | UC-003, UC-004, UC-008 | BO-03 | BR-005 | AC-023, AC-024, AC-025, AC-026 | NFR-002 |
 | REQ-38 | FR-048, FR-026, FR-002 | UC-023 | BO-02 | BR-001, BR-034, BR-035, BR-036 | AC-127, AC-131 → AC-134 | — |
 | REQ-39 | FR-028, FR-029 | UC-012 | BO-01 | BR-024 | AC-094, AC-095, AC-096 | NFR-003 |
+| REQ-40 | FR-054, FR-055 | UC-001 | BO-02 | BR-039, BR-001 | AC-152, AC-153, AC-161, AC-162 | NFR-005 |
+| REQ-41 | FR-056, FR-002, FR-055 | UC-001 | BO-02 | BR-001, BR-032 | AC-156, AC-157, AC-158, AC-159 | — |
+| REQ-42 | FR-057, FR-048 | UC-023 | BO-02 | BR-034, BR-035 | AC-160, AC-127, AC-131, AC-132 | — |
+| REQ-43 | FR-020 | UC-008 | BO-05, BO-06 | BR-016 | AC-154, AC-155, AC-157 | — |
 
 > Ảnh chụp tại BRD v1.1 (Baseline); bản đang dùng ở `docs/TRACEABILITY.md`.
 
@@ -1041,3 +1076,4 @@ Các giả định của PROPOSAL đã chốt ở v0.9 (A-01, A-03, A-04, A-06 �
 | 1.5 | 2026-11-17 | Nguyễn Minh Thuận (PO) | **Vinh danh tháng không xếp hạng** (đề thi: "không so sánh hơn thua, hàng tháng tự vinh danh người chuyên cần nhất"): FR-051, BR-037, AC-135 → AC-138; UC-007 thêm FR-051. Phần vinh danh trong app của REQ-34 (vinh danh trên nhóm Telegram vẫn ở FR-047, sau hạn) |
 | 1.6 | 2026-11-17 | Nguyễn Minh Thuận (PO) | **Giảm độ khó chuyên cần, chuỗi cộng từng ngày** (thay đổi mức Vừa — PROPOSAL §3.3; quy tắc điểm v2 hiệu lực 18/11/2026): BR-015 chỉ xét % đúng giờ 💎 ≥ 90% · 🥇 ≥ 80% · 🥈 ≥ 70%, bỏ "không vắng" và giới hạn bù công, ngày sự cố không tính (sửa lỗi lệch PROPOSAL A.14); BR-013, BR-014 chuỗi bắt đầu từ ngày 3, mỗi ngày +10, thưởng mốc 5/10/15/20 = 50/100/150/200, không áp dụng ngược; FR-016 thêm 🔥 sau tên ở trang Tôi. Sửa AC-054, AC-059, AC-062, AC-066, AC-135; thêm AC-139 → AC-142 |
 | 1.7 | 2026-11-18 | Nguyễn Minh Thuận (PO) | **Quy tắc chấm công v3** (PO 18/11 — đối chiếu tài liệu FADO AssetFlow; hiệu lực 19/11/2026, ngày trước giữ cách tính cũ): công theo buổi sáng / chiều mỗi buổi 0,5 (BR-008), đi muộn / về sớm chỉ đánh dấu số phút, **bỏ hạn vào muộn 10:15**; phút làm tính từ 08:30; khung chấm 05:00–24:00, ngoài khung "Ngoài thời gian làm việc" (BR-007); một lần vào / một lần ra, HR / Admin gỡ lần chấm nhầm (BR-006, FR-053); đơn làm ngày nghỉ — tính công / tăng ca (FR-052, BR-038 mới); ❄️ đóng băng chuỗi 1 lần/tháng (BR-013); miễn chấm công do HR bật cho từng người, không tính điểm (FR-002, FR-048, ADR-016 sửa). Sửa FR-009, FR-011, BR-009, BR-022; thêm AC-143 → AC-151 |
+| 1.8 | 2026-11-18 | Nguyễn Minh Thuận (PO) | **Phase demo — đăng nhập, RBAC, nhiều công ty** (PO 18/11, chuẩn bị PWA + deploy): FR-054 đăng nhập email + mật khẩu tạm + access token 12 giờ không refresh token, Fado SSO chuyển Phase chính thức (nút SSO báo "mở ở bản chính thức"); FR-055 tài khoản (HR / Admin tạo; Admin khoá, đặt lại mật khẩu); FR-056 RBAC user → role → permission lưu trong hệ thống, Admin chỉnh quyền, tạo vai trò; FR-057 công ty mẹ / con (Fado Group → Micafi, Woka, Proship), một nhân viên nhiều phân công; vai trò Quản lý Solace đổi lại thành Nhân viên Solace (SOLACE_STAFF); Admin chỉ Wi-Fi văn phòng, người dùng, vai trò — lịch, nội quy, lời chúc, cấu hình điểm, ngân sách chuyển HR; BOD tự miễn chấm công; FR-020 HR cấu hình hộp quà random +5 → +100 (trúng số hiếm) — quy tắc v3 từ 19/11; BR-016, BR-034, BR-035 sửa; BR-039; AC-152 → AC-162; REQ-40 → REQ-43; A-59, A-60; Q-26. Onboarding tự phục vụ: Phase sau |

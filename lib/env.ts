@@ -22,16 +22,25 @@ export const env = createEnv({
     /** Kết nối trực tiếp cho Prisma CLI (prisma.config.ts) — chỉ cần khi DATABASE_URL đi qua pooler (Neon dev). */
     DIRECT_URL: z.string().url().optional(),
     SESSION_SECRET: z.string().min(32),
+    /**
+     * ADR-018 — cách đăng nhập. Phase demo: "1" = form email + mật khẩu; Phase chính thức: "0" (chỉ Fado SSO).
+     * AUTH_SSO_LOGIN "0" = nút Fado SSO vẫn hiện nhưng báo "chưa mở ở bản demo"; "1" = đăng nhập SSO thật (cần OIDC_*).
+     */
+    AUTH_PASSWORD_LOGIN: z.enum(["0", "1"]).default("1"),
+    AUTH_SSO_LOGIN: z.enum(["0", "1"]).default("0"),
     OIDC_ISSUER: z.string().url().default("https://sso.fadoai.com/oidc"),
-    OIDC_CLIENT_ID: z.string().min(1),
+    /** Bắt buộc khi AUTH_SSO_LOGIN="1" (`ssoLoginEnabled()` kiểm) */
+    OIDC_CLIENT_ID: z.string().min(1).optional(),
     OIDC_CLIENT_SECRET: z.string().min(1).optional(),
-    OIDC_REDIRECT_URI: z.string().url(),
-    OIDC_POST_LOGOUT_REDIRECT_URI: z.string().url(),
+    OIDC_REDIRECT_URI: z.string().url().optional(),
+    OIDC_POST_LOGOUT_REDIRECT_URI: z.string().url().optional(),
+    /** Mật khẩu ban đầu cho tài khoản do `pnpm db:seed` tạo (chỉ môi trường demo; không ghi vào code / docs) */
+    SEED_DEFAULT_PASSWORD: z.string().min(8).optional(),
     /** Bootstrap vai trò khi đăng nhập lần đầu (không hard-code email trong code). */
     ADMIN_EMAILS: emailList,
     HR_EMAILS: emailList,
     SOLACE_EMAILS: emailList,
-    /** "1" = bật đăng nhập thử theo vai trò, CHỈ khi không phải production. */
+    /** "1" = cho phép script dữ liệu minh hoạ (scripts/seed-honors.ts), CHỈ khi không phải production. */
     DEV_LOGIN: z.enum(["0", "1"]).default("0"),
     /** Số proxy tin cậy phía trước app (Traefik của Coolify) — ADR-010. */
     TRUSTED_PROXY_HOPS: z.coerce.number().int().min(0).default(1),
@@ -64,6 +73,12 @@ export const env = createEnv({
 })
 
 export const devLoginEnabled = () => env.NODE_ENV !== "production" && env.DEV_LOGIN === "1"
+
+/** ADR-018 — form email + mật khẩu (Phase demo) */
+export const passwordLoginEnabled = () => env.AUTH_PASSWORD_LOGIN === "1"
+/** Đăng nhập Fado SSO thật (Phase chính thức) — cần đủ cấu hình OIDC */
+export const ssoLoginEnabled = () =>
+  env.AUTH_SSO_LOGIN === "1" && !!(env.OIDC_CLIENT_ID && env.OIDC_REDIRECT_URI && env.OIDC_CLIENT_SECRET)
 
 /** FR-022 — selfie bật khi đã cấu hình đủ storage. */
 export const selfieEnabled = () =>

@@ -47,11 +47,18 @@ export const BACK_OFFICE_GROUPS: NavGroup[] = [
   {
     label: "Nhân sự",
     items: [
-      { id: "SCR-024", title: "Nhân viên", href: "/hr/employees", permission: "employee.manage", uc: "UC-023", fr: "FR-048", task: "M13-01", description: "Onboarding: công ty, phòng ban, vị trí, manager, mã NV." },
-      { id: "SCR-025", title: "Tổ chức", href: "/hr/organization", permission: "employee.manage", uc: "UC-023", fr: "FR-048", task: "M13-04", description: "Danh mục công ty, phòng ban (trưởng phòng), vị trí." },
+      { id: "SCR-024", title: "Nhân viên", href: "/hr/employees", permission: "employee.manage", uc: "UC-023", fr: "FR-048, FR-055", task: "M13-01, M15-04, M15-05", description: "Tạo tài khoản; phân công nhiều công ty / vị trí (công ty, phòng ban, bộ phận, quản lý trực tiếp); miễn chấm công." },
+      { id: "SCR-025", title: "Tổ chức", href: "/hr/organization", permission: "employee.manage", uc: "UC-023", fr: "FR-048", task: "M13-04, M15-04", description: "Công ty (công ty mẹ / con), phòng ban & bộ phận (trưởng phòng), vị trí, nơi làm việc." },
       { id: "SCR-011", title: "Thiết bị & ngoại lệ", href: "/hr/devices", permission: "device.review", uc: "UC-002", fr: "FR-006, FR-007", task: "M1-02, M1-03", description: "Duyệt, từ chối, thu hồi thiết bị; bật ngoại lệ thiết bị ≤ 14 ngày." },
       { id: "SCR-014", title: "Sự cố & báo lỗi", href: "/hr/incidents", permission: "incident.manage", uc: "UC-012", fr: "FR-028, FR-029", task: "M7-03, M7-04", description: "Khai báo sự cố, bù công hàng loạt; xem báo lỗi chấm công." },
       { id: "SCR-023", title: "Giờ làm việc", href: "/hr/work-schedule", permission: "schedule.manage", uc: "UC-008", fr: "FR-011, FR-008", task: "M12-02", description: "Khung chấm, giờ vào / về, nghỉ trưa (2 buổi) theo ngày áp dụng." },
+      { id: "SCR-031", title: "Lịch, nội quy & lời chúc", href: "/hr/settings", permission: "attendance_settings.manage", uc: "UC-008", fr: "FR-012, FR-013, FR-024", task: "M3-01, M4-02, M6-01, M15-06", description: "Ngày lễ / nghỉ bù / làm bù, nội quy & điều khoản dữ liệu, kho lời chúc." },
+    ],
+  },
+  {
+    label: "Điểm thưởng",
+    items: [
+      { id: "SCR-029", title: "Cấu hình điểm", href: "/hr/reward-rules", permission: "reward_rules.manage", uc: "UC-008", fr: "FR-020", task: "M15-07", description: "Hộp quà ngẫu nhiên (+5 → +100, trúng số hiếm), xem chuỗi, hạng, giới hạn cứng; hiệu lực từ ngày mai." },
     ],
   },
   {
@@ -71,8 +78,9 @@ export const BACK_OFFICE_GROUPS: NavGroup[] = [
   {
     label: "Hệ thống",
     items: [
-      { id: "SCR-018", title: "Người dùng & vai trò", href: "/admin/users", permission: "user_roles.manage", uc: "UC-001", fr: "FR-002", task: "M0-03, M13-01", description: "Gán vai trò HR, BOD, Admin, Quản lý Solace; xem ai cùng một vai trò." },
-      { id: "SCR-019", title: "Cấu hình", href: "/admin/settings", permission: "settings.manage", uc: "UC-008", fr: "FR-010, FR-012, FR-013, FR-020, FR-024, FR-041", task: "M2-01, M3-01, M4-01, M4-02, M6-01, M10-03", description: "IP văn phòng, lịch lễ, lời chúc, quy tắc điểm, nội quy, ngân sách." },
+      { id: "SCR-018", title: "Người dùng", href: "/admin/users", permission: "user_roles.manage", uc: "UC-001", fr: "FR-002, FR-055", task: "M0-03, M15-03", description: "Tạo tài khoản, gán vai trò, khoá / mở, đặt lại mật khẩu." },
+      { id: "SCR-030", title: "Vai trò & quyền", href: "/admin/roles", permission: "roles.manage", uc: "UC-001", fr: "FR-056", task: "M15-02", description: "Vai trò = nhóm quyền; chọn quyền cho từng vai trò, tạo vai trò mới." },
+      { id: "SCR-019", title: "Wi-Fi văn phòng", href: "/admin/settings", permission: "network.manage", uc: "UC-008", fr: "FR-010", task: "M2-01", description: "Dải IP Wi-Fi văn phòng được chấm công, dải IP bị chặn (VPN)." },
       { id: "SCR-020", title: "Nhật ký thao tác", href: "/admin/audit", permission: "audit.view", uc: "UC-009", fr: "FR-004", task: "M0-07", description: "Ai làm gì, lúc nào, cũ → mới. Chỉ xem." },
     ],
   },

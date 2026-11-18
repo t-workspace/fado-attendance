@@ -6,7 +6,7 @@ import type { db } from "@/lib/db"
 import { AppError } from "@/lib/errors"
 import type { Prisma } from "@/lib/generated/prisma/client"
 import type { Tx } from "@/lib/transaction"
-import { checkRules, parseRules, rewardConfigSchema, type RewardConfig } from "./engine/rules"
+import { checkBoxBand, checkRules, parseRules, rewardConfigSchema, type RewardConfig } from "./engine/rules"
 
 /**
  * FR-020 — quy tắc điểm có phiên bản (`reward_rule_sets`, ADR-009). Mỗi ngày công dùng phiên bản có
@@ -53,7 +53,7 @@ export async function currentRuleSets(client: Client, today: string) {
 export const saveRuleSetSchema = z.object({ config: z.unknown(), effectiveFrom: z.string() })
 
 /**
- * API-037 saveRewardRuleSet — PER-015 (Admin). Kiểm cấu trúc (zod) + giới hạn cứng (BR-016); vượt → RULES_LIMIT_EXCEEDED,
+ * API-037 saveRewardRuleSet — PER-024 `reward_rules.manage` (HR, PO 18/11/2026). Kiểm cấu trúc (zod) + giới hạn cứng (BR-016); vượt → RULES_LIMIT_EXCEEDED,
  * cấu hình cũ giữ nguyên (AC-069, AC-070). Hiệu lực từ ngày sau hôm nay trở đi, không áp dụng ngược. Ghi nhật ký (AC-071).
  */
 export async function saveRewardRuleSet(tx: Tx, actor: { id: string }, input: { config: unknown; effectiveFrom: string }, today: string) {
@@ -64,6 +64,9 @@ export async function saveRewardRuleSet(tx: Tx, actor: { id: string }, input: { 
   }
   const err = checkRules(parsed.data)
   if (err) throw new AppError("RULES_LIMIT_EXCEEDED", err)
+  // PO 18/11/2026 — dải điểm hộp quà random: thấp nhất +5…+10, trúng số +50…+100, tỉ lệ ≤ 1%
+  const band = checkBoxBand(parsed.data)
+  if (band) throw new AppError("RULES_LIMIT_EXCEEDED", band)
   if (!isYmd(input.effectiveFrom)) throw new AppError("VALIDATION_ERROR", "Ngày hiệu lực không hợp lệ")
   if (input.effectiveFrom <= today) throw new AppError("VALIDATION_ERROR", "Quy tắc mới chỉ có hiệu lực từ ngày mai trở đi")
 

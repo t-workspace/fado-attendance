@@ -300,7 +300,7 @@ async function applyCorrection(tx: Tx, actor: Actor, id: string) {
 }
 
 /**
- * API-033 reviewRequest — quản lý trực tiếp duyệt / từ chối (BR-034: chỉ người đang là `manager_id` của người tạo đơn;
+ * API-033 reviewRequest — quản lý trực tiếp duyệt / từ chối (BR-034 sửa 18/11/2026: người đang là `manager_id` ở một phân công của người tạo đơn — ADR-020;
  * HR không duyệt đơn — PO đổi 16/11/2026). BR-001 không tự duyệt, BR-027 từ chối phải có lý do.
  */
 export async function reviewRequest(
@@ -314,8 +314,8 @@ export async function reviewRequest(
   assertPeriodOpen(await firstDateOf(tx, kind, id), options.today ?? localDate(new Date(), options.timeZone ?? DEFAULT_TZ), "duyệt / từ chối")
   // Khoá người tạo đơn trước khi đọc quản lý: HR đổi quản lý cùng lúc thì một trong hai chờ (SCR-024 cũng khoá dòng này)
   await lockUser(tx, row.userId)
-  const owner = await tx.user.findUniqueOrThrow({ where: { id: row.userId }, select: { managerId: true } })
-  if (owner.managerId !== actor.id) throw new AppError("FORBIDDEN", "Chỉ quản lý trực tiếp của nhân viên này mới duyệt được đơn")
+  const managed = await tx.employeeAssignment.count({ where: { userId: row.userId, managerId: actor.id } })
+  if (!managed) throw new AppError("FORBIDDEN", "Chỉ quản lý trực tiếp của nhân viên này mới duyệt được đơn")
   const status = decision === "APPROVE" ? "APPROVED" : "REJECTED"
   await setStatus(tx, kind, id, {}, { status, reviewedById: actor.id, reviewedAt: new Date(), reviewNote })
   if (decision === "APPROVE" && kind === "CORRECTION") await applyCorrection(tx, actor, id)
@@ -438,8 +438,8 @@ async function listAll(client: Client, where: object, orderBy: "asc" | "desc", t
 /** API-035 listMyRequests — 50 đơn mới nhất của tôi. */
 export const listMyRequests = (client: Client, userId: string) => listAll(client, { userId }, "desc", 50)
 
-/** Phạm vi Team (BR-034): đơn của những người nhận `managerId` là quản lý trực tiếp. */
-const team = (managerId: string) => ({ user: { managerId } })
+/** Phạm vi Team (BR-034, ADR-020): đơn của những người có ít nhất một phân công nhận `managerId` là quản lý trực tiếp. */
+const team = (managerId: string) => ({ user: { assignments: { some: { managerId } } } })
 
 /** API-034 listPendingRequests — hàng chờ của quản lý trực tiếp, cũ trước; lọc theo loại. */
 export const listPendingRequests = (client: Client, managerId: string, kinds?: RequestKind[]) =>
@@ -479,8 +479,15 @@ export async function countPendingRequests(client: Client, managerId: string) {
   return counts.reduce((a, b) => a + b, 0)
 }
 
-/** Người duyệt đơn của tôi (SCR-008) — null: chưa được HR gán quản lý, đơn vẫn gửi được và chờ tới khi có người duyệt. */
+/**
+ * Người duyệt đơn của tôi (SCR-008) — quản lý trực tiếp ở phân công chính (nếu không có thì ở phân công khác). null: chưa được HR gán
+ * quản lý, đơn vẫn gửi được và chờ tới khi có người duyệt. Mọi quản lý trực tiếp của các phân công đều duyệt được (BR-034).
+ */
 export async function approverOf(client: Client, userId: string) {
-  const u = await client.user.findUnique({ where: { id: userId }, select: { manager: { select: { id: true, fullName: true } } } })
-  return u?.manager ?? null
+  const a = await client.employeeAssignment.findFirst({
+    where: { userId, managerId: { not: null } },
+    orderBy: [{ isPrimary: "desc" }, { createdAt: "asc" }],
+    select: { manager: { select: { id: true, fullName: true } } },
+  })
+  return a?.manager ?? null
 }

@@ -5,11 +5,13 @@ import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
+import { CreateUserButton } from "@/features/identity/components/account-forms"
 import { EmployeeList } from "@/features/identity/components/employee-list"
 import { listEmployees, listOrganization } from "@/features/identity/employees"
 import { requirePermission } from "@/lib/auth"
 import { db } from "@/lib/db"
 import { findBackOfficeScreen } from "@/lib/navigation"
+import { can } from "@/lib/permissions"
 import { cn } from "@/lib/utils"
 import { Pagination } from "@/components/pagination"
 import { PAGE_SIZE, pageHref, pageParam, paginate } from "@/lib/pagination"
@@ -25,8 +27,9 @@ const FILTERS = [
 type FilterKey = (typeof FILTERS)[number]["key"]
 
 /**
- * SCR-024 — HR: Nhân viên (UC-023 · FR-048; BR-034, BR-035, BR-001; API-057, API-058; PER-022). Người đăng nhập SSO lần đầu
- * hiện ở "Chờ onboarding"; bấm một người → form công ty, phòng ban, vị trí, manager, mã NV → "Hoàn tất onboarding".
+ * SCR-024 — HR: Nhân viên (UC-023 · FR-048, FR-055; BR-034, BR-035, BR-001; API-057, API-058, API-069, API-078, API-073; PER-022).
+ * Tài khoản mới (HR / Admin tạo, hoặc SSO lần đầu ở Phase chính thức) hiện ở "Chờ onboarding"; bấm một người → phân công (công ty,
+ * phòng ban / bộ phận, vị trí, quản lý trực tiếp — nhiều phân công được, ADR-020), mã NV, miễn chấm công → "Hoàn tất onboarding".
  * `?f=pending|no-device|all&q=`
  */
 export default async function EmployeesPage({ searchParams }: PageProps<"/hr/employees">) {
@@ -35,17 +38,20 @@ export default async function EmployeesPage({ searchParams }: PageProps<"/hr/emp
   const [all, org] = await Promise.all([listEmployees(db), listOrganization(db)])
   const count: Record<FilterKey, number> = {
     pending: all.filter((u) => !u.onboardedAt).length,
-    "no-device": all.filter((u) => u.onboardedAt && !u.hasDevice && !u.isBod).length,
+    "no-device": all.filter((u) => u.onboardedAt && !u.hasDevice && !u.attendanceExempt).length,
     all: all.length,
   }
   const f: FilterKey = FILTERS.find((x) => x.key === sp.f)?.key ?? (count.pending ? "pending" : "all")
   const q = typeof sp.q === "string" ? sp.q.trim().slice(0, 100) : ""
 
   const positionName = new Map(org.positions.map((p) => [p.id, p.name]))
-  const people = all.map((u) => ({ id: u.id, name: u.positionId ? `${u.fullName} — ${positionName.get(u.positionId)}` : u.fullName }))
+  const people = all.map((u) => {
+    const pos = u.assignments[0]?.positionId
+    return { id: u.id, name: pos ? `${u.fullName} — ${positionName.get(pos)}` : u.fullName }
+  })
   const needle = q.toLowerCase()
   const rows = all
-    .filter((u) => (f === "pending" ? !u.onboardedAt : f === "no-device" ? u.onboardedAt && !u.hasDevice && !u.isBod : true))
+    .filter((u) => (f === "pending" ? !u.onboardedAt : f === "no-device" ? u.onboardedAt && !u.hasDevice && !u.attendanceExempt : true))
     .filter((u) => !needle || [u.fullName, u.email, u.employeeCode ?? ""].some((s) => s.toLowerCase().includes(needle)))
   // Lọc tại server rồi phân trang 20 người (quy ước lib/pagination.ts); đổi bộ lọc / tìm → về trang 1
   const list = paginate(rows, pageParam(sp.page), PAGE_SIZE.table)
@@ -53,14 +59,17 @@ export default async function EmployeesPage({ searchParams }: PageProps<"/hr/emp
 
   return (
     <div className="flex flex-col gap-4">
-      <div>
-        <h1 className="text-2xl font-semibold tracking-tight">{screen.title}</h1>
-        <p className="text-muted-foreground">
-          Người đăng nhập lần đầu nằm ở &ldquo;Chờ onboarding&rdquo;. Chọn công ty, phòng ban, vị trí và manager (người duyệt đơn) rồi bấm
-          &ldquo;Hoàn tất onboarding&rdquo; — sau đó nhân viên mới đăng ký thiết bị chấm công được. Danh mục công ty, phòng ban, vị trí ở mục{" "}
-          <Link href="/hr/organization" className="font-medium text-primary underline-offset-4 hover:underline">Tổ chức</Link>. Vai trò (HR, BOD, Admin,
-          Quản lý Solace) do Admin gán.
-        </p>
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div className="max-w-3xl">
+          <h1 className="text-2xl font-semibold tracking-tight">{screen.title}</h1>
+          <p className="text-muted-foreground">
+            Tài khoản mới nằm ở &ldquo;Chờ onboarding&rdquo;. Thêm phân công (công ty, phòng ban / bộ phận, vị trí, quản lý trực tiếp — một người
+            có thể nhiều công ty, nhiều vị trí) rồi bấm &ldquo;Hoàn tất onboarding&rdquo; — sau đó nhân viên đăng ký thiết bị chấm công được. Danh
+            mục ở mục <Link href="/hr/organization" className="font-medium text-primary underline-offset-4 hover:underline">Tổ chức</Link>. Vai trò
+            (HR, BOD, Admin, Nhân viên Solace) do Admin gán.
+          </p>
+        </div>
+        {can(me, "user.create") && <CreateUserButton label="Thêm nhân viên" />}
       </div>
 
       <Card>

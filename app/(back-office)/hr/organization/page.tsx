@@ -1,7 +1,7 @@
 import type { Metadata } from "next"
 import Link from "next/link"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
-import { DepartmentCatalog, NameCatalog } from "@/features/identity/components/org-catalogs"
+import { CompanyCatalog, DepartmentCatalog, NameCatalog, WorkLocationCatalog } from "@/features/identity/components/org-catalogs"
 import { listEmployees, listOrganization } from "@/features/identity/employees"
 import { requirePermission } from "@/lib/auth"
 import { db } from "@/lib/db"
@@ -12,12 +12,13 @@ const screen = findBackOfficeScreen("/hr/organization")
 export const metadata: Metadata = { title: screen.title }
 
 const TABS = [
-  { key: "companies", label: "Công ty", hint: "Chỉ để phân loại, lọc và xuất bảng công. Giờ làm, IP văn phòng, lịch lễ dùng chung." },
-  { key: "departments", label: "Phòng ban", hint: "Một cấp, thuộc một công ty. Trưởng phòng được gợi ý làm manager khi onboarding." },
-  { key: "positions", label: "Vị trí", hint: "Chỉ là chức danh để dễ nhìn, dễ lọc — không cấp quyền gì." },
+  { key: "companies", label: "Công ty", hint: "Công ty mẹ / con (VD Fado Group → Woka). Một nhân viên có thể thuộc nhiều công ty. Giờ làm, IP văn phòng, lịch lễ dùng chung." },
+  { key: "departments", label: "Phòng ban", hint: "Thuộc một công ty; bộ phận là phòng ban con (VD Phòng Công nghệ › AI Automation). Trưởng phòng được gợi ý làm quản lý." },
+  { key: "positions", label: "Vị trí", hint: "Chỉ là chức danh để dễ nhìn, dễ lọc — không cấp quyền gì. Dùng chung mọi công ty." },
+  { key: "locations", label: "Nơi làm việc", hint: "Văn phòng / địa điểm làm việc, hiện ở thông tin công việc của nhân viên." },
 ] as const
 
-/** SCR-025 — HR: danh mục tổ chức (UC-023 · FR-048; API-059 → API-064; PER-022). `?tab=companies|departments|positions` */
+/** SCR-025 — HR: danh mục tổ chức (UC-023 · FR-048; API-059 → API-064; PER-022; ADR-020). `?tab=companies|departments|positions|locations` */
 export default async function OrganizationPage({ searchParams }: PageProps<"/hr/organization">) {
   await requirePermission("employee.manage")
   const sp = await searchParams
@@ -52,9 +53,10 @@ export default async function OrganizationPage({ searchParams }: PageProps<"/hr/
           <CardDescription>{tab.hint}</CardDescription>
         </CardHeader>
         <CardContent>
-          {tab.key === "companies" && <NameCatalog kind="company" rows={org.companies} />}
+          {tab.key === "companies" && <CompanyCatalog org={org} />}
           {tab.key === "positions" && <NameCatalog kind="position" rows={org.positions} />}
           {tab.key === "departments" && <DepartmentCatalog org={org} people={people} />}
+          {tab.key === "locations" && <WorkLocationCatalog rows={org.workLocations} />}
         </CardContent>
       </Card>
     </div>

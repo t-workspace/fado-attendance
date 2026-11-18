@@ -28,7 +28,7 @@ describe.skipIf(!hasDb)("M9 / M7 đơn công tác, bù công, sự cố, báo l�
 
   const newUser = (tx: Tx, name: string, managerId?: string) => {
     const t = randomUUID().slice(0, 8)
-    return tx.user.create({ data: { ssoSubject: `vitest-${t}`, email: `vitest-${t}@example.test`, fullName: `${name} ${t}`, managerId } })
+    return tx.user.create({ data: { ssoSubject: `vitest-${t}`, email: `vitest-${t}@example.test`, fullName: `${name} ${t}`, ...(managerId ? { assignments: { create: { isPrimary: true, manager: { connect: { id: managerId } }, company: { connectOrCreate: { where: { name: "Cty kiểm thử" }, create: { name: "Cty kiểm thử" } } } } } } : {}) } })
   }
   const ev = (tx: Tx, userId: string, kind: "IN" | "OUT", date: string, hm: string) =>
     tx.$executeRaw`INSERT INTO attendance_events (id, user_id, kind, occurred_at, source, created_by_id) VALUES

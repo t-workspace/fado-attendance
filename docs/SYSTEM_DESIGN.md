@@ -1,7 +1,7 @@
 ---
 project: "Fado Attendance (Ứng dụng chấm công vui vẻ)"
 doc: SYSTEM_DESIGN
-version: "1.6"
+version: "1.8"
 status: "Approved"
 scale: "L"
 users_scope: "Internal"
@@ -496,70 +496,83 @@ stateDiagram-v2
 
 ### 3.1 Authentication
 
-- **Authentication method:** Fado SSO — OIDC Authorization Code + PKCE, mô hình BFF (FDVC-D05). **Thêm** Passkey (WebAuthn) gắn thiết bị: không dùng để đăng nhập mà để **ký mỗi lần chấm** (RP ID `attendance.fadoai.com`, `userVerification: required`).
-- **Session / token management:** token ở server; trình duyệt chỉ có cookie phiên httpOnly, Secure, SameSite=Lax; hạn phiên [Điền khi init-project — theo chuẩn FDVC-D05]; đăng xuất huỷ phiên.
-- **Account lifecycle:** hồ sơ tạo ở lần đăng nhập đầu (A-44); `attendance_exempt` thay cho khoá tài khoản; bootstrap Admin từ `ADMIN_EMAILS`.
+- **Authentication method (ADR-018, sửa 18/11/2026):** hai cách, bật / tắt bằng biến môi trường — **Phase demo:** email + mật khẩu (`AUTH_PASSWORD_LOGIN=1`; mật khẩu băm scrypt `lib/password.ts`, BR-039 sai 5 lần khoá 15 phút); nút Fado SSO hiện nhưng báo "mở ở bản chính thức" (`AUTH_SSO_LOGIN=0`). **Phase chính thức:** Fado SSO — OIDC Authorization Code + PKCE, BFF (FDVC-D05), `AUTH_PASSWORD_LOGIN=0`; tài khoản tạo sẵn cùng email được gắn `sso_subject` ở lần đầu. Passkey (WebAuthn) gắn thiết bị **không** để đăng nhập mà để **ký mỗi lần chấm** (RP ID `attendance.fadoai.com`, `userVerification: required`).
+- **Session / token management (ADR-018):** **access token JWT HS256** (`SESSION_SECRET`) sống **12 giờ**, **không có refresh token** — hết hạn đăng nhập lại. Claim: `sub` (user id), `ver` (= `users.token_version`), `amr` (`pwd` | `sso`), `iss` / `aud` = `fado-attendance`, `typ` = `access`. Trình duyệt / PWA: cookie `session` httpOnly, Secure (production), SameSite=Lax, `maxAge` 12 giờ (API-068). Ứng dụng khác: `POST /api/auth/token` (API-070) → `{ access_token, token_type: "Bearer", expires_in: 43200 }`, gửi `Authorization: Bearer`. Mỗi request `getCurrentUser()` xác thực token rồi đọc lại người dùng: tài khoản bị khoá (`disabled_at`) hoặc `ver` ≠ `token_version` → coi như chưa đăng nhập. Đổi / đặt lại mật khẩu, khoá tài khoản → `token_version + 1` (thu hồi mọi token cũ). Quyền **không** nằm trong token (đọc lại mỗi request — đổi vai trò có hiệu lực ngay). `proxy.ts` chỉ kiểm lạc quan có cookie hoặc header Bearer.
+- **Account lifecycle:** HR / Admin tạo tài khoản (API-073, `user.create`); Admin khoá / mở, đặt lại mật khẩu (API-074, API-075, `user.manage`); nhân viên tự đổi mật khẩu (API-071). Phase chính thức: hồ sơ tạo ở lần đăng nhập SSO đầu (A-44) nếu chưa có; bootstrap vai trò từ `ADMIN_EMAILS` / `HR_EMAILS` / `SOLACE_EMAILS`. Onboarding tự phục vụ: Phase sau.
 
 ### 3.2 Authorization Model
 
-- **Model:** RBAC (vai trò cộng dồn, mọi người dùng có `EMPLOYEE`) + điều kiện ABAC: chủ sở hữu bản ghi (Owner), **không phải chính mình** (BR-001), trạng thái bản ghi.
+- **Model (ADR-019, 18/11/2026):** RBAC **user → role → permission lưu trong database** (`roles`, `permissions`, `role_permissions`, `user_roles`) + điều kiện ABAC: chủ sở hữu bản ghi (Owner), **không phải chính mình** (BR-001), trạng thái bản ghi. Danh mục quyền cố định trong code (`lib/permissions.ts` — kiểu `Permission`), migration nạp vào bảng `permissions`; Admin chọn quyền cho vai trò (SCR-030, API-076) và tạo vai trò mới. `getCurrentUser()` cộng dồn quyền của mọi vai trò mỗi request → `requirePermission()` / `can()`; menu khu quản lý hiện theo cùng danh sách. Khu quản lý mở cho ai có ít nhất một quyền (`requireBackOffice()`).
 
 | Role (code) | Actor (BRD) | Description |
 |---|---|---|
-| `EMPLOYEE` | Nhân viên | Ngầm định cho mọi người dùng; thao tác dữ liệu của mình |
-| `HR` | HR | Onboarding (công ty, phòng ban, vị trí, manager, mã NV), danh mục tổ chức; duyệt thiết bị; sự cố; giờ làm việc; bảng công (cả chi tiết, selfie); điều chỉnh điểm; báo cáo quà. Không duyệt đơn, không quản lý danh mục Solace |
-| `BOD` | BOD | Xem bảng công (không chi tiết ngày / selfie), báo cáo chi phí quà. Miễn chấm công không còn đi theo vai trò (ADR-016 sửa 18/11 — HR bật ở SCR-024) |
-| `ADMIN` | Admin hệ thống | Gán vai trò, cấu hình, nhật ký, ngân sách quà, báo cáo quà |
-| `SOLACE_MANAGER` | Quản lý Solace | Danh mục món, Còn / Tạm hết, xác nhận phiếu, báo cáo quà (đổi tên từ `SOLACE_STAFF` — migration `roles_bod_solace_manager`) |
-| `MANAGER` | Quản lý trực tiếp | **Suy ra** trong `getCurrentUser()`: có ít nhất một người `users.manager_id` = mình (ADR-015). Không lưu ở `user_roles`, Admin không gán; duyệt đơn của nhân viên mình (BR-034) |
+| `EMPLOYEE` | Nhân viên | Vai trò ngầm định (`roles.implicit`) cho mọi người dùng — không gán tay (trigger `user_roles_no_implicit`); thao tác dữ liệu của mình |
+| `MANAGER` | Quản lý trực tiếp | Ngầm định — **suy ra** trong `getCurrentUser()`: là `manager_id` ở ít nhất một `employee_assignments` của người khác (ADR-015, ADR-020); quyền `request.review` |
+| `HR` | HR | Tạo tài khoản, onboarding / phân công, miễn chấm công, danh mục tổ chức; thiết bị; sự cố; giờ làm việc; lịch nghỉ lễ, nội quy, lời chúc; bảng công (cả chi tiết, selfie); gỡ lần chấm nhầm; điều chỉnh điểm; **cấu hình điểm (hộp quà random), ngân sách**; báo cáo quà. Không duyệt đơn |
+| `BOD` | BOD | Xem bảng công (không chi tiết ngày / selfie), báo cáo chi phí quà. Gán vai trò BOD → trigger `user_roles_bod_exempt` bật `attendance_exempt` (ADR-016 sửa lần 2) |
+| `ADMIN` | Admin hệ thống | **Chỉ** Wi-Fi / IP văn phòng, tài khoản (tạo, khoá, đặt lại mật khẩu), gán vai trò, vai trò & quyền, nhật ký (PO 18/11/2026) |
+| `SOLACE_STAFF` | Nhân viên Solace | Phục vụ nước: danh mục món, Còn / Tạm hết, xác nhận phiếu đổi quà (đổi lại tên từ `SOLACE_MANAGER` — migration `auth_rbac_org_assignments`) |
+| *(tự tạo)* | — | Admin tạo ở SCR-030 (mã `^[A-Z][A-Z0-9_]{1,39}$`), chọn quyền từ danh mục; xoá được khi không còn ai giữ |
 
-**Vai trò ≠ vị trí ≠ manager.** Vai trò (bảng trên) là nhóm quyền; nhiều người cùng một vai trò, một người nhiều vai trò (cộng dồn). Quyền của từng vai trò cố định ở `lib/permissions.ts` (ADR-017): code kiểm `requirePermission("...")` / `can()`, menu khu quản lý hiện theo quyền — đổi bộ quyền của vai trò chỉ sửa một chỗ. Vị trí (`positions`) là chức danh HR gán, **không** tham gia kiểm quyền. Người duyệt đơn đi theo `users.manager_id`.
+**Vai trò ≠ vị trí ≠ quản lý trực tiếp.** Vai trò là nhóm quyền; vị trí (`positions`) chỉ là chức danh; quản lý trực tiếp đi theo phân công (`employee_assignments.manager_id`). Bộ quyền mặc định của vai trò hệ thống (migration nạp, `DEFAULT_ROLE_PERMISSIONS` trong `lib/permissions.ts` — `tests/rbac.db.test.ts` đối chiếu):
 
-| Quyền (`lib/permissions.ts`) | Vai trò | PER |
+| Quyền (`permissions.code`) | Vai trò mặc định | PER |
 |---|---|---|
+| `request.review` | MANAGER (ngầm định) | PER-006 |
 | `employee.manage` | HR | PER-022 |
+| `user.create` | HR, ADMIN | PER-025 |
 | `device.review` | HR | PER-003, PER-004 |
 | `incident.manage` | HR | PER-008, PER-020 |
 | `schedule.manage` | HR | PER-011 |
+| `attendance_settings.manage` | HR | PER-029 |
+| `attendance.void` | HR | PER-023 |
 | `timesheet.view` | HR, BOD | PER-011 |
 | `timesheet.detail` | HR | PER-009, PER-012 |
+| `rewards_report.view` | HR, BOD | PER-019 |
 | `points.adjust` | HR | PER-013 |
-| `request.review` | MANAGER (suy ra) | PER-006 |
-| `rewards_report.view` | HR, ADMIN, BOD, SOLACE_MANAGER | PER-019 |
-| `budget.manage`, `settings.manage` | ADMIN | PER-015 |
+| `reward_rules.manage` | HR | PER-024 |
+| `solace.catalog`, `solace.counter` | SOLACE_STAFF | PER-017, PER-018 |
+| `network.manage` | ADMIN | PER-028 |
+| `user.manage` | ADMIN | PER-026 |
 | `user_roles.manage` | ADMIN | PER-014 |
+| `roles.manage` | ADMIN (luôn giữ cùng `user_roles.manage` — API-076 chặn bỏ) | PER-027 |
 | `audit.view` | ADMIN | PER-016 |
-| `solace.catalog`, `solace.counter` | SOLACE_MANAGER | PER-017, PER-018 |
 
 ### 3.3 Permission Matrix
 
-| ID | Resource | Action | Nhân viên | HR | Admin | Quầy Solace |
+| ID | Resource | Action | Nhân viên | HR | Admin | Nhân viên Solace |
 |---|---|---|---|---|---|---|
 | PER-001 | `attendance_events` | Chấm vào/ra | ✅ (Owner) | ✅ (Owner) | ✅ (Owner) | ✅ (Owner) |
 | PER-002 | `devices` | Đăng ký | ✅ (Owner) | ✅ (Owner) | ✅ (Owner) | ✅ (Owner) |
 | PER-003 | `devices` | Duyệt / từ chối / thu hồi | ❌ | ✅ (trừ của mình) | ❌ | ❌ |
 | PER-004 | `device_exceptions` | Bật / thu hồi | ❌ | ✅ (trừ của mình) | ❌ | ❌ |
 | PER-005 | Đơn (3 bảng) | Tạo / hủy | ✅ (Owner) | ✅ (Owner) | ✅ (Owner) | ✅ (Owner) |
-| PER-006 | Đơn (4 bảng) | Duyệt / từ chối | Chỉ `MANAGER` — Team: đơn của người có `manager_id` = mình, trừ đơn của mình (BR-034, BR-001) | ❌ | ❌ | ❌ |
+| PER-006 | Đơn (5 bảng) | Duyệt / từ chối | Chỉ `MANAGER` — Team: đơn của người có một phân công `manager_id` = mình, trừ đơn của mình (BR-034, BR-001) | ❌ | ❌ | ❌ |
 | PER-007 | ~~`attendance_events` (PROXY)~~ | ~~Chấm hộ~~ — **Bỏ 16/11/2026** | ❌ | ❌ | ❌ | ❌ |
 | PER-008 | `incidents` | Khai báo | ❌ | ✅ | ❌ | ❌ |
 | PER-009 | `selfies` | Xem | ❌ | ✅ | ❌ | ❌ |
 | PER-010 | Lịch công cá nhân | Xem | ✅ (Owner) | ✅ | ✅ (Owner) | ✅ (Owner) |
-| PER-011 | Bảng công (kỳ 28 → 27) | Xem, xuất Excel | ❌ (BOD ✅ xem) | ✅ | ❌ | ❌ |
+| PER-011 | Bảng công (kỳ 28 → 27); `work_schedules` | Xem, xuất Excel; giờ làm việc | ❌ (BOD ✅ xem bảng công) | ✅ | ❌ | ❌ |
 | PER-012 | `point_transactions` | Xem ví | ✅ (Owner) | ✅ (Global) | ✅ (Owner) | ✅ (Owner) |
 | PER-013 | `point_transactions` | Điều chỉnh tay | ❌ | ✅ (trừ của mình, lý do) | ❌ | ❌ |
-| PER-014 | `user_roles` | Gán HR, BOD, Admin, Quản lý Solace | ❌ | ❌ | ✅ (trừ vai trò của mình) | ❌ |
-| PER-015 | Cấu hình (`office_networks`, `calendar_days`, `greetings`, `reward_rule_sets`, `policy_versions`, `monthly_budgets`) | Quản lý | ❌ | ❌ | ✅ | ❌ |
+| PER-014 | `user_roles` | Gán vai trò (không gồm vai trò ngầm định) | ❌ | ❌ | ✅ (trừ vai trò của mình) | ❌ |
+| PER-015 | ~~Cấu hình chung~~ — **tách 18/11/2026** thành PER-024 (điểm, ngân sách — HR), PER-028 (Wi-Fi — Admin), PER-029 (lịch, nội quy, lời chúc — HR) | — | — | — | — | — |
 | PER-016 | `audit_logs` | Xem | ❌ | ❌ | ✅ | ❌ |
-| PER-017 | `solace_items` | Quản lý món / còn-hết | ❌ | ❌ | ❌ | ✅ (Quản lý Solace) |
+| PER-017 | `solace_items` | Quản lý món / còn-hết | ❌ | ❌ | ❌ | ✅ |
 | PER-018 | `redemptions` | Tạo (Owner) / xác nhận | ✅ tạo (Owner) | ✅ tạo (Owner) | ✅ tạo (Owner) | ✅ tạo (Owner), ✅ xác nhận |
-| PER-019 | Báo cáo chi phí quà | Xem | ❌ (BOD ✅) | ✅ | ✅ | ✅ |
+| PER-019 | Báo cáo chi phí quà | Xem | ❌ (BOD ✅) | ✅ | ❌ | ❌ |
 | PER-020 | `error_reports` | Gửi (Owner) / xem | ✅ gửi | ✅ gửi, xem | ✅ gửi | ✅ gửi |
 | PER-021 | `telegram_links` | Kết nối / hủy | ✅ (Owner) | ✅ (Owner) | ✅ (Owner) | ✅ (Owner) |
-| PER-022 | `users` (công ty, phòng ban, vị trí, manager, mã NV, onboarding), `companies`, `departments`, `positions` | Xem / sửa | ❌ | ✅ (trừ dòng của mình — BR-001) | ❌ | ❌ |
-| PER-023 | `attendance_events.voided_at` | Gỡ lần chấm nhầm (API-067; `attendance.void`) | ❌ | ✅ (trừ của mình — BR-001) | ✅ Admin (trừ của mình; mở SCR-016 không selfie / ví) | ❌ |
+| PER-022 | `users` (mã NV, miễn chấm công, onboarding), `employee_assignments`, `companies`, `departments`, `positions`, `work_locations` | Xem / sửa | ❌ | ✅ (trừ dòng của mình — BR-001) | ❌ | ❌ |
+| PER-023 | `attendance_events.voided_at` | Gỡ lần chấm nhầm (API-067; `attendance.void`) | ❌ | ✅ (trừ của mình — BR-001) | ❌ (bỏ 18/11) | ❌ |
+| PER-024 | `reward_rule_sets`, `monthly_budgets` | Cấu hình điểm (hộp quà random), ngân sách (`reward_rules.manage`) | ❌ | ✅ | ❌ | ❌ |
+| PER-025 | `users` | Tạo tài khoản (`user.create`, API-073) | ❌ | ✅ | ✅ | ❌ |
+| PER-026 | `users.disabled_at`, `password_hash`, `token_version` | Khoá / mở, đặt lại mật khẩu (`user.manage`, API-074, API-075) | ❌ | ❌ | ✅ (trừ của mình) | ❌ |
+| PER-027 | `roles`, `role_permissions` | Vai trò & quyền (`roles.manage`, API-076, API-077) | ❌ | ❌ | ✅ | ❌ |
+| PER-028 | `office_networks` | Wi-Fi / IP văn phòng (`network.manage`) | ❌ | ❌ | ✅ | ❌ |
+| PER-029 | `calendar_days`, `policy_versions`, `greetings` | Lịch nghỉ lễ, nội quy, lời chúc (`attendance_settings.manage`) | ❌ | ✅ | ❌ | ❌ |
 
-Người giữ cả `HR` và `ADMIN` vẫn bị `assertNotSelf()` chặn khi thao tác cho chính mình. Quyền ở đây không rộng hơn BRD 2.3.5; PER-015 cho `policy_versions` và `monthly_budgets` là suy ra từ dòng "Cấu hình" của BRD 2.3.5 [Giả định A-54].
+Người giữ cả `HR` và `ADMIN` vẫn bị `assertNotSelf()` chặn khi thao tác cho chính mình. Bảng trên là bộ quyền **mặc định** (18/11/2026); Admin đổi được ở SCR-030 (ADR-019) — server luôn kiểm theo `role_permissions` hiện tại.
 
 ### 3.4 Data Access Scope
 
@@ -567,7 +580,7 @@ Người giữ cả `HR` và `ADMIN` vẫn bị `assertNotSelf()` chặn khi tha
 |---|---|---|---|
 | Global | Toàn bộ dữ liệu công | HR (dữ liệu công), ADMIN (cấu hình, nhật ký) | Không lọc; vẫn qua `assertNotSelf` |
 | Organization | Không áp dụng — một tổ chức | — | — |
-| Team | Đơn của nhân viên nhận mình là quản lý trực tiếp (BR-034) | MANAGER | `where: { user: { managerId: me } }` (`features/requests/requests.ts`); duyệt kiểm lại `manager_id` trong transaction |
+| Team | Đơn của nhân viên nhận mình là quản lý trực tiếp ở **một phân công bất kỳ** (BR-034, ADR-020) | MANAGER | `where: { user: { assignments: { some: { managerId: me } } } }` (`features/requests/requests.ts`); duyệt kiểm lại trong transaction sau `lockUser` |
 | Department | Không áp dụng trong hạn — phòng ban sau hạn | — | — |
 | User / Owner | Dữ liệu của chính mình | EMPLOYEE; ADMIN với dữ liệu công; SOLACE_STAFF với dữ liệu công | `where: { userId: me }` |
 
@@ -596,6 +609,18 @@ PostgreSQL, schema `public`; Prisma quản lý schema và migration; extension `
 ```mermaid
 erDiagram
   users ||--o{ user_roles : has
+  roles ||--o{ user_roles : granted
+  roles ||--o{ role_permissions : has
+  permissions ||--o{ role_permissions : in
+  companies ||--o{ companies : parent_child
+  companies ||--o{ departments : has
+  departments ||--o{ departments : parent_child
+  users ||--o{ employee_assignments : has
+  companies ||--o{ employee_assignments : employs
+  departments ||--o{ employee_assignments : belongs
+  positions ||--o{ employee_assignments : holds
+  work_locations ||--o{ employee_assignments : at
+  users ||--o{ employee_assignments : manages
   users ||--o{ devices : registers
   users ||--o{ device_exceptions : granted
   users ||--o{ policy_acceptances : accepts
@@ -637,6 +662,16 @@ Mọi bảng có `id uuid PK` (trừ khi ghi khác), `created_at`, `updated_at t
 | `users` (thêm 16/11) | `company_id FK` · `department_id` + FK ghép `(department_id, company_id) → departments(id, company_id)` · CHECK `department_id ⇒ company_id` · `onboarded_at timestamptz NULL`, `onboarded_by_id FK` (CHECK người bấm ⇒ thời điểm) — BR-035; `attendance_exempt` chỉ trigger ghi theo vai trò BOD (ADR-016) | FR-048, FR-002 |
 | `users` (thêm 17/11) | `honor_hidden bool NOT NULL default false` — tự ẩn tên khỏi Vinh danh tháng (FR-051, BR-037); migration `honor_hidden` | | |
 | `users` (sửa 18/11) | `attendance_exempt` — HR đặt (SCR-024, ADR-016 sửa); bỏ trigger `user_roles_sync_bod` | | |
+| `users` (M15, 18/11 — migration `auth_rbac_org_assignments`) | `sso_subject` **NULL được** (tài khoản tạo sẵn; gắn ở lần SSO đầu) · `password_hash text NULL` (CHECK `LIKE 'scrypt$%'`) · `token_version int NOT NULL default 0` · `disabled_at timestamptz NULL` · `failed_login_count int NOT NULL default 0` · `locked_until timestamptz NULL` · `last_login_at` · CHECK bộ đếm ≥ 0. **Bỏ** `company_id`, `department_id`, `position_id`, `manager_id` (chuyển sang `employee_assignments`, dữ liệu cũ thành phân công chính) + trigger `users_manager_no_cycle` | FR-054, FR-055 |
+| `companies` (M15) | `parent_id FK companies NULL` (công ty mẹ) · CHECK ≠ chính mình · trigger `companies_no_cycle` (`tree_no_cycle`) | FR-057 |
+| `departments` (M15) | `parent_id NULL` + FK ghép `(parent_id, company_id) → departments(id, company_id)` (bộ phận cùng công ty với phòng ban cha) · CHECK ≠ chính mình · trigger `departments_no_cycle` | FR-057 |
+| `work_locations` (M15) | `name text UNIQUE NOT NULL` (CHECK ≤ 150) · `address text NULL` | FR-057 |
+| `employee_assignments` (M15 — EMPLOYEE_ASSIGNMENTS) | `user_id FK NOT NULL` · `company_id FK NOT NULL` · `department_id NULL` + FK ghép `(department_id, company_id) → departments(id, company_id)` · `position_id FK NULL` · `manager_id FK users NULL` · `work_location_id FK NULL` · `employment_type employment_type (FULL_TIME, PART_TIME, PROBATION, INTERN, CONTRACTOR)` · `start_date date NULL` · `is_primary bool` · unique một phần `(user_id) WHERE is_primary` · unique biểu thức `(user_id, company_id, coalesce(department_id), coalesce(position_id))` · CHECK `manager_id <> user_id` · trigger `employee_assignments_manager_no_cycle` (đệ quy qua mọi phân công) | FR-057, FR-048, FR-026 |
+| `roles` (M15) | `code text UNIQUE NOT NULL` (CHECK `^[A-Z][A-Z0-9_]{1,39}$`) · `name` (CHECK ≤ 60) · `description` · `is_system bool` · `implicit bool` (CHECK `implicit ⇒ is_system`) · seed EMPLOYEE, MANAGER (implicit), HR, BOD, ADMIN, SOLACE_STAFF | FR-056 |
+| `permissions` (M15) | `code text PK` · `name` · `group_name` · `description` · `sort_order` — danh mục = `lib/permissions.ts` | FR-056 |
+| `role_permissions` (M15) | PK `(role_id, permission_code)` · FK CASCADE hai phía · seed bộ quyền mặc định | FR-056 |
+| `user_roles` (M15) | PK `(user_id, role_id)` (thay cột enum `role` — dữ liệu cũ chuyển theo mã, `SOLACE_MANAGER` → `SOLACE_STAFF`) · `granted_by_id FK users NULL` · trigger `user_roles_no_implicit` (chặn gán vai trò ngầm định), `user_roles_bod_exempt` (gán BOD → `attendance_exempt = true`) · bỏ enum `role` | FR-002, FR-056 |
+| `reward_rule_sets` (M15) | Thêm phiên bản v3 hiệu lực 19/11/2026 = `RULES_V3` (migration `reward_rules_v3_box_band`): hộp +5…+10 / +11…+20 / +21…+40 / +50…+100, trần hộp 300/tháng | FR-020 |
 | `offday_work_requests` (18/11, M14-04) | `id` · `user_id FK` · `work_date date` · `mode offday_mode (SHIFT, OVERTIME)` · `reason` · `status request_status` · `reviewed_by_id`, `reviewed_at`, `review_note` · `idempotency_key UNIQUE` | CHECK lý do 1–500, đã duyệt / từ chối có người duyệt, từ chối có lý do, không tự duyệt; `UNIQUE (user_id, work_date) WHERE status IN ('PENDING','APPROVED')` | BR-038, BR-001, BR-027, BR-034 |
 | `user_roles` | PK `(user_id FK, role enum Role)`; `Role` = HR, ADMIN, BOD, SOLACE_MANAGER (MANAGER không lưu — suy ra từ `manager_id`, ADR-015); trigger `user_roles_sync_bod` | FR-002 |
 | `audit_logs` | `actor_id FK users NULL` · `action text NOT NULL` · `target_type text` · `target_id uuid` · `before jsonb` · `after jsonb` · `reason text` | FR-004 |
@@ -900,6 +935,18 @@ Server Actions cho thao tác ghi và truy vấn từ giao diện; Route Handlers
 | API-065 | `getHonorBoard` | Hàm server (SCR-026) | Vinh danh tháng: tháng này tạm tính + tháng đã chốt gần nhất | `{ today, meId }` | `{ current, closed }` mỗi phần `{ month, honorees[{ name, initials, unit, isMe }], hiddenCount, diamondCount, companyOnTimeRate, me }` | Đã đăng nhập | FR-051 |
 | API-066 | `setHonorHidden` | Server Action | Ẩn / hiện tên mình trên Vinh danh tháng | `{ hidden }` | `{ hidden }` | Owner (chính mình) | FR-051 |
 | API-067 | `voidAttendanceEvent` | Server Action | HR / Admin gỡ lần chấm nhầm (gỡ IN → gỡ luôn OUT cùng ngày), bắt buộc lý do, nhật ký `attendance_event.void` | `{ eventId, reason }` | `{ voided }` | PER-023 (trừ của mình); không gỡ ngày thuộc kỳ đã chốt (`PERIOD_LOCKED`) | FR-053 |
+| API-068 | `passwordLogin` | Server Action (form SCR-001) | Đăng nhập email + mật khẩu → cookie access token 12 giờ → về `returnTo` | `FormData { email, password, returnTo }` | redirect / `{ error }` | Public (`AUTH_PASSWORD_LOGIN=1`) | FR-054 |
+| API-069 | `saveAssignment` | Server Action | Thêm / sửa phân công (công ty, phòng ban / bộ phận, vị trí, quản lý, nơi làm việc, loại hình, ngày vào làm, chính) | `{ id?, userId, companyId, departmentId, positionId, managerId, workLocationId, employmentType, startDate, isPrimary }` | `{ id }` | `employee.manage` (trừ của mình) | FR-057 |
+| API-070 | `POST /api/auth/token` | Route Handler | Cấp access token cho ứng dụng khác (Bearer) | `{ email, password }` | `{ access_token, token_type: "Bearer", expires_in: 43200 }`; 401 / 429 / 403 | Public (`AUTH_PASSWORD_LOGIN=1`) | FR-054 |
+| API-071 | `changePassword` | Server Action | Tự đổi mật khẩu (đúng mật khẩu cũ) → `token_version + 1`, ký lại cookie | `{ current, next }` | `{ ok }` | Owner | FR-055 |
+| API-072 | `GET /api/auth/me` | Route Handler | Người dùng của token (cookie / Bearer): vai trò, quyền | — | `{ id, email, fullName, roles, permissions, attendanceExempt }`; 401 | Đã đăng nhập | FR-054, FR-056 |
+| API-073 | `createUser` | Server Action | Tạo tài khoản email + mật khẩu tạm | `{ email, fullName, employeeCode, password }` | `{ id }` | `user.create` | FR-055 |
+| API-074 | `resetPassword` | Server Action | Đặt lại mật khẩu, thu hồi token cũ | `{ userId, password }` | `{ ok }` | `user.manage` (trừ của mình) | FR-055 |
+| API-075 | `setUserDisabled` | Server Action | Khoá / mở tài khoản (khoá → thu hồi token) | `{ userId, disabled }` | `{ ok }` | `user.manage` (trừ của mình) | FR-055 |
+| API-076 | `saveRole` | Server Action | Tạo / sửa vai trò và quyền | `{ id?, code?, name, description, permissions[] }` | `{ id }` | `roles.manage` | FR-056 |
+| API-077 | `deleteRole` | Server Action | Xoá vai trò tự tạo không còn ai giữ | `{ id }` | `{ ok }` | `roles.manage` | FR-056 |
+| API-078 | `deleteAssignment` | Server Action | Xoá phân công (xoá phân công chính → phân công cũ nhất thành chính; đã onboarding phải còn ≥ 1) | `{ id }` | `{ id }` | `employee.manage` (trừ của mình) | FR-057 |
+| API-079 | `upsertWorkLocation`, `deleteWorkLocation` | Server Action | Danh mục nơi làm việc | `{ id?, name, address }` / `{ id }` | `{ id }` | `employee.manage` | FR-057 |
 
 ### 5.4 API Validation Rules
 
@@ -1022,6 +1069,11 @@ Thêm dependency phải có lý do và ghi ADR-001; chỉ bản stable; `pnpm au
 | UC-005 | FR-011 | BR-007, BR-008, BR-031 | — (engine, dùng trong API-016, API-041, API-042) | `attendance_events`, `calendar_days`, đơn | — | SCR-002, SCR-007, SCR-015 | AC-027 → AC-035, AC-143 → AC-145 |
 | UC-010 | FR-052 | BR-038, BR-034, BR-036 | API-029, API-032, API-033 | `offday_work_requests` | PER-005, PER-006 | SCR-008, SCR-012 | AC-148 |
 | UC-013 | FR-053 | BR-006, BR-001, BR-036 | API-067 | `attendance_events`, `audit_logs` | PER-023 | SCR-016 | AC-149 |
+| UC-001 | FR-054 | BR-039 | API-068, API-070, API-072, API-001 | `users` (`password_hash`, `token_version`, `failed_login_count`, `locked_until`), `audit_logs` | — (Public → access token) | SCR-001 | AC-152, AC-153, AC-161, AC-162 |
+| UC-001, UC-023 | FR-055 | BR-001, BR-039 | API-071, API-073, API-074, API-075 | `users` | PER-025, PER-026 | SCR-018, SCR-024, SCR-009 | — |
+| UC-001 | FR-056 | BR-001 | API-003, API-076, API-077 | `roles`, `permissions`, `role_permissions`, `user_roles` | PER-014, PER-027 | SCR-018, SCR-030 | AC-156 → AC-159 |
+| UC-023 | FR-057 | BR-034, BR-035 | API-057, API-058, API-061, API-063, API-069, API-078, API-079 | `employee_assignments`, `companies`, `departments`, `positions`, `work_locations` | PER-022 | SCR-024, SCR-025, SCR-027 | AC-160 |
+| UC-008 | FR-020 (sửa 18/11) | BR-016 | API-037 | `reward_rule_sets` | PER-024 | SCR-029 | AC-154, AC-155, AC-157 |
 | UC-008 | FR-012 | BR-009 | API-021, API-022 | `calendar_days` | PER-015 | SCR-019 | AC-036, AC-037, AC-038 |
 | UC-003, UC-004, UC-008 | FR-013 | — | API-016, API-038, API-039 | `greetings` | PER-001, PER-015 | SCR-003, SCR-019 | AC-039, AC-040, AC-041 |
 | UC-003 | FR-014 | BR-010, BR-011, BR-016 | API-016 | `reward_boxes`, `point_transactions` | PER-001 | SCR-003 | AC-042 → AC-047 |
@@ -1107,8 +1159,11 @@ Thêm dependency phải có lý do và ghi ADR-001; chỉ bản stable; `pnpm au
 | ADR-013 | Một bảng sự kiện chấm, sửa bằng sự kiện mới + `voided_at` | Database | Accepted | — |
 | ADR-014 | `audit_logs`, `point_transactions` chỉ thêm, giữ bằng trigger | Database | Accepted | — |
 | ADR-015 | Quản lý trực tiếp suy ra từ `users.manager_id`; chức vụ là bảng riêng, không cấp quyền | Database, Security | Accepted (PO 16/11/2026) | — |
-| ADR-016 | "Không chấm công" đi theo vai trò BOD (trigger giữ `attendance_exempt`) | Database | Accepted (PO 16/11/2026) | — |
-| ADR-017 | Quyền cố định theo vai trò trong `lib/permissions.ts` (phương án A); Admin tự cấu hình quyền để sau hạn | Security | Accepted (PO 16/11/2026) | — |
+| ADR-016 | Miễn chấm công: HR bật cho từng người; gán vai trò BOD tự bật (sửa lần 2 — 18/11/2026) | Database | Accepted | — |
+| ADR-017 | Quyền cố định theo vai trò trong `lib/permissions.ts` (phương án A) | Security | **Superseded** bởi ADR-019 (18/11/2026) | — |
+| ADR-018 | Đăng nhập email + mật khẩu cho Phase demo, access token JWT 12 giờ không refresh token; Fado SSO ở Phase chính thức | Security | Accepted (PO 18/11/2026) | — |
+| ADR-019 | RBAC user → role → permission lưu bảng; Admin chỉnh quyền của vai trò | Security, Database | Accepted (PO 18/11/2026) | — |
+| ADR-020 | Nhân viên nhiều công ty / nhiều vị trí qua `employee_assignments`; công ty mẹ / con | Database | Accepted (PO 18/11/2026) | — |
 
 ### 8.1 Architecture Decisions
 
@@ -1228,17 +1283,37 @@ Thêm dependency phải có lý do và ghi ADR-001; chỉ bản stable; `pnpm au
 - **Consequences:** CHECK không tự quản lý + trigger chặn vòng; người chưa có quản lý vẫn gửi đơn nhưng không ai duyệt tới khi HR gán (SCR-024 lọc "Chưa có người duyệt đơn", số đếm trên menu). Đổi quản lý khi đơn đang chờ → đơn sang quản lý mới. Mỗi request đọc thêm một `COUNT` người báo cáo.
 
 #### ADR-016 — "Miễn chấm công" do HR bật cho từng người (sửa 18/11/2026)
+- **Sửa lần 2 (18/11/2026, PO: "những đối tượng được miễn chấm công: như BOD, và một vài nhân viên sẽ được HR đánh dấu"):** gán vai trò BOD → trigger `user_roles_bod_exempt` bật `attendance_exempt` (gỡ BOD không tự tắt — HR quyết); HR vẫn bật cho người khác ở SCR-024. Một cột duy nhất, các truy vấn lọc `attendance_exempt = false` giữ nguyên.
 - **Status:** Accepted · **Date:** 2026-11-16, sửa 2026-11-18 (PO: "Người được miễn chấm: sẽ được HR phân loại miễn chấm, và cũng đồng thời không tính điểm")
 - **Decision:** `users.attendance_exempt` do HR bật / tắt ở SCR-024 (API-058), không còn đi theo vai trò BOD — bỏ trigger `user_roles_sync_bod` (migration `attendance_rules_v3`, giữ nguyên giá trị đang có). Người miễn chấm: không nút chấm (API-015 `FORBIDDEN`), không tab Thành tích, không cộng điểm (`award()` bỏ qua, `adjustPoints` chặn số dương), không có trong bảng công / hạng / vinh danh (8 truy vấn lọc theo cột), được trống manager; vẫn dùng chức năng theo vai trò.
 - **Rejected alternatives:** giữ trigger theo BOD + thêm cờ tay (hai nguồn dễ lệch); suy ra từ vị trí (chức danh không cấp quyền).
 - **Consequences:** gán / gỡ vai trò BOD không còn đổi chấm công — HR phải bật riêng. Bản 16/11: trigger theo vai trò BOD.
 
-#### ADR-017 — Quyền cố định theo vai trò (phương án A)
+#### ADR-017 — Quyền cố định theo vai trò (phương án A) — Superseded bởi ADR-019
 - **Status:** Accepted · **Date:** 2026-11-16
 - **Decision:** `lib/permissions.ts` liệt kê quyền → các vai trò có quyền đó; server kiểm `requirePermission()` / `can()`; menu khu quản lý nhóm theo việc (Quản lý, Nhân sự, Báo cáo, Solace, Hệ thống) và hiện theo quyền.
 - **Rejected alternatives:** bảng `roles` + `role_permissions` do Admin tự cấu hình (phương án B — linh hoạt nhưng thêm 1–2 ngày, dễ cấu hình sai trước hạn 18/11; để sau hạn).
 - **Consequences:** thêm vai trò / đổi bộ quyền phải sửa code (một file) và deploy.
 
+
+#### ADR-018 — Đăng nhập email + mật khẩu (Phase demo), access token 12 giờ không refresh token
+- **Status:** Accepted · **Date:** 2026-11-18 (PO: "đăng nhập SSO chuyển sang phase sau, cho sử dụng form email password tạm cho việc demo… access token live 12 tiếng, không cần refresh token")
+- **Context:** chưa có client Fado SSO cho `attendance.fadoai.com` (O-05) nhưng cần demo cho 16 người dùng thử; sau demo chỉ dùng SSO.
+- **Decision:** (1) bật / tắt bằng `AUTH_PASSWORD_LOGIN`, `AUTH_SSO_LOGIN`; demo: form email + mật khẩu (scrypt, BR-039 khoá tạm 15 phút sau 5 lần sai, câu lỗi không lộ email), nút SSO hiện thông báo "mở ở bản chính thức". (2) Một loại token duy nhất: JWT HS256 12 giờ (`sub`, `ver`, `amr`, `iss`, `aud`, `typ`), cookie httpOnly cho trình duyệt / PWA, Bearer cho API (`/api/auth/token`, `/api/auth/me`). Không refresh token — hết 12 giờ đăng nhập lại (khớp một ngày làm việc). (3) Thu hồi bằng `users.token_version` (đổi / đặt lại mật khẩu, khoá) + `disabled_at`, kiểm mỗi request trong `getCurrentUser()`. (4) Quyền không đưa vào token.
+- **Rejected alternatives:** phiên lưu bảng `sessions` (thêm bảng, thêm truy vấn — `token_version` đủ cho thu hồi theo người); refresh token (PO không cần; tăng bề mặt tấn công); thư viện auth (NextAuth/Auth.js — nặng, trùng với BFF SSO đã có); bcrypt / argon2 (thêm dependency native — scrypt có sẵn trong Node).
+- **Consequences:** khi dùng chính thức đặt `AUTH_PASSWORD_LOGIN=0`, `AUTH_SSO_LOGIN=1`, điền `OIDC_*`; người dùng cùng email được gắn `sso_subject` ở lần SSO đầu (A-60). Không có "quên mật khẩu" tự phục vụ — Admin đặt lại. Mất `SESSION_SECRET` = mọi token hết hiệu lực.
+
+#### ADR-019 — RBAC user → role → permission lưu bảng (phương án B)
+- **Status:** Accepted · **Date:** 2026-11-18 (PO: "phân quyền user - role - permission rbac"; Admin quản lý người dùng và vai trò) · thay ADR-017
+- **Decision:** bảng `roles` (mã, tên, `is_system`, `implicit`), `permissions` (danh mục = `lib/permissions.ts`, migration nạp), `role_permissions`, `user_roles(user_id, role_id)`. EMPLOYEE và MANAGER là vai trò ngầm định (lưu để chỉnh quyền, không gán tay — trigger). `getCurrentUser()` đọc vai trò + quyền mỗi request (một truy vấn kèm quan hệ, vai trò ngầm định cache theo request). Code chỉ kiểm quyền (`requirePermission`), không kiểm tên vai trò (trừ `hasRole` cho trường hợp đặc biệt). Admin sửa quyền ở SCR-030; vai trò ADMIN luôn giữ `roles.manage` + `user_roles.manage`.
+- **Rejected alternatives:** giữ ADR-017 (đổi quyền phải sửa code — PO muốn Admin quản lý vai trò); quyền đưa vào token (đổi vai trò không có hiệu lực tới khi token hết hạn).
+- **Consequences:** thêm quyền mới = thêm vào `PERMISSIONS` + migration `INSERT INTO permissions` (test đối chiếu); Admin có thể cấu hình sai (gỡ quyền HR) — mọi thay đổi ghi nhật ký `role.update`.
+
+#### ADR-020 — Nhân viên nhiều công ty / nhiều vị trí (`employee_assignments`)
+- **Status:** Accepted · **Date:** 2026-11-18 (PO: "mô hình có nhiều công ty, một nhân viên có thể thuộc nhiều công ty với nhiều vị trí" — mô hình COMPANIES / EMPLOYEES / EMPLOYEE_ASSIGNMENTS / DEPARTMENTS / POSITIONS)
+- **Decision:** `users` đóng vai EMPLOYEES (một người một tài khoản, mã NV); `employee_assignments` = (công ty, phòng ban / bộ phận, vị trí, quản lý trực tiếp, nơi làm việc, loại hình, ngày vào làm, `is_primary`); `companies.parent_id` (Fado Group → Micafi, Woka, Proship); `departments.parent_id` = bộ phận (cùng công ty — FK ghép); `positions` dùng chung. Đúng một phân công chính (unique một phần) cho hiển thị, bảng công, vinh danh, Excel. Quản lý của **bất kỳ** phân công nào duyệt được đơn (BR-034 sửa); vai trò MANAGER suy ra khi là quản lý ở ít nhất một phân công. Chống vòng quản lý qua mọi phân công (server + trigger đệ quy).
+- **Rejected alternatives:** tách bảng `employees` khỏi `users` (mọi bảng nghiệp vụ đang khoá theo `user_id` — đổi toàn bộ FK, không có lợi khi một người một tài khoản); giữ cột trên `users` + bảng phụ (hai nguồn, lệch dữ liệu); chỉ quản lý của phân công chính được duyệt (người làm hai công ty phải nhờ HR đổi phân công chính).
+- **Consequences:** bảng công / vinh danh lấy đơn vị từ phân công chính; lọc công ty / phòng ban xét mọi phân công (phòng ban gồm cả bộ phận con). Chấm công, điểm vẫn theo người (không tách theo công ty).
 
 ### 8.4 API Decisions
 
@@ -1280,6 +1355,7 @@ Không áp dụng — theo chuẩn §5 (Server Actions + Route Handlers cho webh
 | 1.6 | 2026-11-18 | **Quy tắc chấm công v3 (BRD v1.7, M14, hiệu lực 19/11/2026):** `computeDay` theo buổi (`sessionsOf`, `EARLY_LEAVE`, `lateMinutes` / `earlyMinutes`, ngày cũ `legacyTail`); khung chấm 05:00–23:59 + "Ngoài thời gian làm việc"; bỏ hạn vào muộn ở SCR-023; bảng `offday_work_requests` + trạng thái `OFFDAY_SHIFT` / `OFFDAY_OT` (BR-038); API-067 gỡ lần chấm (PER-023, Admin thêm `timesheet.view`); ❄️ đóng băng chuỗi (`FREEZE_FROM`, mark `freeze`); ADR-016 sửa — miễn chấm công HR bật, bỏ trigger BOD. Migration `attendance_rules_v3` | Nguyễn Minh Thuận (PO) |
 | 1.5 | 2026-11-17 | **Quy tắc điểm v2 (BRD 1.6) — giảm độ khó chuyên cần, chuỗi cộng từng ngày:** `RewardConfig` thêm `streakStartDays`, `streakDailyPoints`, `tierNoAbsence` (có giá trị mặc định = cách tính v1 để phiên bản cũ trong DB vẫn đọc đúng); `RULES_V1` (seed cũ) và `DEFAULT_RULES` = v2; migration `reward_rules_v2` thêm phiên bản hiệu lực 18/11/2026 (append-only). `engine/streak.ts`: `bonusPoints`, `streakStarted`, `milestonePoints` = điểm mỗi ngày + thưởng mốc, `computeStreak` nhận quy tắc theo ngày (`ruleTimeline` ở `rules.ts`). `engine/tier.ts`: điều kiện vắng theo cờ, ngày ·SC loại khỏi ngày phải đi làm. `tierView`, `getHonorBoard`, `isHonored`, SCR-028 đọc quy tắc ngày cuối tháng. Giới hạn cứng thêm `streakDailyPoints ≤ 20`, chu kỳ chuỗi tính cả điểm mỗi ngày, ngưỡng hạng giảm dần |
 | 1.7 | 2026-11-18 | **Database dev chuyển Supabase → Neon** (§1.3, §1.4, ADR-002): `DATABASE_URL` = pooled connection, biến mới `DIRECT_URL` (direct connection) cho Prisma CLI — `prisma.config.ts` dùng `DIRECT_URL` rồi mới tới `DATABASE_URL`, khai báo ở `lib/env.ts` và `.env.example`. Production giữ PostgreSQL trên Coolify | Technical Supporter |
+| 1.8 | 2026-11-18 | **Phase demo M15 (BRD v1.8):** ADR-018 đăng nhập email + mật khẩu, access token JWT 12 giờ (cookie + Bearer, `token_version`), API-068, API-070 → API-072; ADR-019 RBAC lưu bảng (`roles`, `permissions`, `role_permissions`, `user_roles.role_id`), PER-024 → PER-029, PER-015 tách, Admin chỉ Wi-Fi / người dùng / vai trò, SCR-030; ADR-020 `employee_assignments`, `work_locations`, cây công ty / phòng ban, API-069, API-078, API-079; ADR-016 sửa lần 2 (trigger `user_roles_bod_exempt`); ADR-017 Superseded; quy tắc điểm v3 + `BOX_BAND` (HR, SCR-029); migration `auth_rbac_org_assignments`, `reward_rules_v3_box_band`; seed demo `prisma/seed.ts`. | Claude (AI) |
 
 ### 9.2 Open Issues & Pending Decisions
 
@@ -1292,7 +1368,7 @@ Không áp dụng — theo chuẩn §5 (Server Actions + Route Handlers cho webh
 | Q-06 | Loại phép, số ngày phép năm | `LeaveType` (A-55), FR-049 | HR | Open |
 | Q-19 | Server truy cập được api.telegram.org | MOD-06 | IT, Supporter | Open |
 | ADR-001 | Proposed — chờ init-project điền phiên bản thật (các ADR khác đã Accepted 2026-11-12) | §1.3, §8.2 | init-project | Open |
-| A-54 | PER-015 gồm nội quy và ngân sách cho Admin | §3.3 | Người yêu cầu | Open |
+| A-54 | PER-015 gồm nội quy và ngân sách cho Admin | §3.3 | Người yêu cầu | **Closed 18/11** — PER-015 tách: nội quy, lịch, lời chúc, ngân sách, điểm → HR (PER-024, PER-029); Wi-Fi → Admin (PER-028) |
 | A-55 | `LeaveType` tạm: ANNUAL, SICK, UNPAID, OTHER | §4.3 `leave_requests` | HR | Open |
 | A-56 | Giới hạn tần suất API chấm 10 lần/phút/người | §3.5 | Supporter | Open |
 | A-57 | Object selfie mồ côi được cron dọn; challenge, mã liên kết xoá sau 7 ngày | §2.8, §4.9 | Supporter | Open |
