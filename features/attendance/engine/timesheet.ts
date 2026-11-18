@@ -34,28 +34,36 @@ const EMPTY: MonthSummary = {
 }
 
 /**
- * Ngày `null` = trước ngày bắt đầu dùng app (BR-015) — bỏ qua. Ngày sau `today` chưa tính (lễ chưa tới không cộng công
- * giữa tháng); bảng công xuất sau khi hết tháng thì đủ cả tháng.
+ * Phần một ngày đóng góp vào cột tổng. Ngày `null` = trước ngày bắt đầu dùng app (BR-015) và ngày sau `today` (lễ chưa tới
+ * không cộng công giữa tháng) → toàn 0. Sheet "Chi tiết" của file Excel ghi đúng các số này để công thức cột tổng khớp màn hình.
  */
+export function dayTotals(d: DayResult | null, today?: string): MonthSummary {
+  const s = { ...EMPTY }
+  if (!d || (today && d.date > today)) return s
+  s.credit = d.credit
+  if (d.status === "LEAVE") s.leaveDays = 1
+  if (d.status === "LEAVE_HALF") s.leaveDays = 0.5
+  if (d.status === "TRIP") s.tripDays = 1
+  if (d.workday && ["ABSENT", "MISSING_OUT", "SHORT", "NEEDS_REVIEW"].includes(d.status)) s.absentDays = 1
+  if (d.workday && d.late && d.inAt && d.status !== "LEAVE_HALF") s.lateCount = 1
+  if (d.workday && d.early && d.status !== "LEAVE_HALF") s.earlyCount = 1
+  if (d.status === "OFFDAY_SHIFT") s.offdayShiftDays = 1
+  s.offdayOtMinutes = d.offdayMinutes
+  if (d.workday && d.workMinutes !== null && d.status !== "LEAVE_HALF") {
+    s.missingMinutes = d.missingMinutes
+    s.overtimeMinutes = Math.max(0, d.workMinutes - FULL_DAY_MINUTES)
+  }
+  if (d.suffixes.includes("BC")) s.correctionCount = 1
+  if (d.suffixes.includes("SC")) s.incidentCount = 1
+  return s
+}
+
+/** Cộng `dayTotals` của mọi ngày trong kỳ; bảng công xuất sau khi hết kỳ thì đủ cả kỳ. */
 export function summarizeMonth(days: (DayResult | null)[], today?: string): MonthSummary {
   const s = { ...EMPTY }
   for (const d of days) {
-    if (!d || (today && d.date > today)) continue
-    s.credit += d.credit
-    if (d.status === "LEAVE") s.leaveDays += 1
-    if (d.status === "LEAVE_HALF") s.leaveDays += 0.5
-    if (d.status === "TRIP") s.tripDays += 1
-    if (d.workday && ["ABSENT", "MISSING_OUT", "SHORT", "NEEDS_REVIEW"].includes(d.status)) s.absentDays += 1
-    if (d.workday && d.late && d.inAt && d.status !== "LEAVE_HALF") s.lateCount += 1
-    if (d.workday && d.early && d.status !== "LEAVE_HALF") s.earlyCount += 1
-    if (d.status === "OFFDAY_SHIFT") s.offdayShiftDays += 1
-    s.offdayOtMinutes += d.offdayMinutes
-    if (d.workday && d.workMinutes !== null && d.status !== "LEAVE_HALF") {
-      s.missingMinutes += d.missingMinutes
-      s.overtimeMinutes += Math.max(0, d.workMinutes - FULL_DAY_MINUTES)
-    }
-    if (d.suffixes.includes("BC")) s.correctionCount += 1
-    if (d.suffixes.includes("SC")) s.incidentCount += 1
+    const t = dayTotals(d, today)
+    for (const k of Object.keys(s) as (keyof MonthSummary)[]) s[k] += t[k]
   }
   s.credit = Math.round(s.credit * 10) / 10
   return s

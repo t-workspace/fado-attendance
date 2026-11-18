@@ -196,18 +196,41 @@ describe.skipIf(!hasDb)("M9 / M7 đơn công tác, bù công, sự cố, báo l�
       expect(sheet.rows).toHaveLength(1)
       expect(sheet.rows[0]!.summary).toEqual(cal.summary)
 
-      const file = await timesheetWorkbook(sheet, { exportedAt: new Date("2026-11-22T10:00:00+07:00"), timeZone: TZ })
+      const file = await timesheetWorkbook(sheet, { exportedAt: new Date("2026-11-22T10:00:00+07:00"), timeZone: TZ, today: "2026-11-22" })
       const wb = new ExcelJS.Workbook()
       await wb.xlsx.load(file as unknown as ArrayBuffer)
       expect(wb.worksheets.map((w) => w.name)).toEqual(["Bảng công", "Chi tiết"])
       const s1 = wb.getWorksheet("Bảng công")!
       const row = s1.getRow(4).values as unknown[]
       expect(row[2]).toBe(c.fullName)
-      // Cột: Mã NV, Họ tên, Công ty, Phòng ban, Vị trí, rồi 31 ngày 28/10 → 27/11, rồi cột tổng
-      expect(row[5 + 20]).toBe("X") // cột ngày 16/11
-      expect(row[5 + 31 + 1]).toBe(5) // Tổng công
-      expect(row[5 + 31 + 2]).toBe(1) // Ngày phép
+      expect(row[3]).toBe(c.email)
+      // Cột: Mã NV, Họ tên, Email, Công ty, Phòng ban, Vị trí, rồi 31 ngày 28/10 → 27/11, rồi 9 cột tổng (công thức)
+      const lead = 6
+      expect(row[lead + 20]).toBe("X") // cột ngày 16/11
       const s2 = wb.getWorksheet("Chi tiết")!
       expect(s2.rowCount).toBe(2 + 7) // tiêu đề + đầu cột + 6 ngày có ký hiệu + ngày lễ
+      // Lễ 24/11 chưa tới: dòng Chi tiết ghi Công 0 + ghi chú, để công thức khớp màn hình
+      const holiday = (s2.getRow(9).values as unknown[]).map(String)
+      expect(holiday).toContain("L")
+      expect(holiday.at(-1)).toContain("chưa cộng vào tổng")
+
+      // Cột tổng là SUMIFS trên sheet Chi tiết theo Email: tự tính lại từ dữ liệu Chi tiết → khớp kết quả lưu sẵn và màn hình
+      const keys = ["credit", "leaveDays", "lateCount", "earlyCount", "missingMinutes", "overtimeMinutes", "correctionCount", "offdayShiftDays", "offdayOtMinutes"] as const
+      const sumifs = (formula: string) => {
+        const m = /^SUMIFS\('Chi tiết'!\$([A-Z]+):\$[A-Z]+,'Chi tiết'!\$([A-Z]+):\$[A-Z]+,\$([A-Z]+)(\d+)\)$/.exec(formula)
+        expect(m, formula).not.toBeNull()
+        const [, sumCol, keyCol, critCol, critRow] = m!
+        const crit = s1.getCell(`${critCol}${critRow}`).value
+        let total = 0
+        s2.eachRow((r, n) => { if (n > 2 && r.getCell(keyCol!).value === crit) total += Number(r.getCell(sumCol!).value) || 0 })
+        return total
+      }
+      keys.forEach((k, i) => {
+        const cell = s1.getRow(4).getCell(lead + 31 + 1 + i).value as { formula: string; result?: number }
+        expect(cell.result ?? 0, k).toBe(cal.summary[k]) // exceljs không ghi kết quả 0; Excel tính lại khi mở (fullCalcOnLoad)
+        expect(sumifs(cell.formula), k).toBe(cal.summary[k])
+      })
+      expect((s1.getRow(4).getCell(lead + 32).value as { result: number }).result).toBe(5) // Tổng công
+      expect((s1.getRow(4).getCell(lead + 33).value as { result: number }).result).toBe(1) // Ngày phép
     }))
 })

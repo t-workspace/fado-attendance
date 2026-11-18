@@ -23,11 +23,13 @@ export async function GET(request: NextRequest) {
   if (!periodBounds(month)) return NextResponse.json({ ok: false, error: { code: "VALIDATION_ERROR", message: "Kỳ công không hợp lệ" } }, { status: 400 })
   const uuid = (v: string | null) => (v && /^[0-9a-f-]{36}$/i.test(v) ? v : undefined)
 
+  // Cùng bộ lọc với SCR-015 (ô tìm, công ty, phòng ban); không phân trang — xuất mọi người khớp lọc
+  const q = sp.get("q")?.slice(0, 100) || undefined
   const sheet = await timesheet(db, {
-    month, companyId: uuid(sp.get("company")), departmentId: uuid(sp.get("department")), today, timeZone: env.APP_TIMEZONE,
+    month, q, companyId: uuid(sp.get("company")), departmentId: uuid(sp.get("department")), today, timeZone: env.APP_TIMEZONE,
   })
-  const file = await timesheetWorkbook(sheet, { exportedAt: now, timeZone: env.APP_TIMEZONE })
-  await writeAudit(db, { actorId: user.id, action: "timesheet.export", targetType: "timesheet", after: { month, rows: sheet.rows.length, company: sp.get("company"), department: sp.get("department") } }).catch(
+  const file = await timesheetWorkbook(sheet, { exportedAt: now, timeZone: env.APP_TIMEZONE, today })
+  await writeAudit(db, { actorId: user.id, action: "timesheet.export", targetType: "timesheet", after: { month, rows: sheet.rows.length, q: q ?? null, company: sp.get("company"), department: sp.get("department") } }).catch(
     (e) => console.error("audit", e),
   )
   const name = exportFileName(month)

@@ -233,7 +233,7 @@ Chung cho mọi thao tác ghi: (1) `requireUser()` / `requireRole()` theo §3.3;
 | FR-035 · UC-017 · P0 (Phase 3) | SCR-007 → API-041 | `computeDay()` cho từng ngày của tháng, chỉ người đang đăng nhập (Owner) | Lịch tháng có ký hiệu, giờ vào/ra | AC-109 |
 | BR-036 · kỳ công | SCR-007, SCR-015, API-041 → API-043 | `periodBounds("YYYY-MM")` = 28 tháng trước → 27 (engine/timesheet.ts); mặc định kỳ chứa hôm nay (`periodOf`). Khoá: `isLocked(ngày, hôm nay)` khi ngày ≤ `lockedThrough(hôm nay)` → `submitRequest` / `cancelRequest` / `reviewRequest` / `createIncident` báo `PERIOD_LOCKED`; danh sách đơn hiện "Quá hạn chốt công". Phần thưởng (hạng, trần điểm, ngân sách) giữ tháng dương lịch | Bảng công / Excel / lịch theo kỳ | AC-133 |
 | FR-036 · UC-017 · P0 (Phase 3) | SCR-015 → API-042 | `requirePermission("timesheet.view")` (HR, BOD); mọi người không `attendance_exempt` × ngày của **kỳ 28 → 27**; lọc tên, công ty, phòng ban; ô mở SCR-016 chỉ khi có `timesheet.detail` (HR — selfie, BR-020); tổng công, phép, đi muộn, phút thiếu, phút dư, bù công | Bảng công kỳ | AC-110, AC-111 |
-| FR-037 · UC-017 · P0 (Phase 3) | SCR-015 → API-043 | `can("timesheet.view")`; exceljs 2 sheet theo mẫu Phụ lục A.13, kỳ 28 → 27, thêm cột Công ty, Phòng ban, Vị trí; lọc theo `?company=&department=` như màn hình | File `bang-cong-ky-YYYY-MM.xlsx` | AC-112 |
+| FR-037 · UC-017 · P0 (Phase 3) | SCR-015 → API-043 | `can("timesheet.view")`; exceljs 2 sheet theo mẫu Phụ lục A.13, kỳ 28 → 27, thêm cột Công ty, Phòng ban, Vị trí, Email; lọc theo `?q=&company=&department=` như màn hình; cột tổng là công thức `SUMIFS` trên cột số của "Chi tiết" (`dayTotals` — cùng quy tắc `summarizeMonth`) | File `bang-cong-ky-YYYY-MM.xlsx` | AC-112 |
 
 **MOD-06 Notifications (mở rộng)**
 

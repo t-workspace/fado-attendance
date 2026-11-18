@@ -260,7 +260,7 @@ Thư viện: shadcn/ui (Base UI). Chỉ thêm component khi màn hình cần; co
 
 | Item | Convention |
 |---|---|
-| Excel bảng công | 2 sheet "Bảng công", "Chi tiết" theo PROPOSAL Phụ lục A.13; tên file `bang-cong-YYYY-MM.xlsx`; số dùng định dạng Việt Nam; dòng đầu ghi tháng và thời điểm xuất |
+| Excel bảng công | 2 sheet "Bảng công", "Chi tiết" theo PROPOSAL Phụ lục A.13; tên file `bang-cong-ky-YYYY-MM.xlsx`; số dùng định dạng Việt Nam; dòng đầu ghi tháng và thời điểm xuất; cột tổng ở "Bảng công" là công thức `SUMIFS` theo Email trên các cột số tô vàng của "Chi tiết" (sửa ở "Chi tiết" thì tổng tự tính lại) |
 | In | Không áp dụng — không có yêu cầu in |
 
 ### 9.6 Notification (trong app + Telegram)
