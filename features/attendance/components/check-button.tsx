@@ -10,6 +10,7 @@ import { Badge } from "@/components/ui/badge"
 import { Button, buttonVariants } from "@/components/ui/button"
 import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from "@/components/ui/sheet"
 import { cn } from "@/lib/utils"
+import { useOnline } from "@/hooks/use-online"
 import { signWithDeviceKey } from "@/features/devices/device-key-client"
 import { GiftBoxOverlay } from "@/features/rewards/components/gift-box-overlay"
 import { GreetingVoiceToggle } from "@/features/rewards/components/greeting-voice-toggle"
@@ -118,6 +119,8 @@ export function CheckButton({
   pendingDevice?: DeviceInfo | null
 }) {
   const router = useRouter()
+  // AC-006 — mất mạng: khoá nút Chấm (banner ở layout gốc)
+  const online = useOnline()
   const [phase, setPhase] = useState<Phase>("idle")
   const [error, setError] = useState<{ code: string; message: string } | null>(null)
   const [receipt, setReceipt] = useState<CheckReceipt | null>(null)
@@ -256,7 +259,7 @@ export function CheckButton({
         size="lg"
         className="h-16 w-full gap-3 rounded-2xl text-lg font-bold"
         onClick={onPress}
-        disabled={busy || outside}
+        disabled={busy || outside || !online}
         aria-busy={busy}
       >
         {busy ? <Loader2 className="size-7 animate-spin" aria-hidden /> : <Fingerprint className="size-7" aria-hidden />}
