@@ -360,6 +360,7 @@ Definition of Done chung: `SYSTEM_DESIGN.md` §6.9.
 | 28 | 2026-11-17 | M5-10 góp ý giao diện lần 6–7 (vinh danh bản ghi nhận một cột, avatar SCR-002 đồng bộ); M5-11 quy tắc điểm v2 — chuyên cần 90/80/70%, chuỗi từ ngày 3 +10/ngày + mốc, 🔥 sau tên; BRD 1.6, migration `reward_rules_v2` | — (chưa commit) |
 | 30 | 2026-11-18 | Epic M14 quy tắc chấm công v3: migration `attendance_rules_v3` (bảng `offday_work_requests`, bỏ trigger BOD, bộ giờ 19/11 khung 05:00–23:59); `computeDay` theo buổi + về sớm + ngày nghỉ có đơn; đơn làm ngày nghỉ; gỡ lần chấm (API-067); ❄️ đóng băng chuỗi; miễn chấm công do HR bật; BRD v1.7, SYSTEM_DESIGN v1.5, TRACEABILITY | — (chưa commit) |
 | 29 | 2026-11-18 | M12-08 — đọc lời chúc bằng giọng nói sau chấm vào / ra (Web Speech, giọng tiếng Việt trên máy), nút loa tắt / bật ở biên nhận + popup hộp quà | — (chưa commit) |
+| 31 | 2026-11-18 | Database dev chuyển Supabase → Neon (Singapore): `.env` pooled `DATABASE_URL` + direct `DIRECT_URL`, `prisma.config.ts` ưu tiên `DIRECT_URL`, `lib/env.ts`, `.env.example`, README, SYSTEM_DESIGN v1.7 (ADR-002). Database mới: `prisma migrate deploy` (27 migration), `pnpm db:seed`; 17 file test database (124 test) pass trên Neon. Dữ liệu dev cũ trên Supabase không chuyển | — (chưa commit) |
 
 ## 8. Spec Changes
 

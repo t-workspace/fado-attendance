@@ -90,7 +90,7 @@ flowchart LR
 |---|---|---|---|
 | Frontend | Next.js (App Router), React, shadcn/ui (Base UI, Tailwind CSS 4), font Inter, icon lucide; PWA manifest | next 16.4.6, react 19.3.0, tailwindcss 4.3.3, shadcn 4.23.0 (base-nova, @base-ui/react 1.9.0), lucide-react 1.72.0, next-themes 0.4.6 | Chuẩn công ty; REQ-03 |
 | Backend | Next.js Server Actions, Route Handlers (Node.js runtime) | next 16.4.6 (Node.js 24 LTS) | Một codebase full-stack |
-| Database | PostgreSQL (dev: Supabase hosted; prod: Coolify), Prisma ORM | prisma / @prisma/client / @prisma/adapter-pg 7.10.1 (latest 8.0.0-rc — không dùng) | Chuẩn công ty; BRD 4.2 |
+| Database | PostgreSQL (dev: Neon serverless, ap-southeast-1 — từ 18/11, thay Supabase; prod: Coolify), Prisma ORM | prisma / @prisma/client / @prisma/adapter-pg 7.10.1 (latest 8.0.0-rc — không dùng) | Chuẩn công ty; BRD 4.2 |
 | Authentication | Fado SSO (OIDC, BFF) + Passkey (WebAuthn) gắn thiết bị, ký mỗi lần chấm | — | BRD 4.2; ADR-003 |
 | File storage | RustFS (S3-compatible) cho selfie | — | BRD 4.2; ADR-004 |
 | Frameworks & libraries | zod, @simplewebauthn/server + /browser, @aws-sdk/client-s3, exceljs, date-fns + @date-fns/tz, qrcode, thư viện quét QR (Phase 4), sonner — đầy đủ ở ADR-001 | — | — |
@@ -101,13 +101,13 @@ flowchart LR
 
 | Environment | Purpose | Hosting | Database | File storage | URL |
 |---|---|---|---|---|---|
-| Development | Phát triển ở máy | `pnpm dev` | Supabase hosted | Bucket dev | `http://localhost:3000` (WebAuthn cho phép `localhost`) |
+| Development | Phát triển ở máy | `pnpm dev` | Neon (PostgreSQL 18, Singapore): app qua pooled connection, Prisma CLI qua direct connection | Bucket dev | `http://localhost:3000` (WebAuthn cho phép `localhost`) |
 | Staging | Không dùng — dự án nội bộ, hạn 1 tuần; dùng thử trực tiếp trên Production với 5–10 người (BRD 5.2) | — | — | — | — |
 | Production | Người dùng thật, kể cả dùng thử từ 13/11 | Coolify (skill `deploy-coolify`) | PostgreSQL trên Coolify | RustFS trên Coolify | `https://attendance.fadoai.com` (C-03, cố định) |
 
 - **Deployment architecture:** Docker image build từ repo GitLab; `docker/entrypoint.sh` chạy migration trước khi khởi động; **deploy khung ngay Phase 0** để kiểm IP thật từ Wi-Fi văn phòng (R-02); phát hành chính thức tag `v1.0` sau `pre-release-check` (18/11).
 - **Scheduled task (Coolify):** hằng ngày 02:00 gọi `POST /api/cron/purge-selfies` với header `Authorization: Bearer $CRON_SECRET` (ADR-012).
-- **Environment variables** (chỉ tên): `DATABASE_URL`, `SESSION_SECRET`, `AUTH_*` (Fado SSO), `WEBAUTHN_RP_ID`, `WEBAUTHN_ORIGIN`, `TRUSTED_PROXY_HOPS`, `S3_ENDPOINT`, `S3_BUCKET_SELFIE`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY`, `TELEGRAM_BOT_TOKEN`, `TELEGRAM_WEBHOOK_SECRET`, `TELEGRAM_CALLBACK_HMAC_SECRET`, `CRON_SECRET`, `ADMIN_EMAILS`, `APP_TIMEZONE=Asia/Ho_Chi_Minh`.
+- **Environment variables** (chỉ tên): `DATABASE_URL`, `DIRECT_URL` (chỉ dev Neon — kết nối trực tiếp cho Prisma CLI vì pooler PgBouncer không giữ advisory lock của migrate; không đặt thì CLI dùng `DATABASE_URL`), `SESSION_SECRET`, `AUTH_*` (Fado SSO), `WEBAUTHN_RP_ID`, `WEBAUTHN_ORIGIN`, `TRUSTED_PROXY_HOPS`, `S3_ENDPOINT`, `S3_BUCKET_SELFIE`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY`, `TELEGRAM_BOT_TOKEN`, `TELEGRAM_WEBHOOK_SECRET`, `TELEGRAM_CALLBACK_HMAC_SECRET`, `CRON_SECRET`, `ADMIN_EMAILS`, `APP_TIMEZONE=Asia/Ho_Chi_Minh`.
 
 ### 1.5 Source Code Organization
 
@@ -1183,7 +1183,7 @@ Thêm dependency phải có lý do và ghi ADR-001; chỉ bản stable; `pnpm au
 ### 8.3 Database Decisions
 
 #### ADR-002 — Lưu dữ liệu bằng PostgreSQL
-- **Status:** Accepted · **Date:** 2026-11-12 · **Context:** BRD 4.2 · **Decision:** PostgreSQL, Prisma; dev Supabase, prod Coolify · **Rejected alternatives:** không có (chuẩn công ty).
+- **Status:** Accepted · **Date:** 2026-11-12 · **Context:** BRD 4.2 · **Decision:** PostgreSQL, Prisma; dev Neon (đổi từ Supabase ngày 18/11/2026), prod Coolify · **Rejected alternatives:** không có (chuẩn công ty). **Cập nhật 18/11/2026:** database dev chuyển từ Supabase (Mumbai) sang Neon (Singapore) — gần Việt Nam hơn, PostgreSQL thuần. Không đổi schema, Prisma hay code truy vấn; app dùng pooled connection (`DATABASE_URL`, `sslmode=verify-full&channel_binding=require`), Prisma CLI dùng direct connection (`DIRECT_URL`, `prisma.config.ts`). Dữ liệu dev cũ trên Supabase không chuyển — database mới chạy `prisma migrate deploy` + `pnpm db:seed`.
 
 #### ADR-007 — Tính khi đọc thay vì lưu giá trị suy ra
 - **Status:** Accepted · **Date:** 2026-11-12
@@ -1279,6 +1279,7 @@ Không áp dụng — theo chuẩn §5 (Server Actions + Route Handlers cho webh
 | 1.4 | 2026-11-17 | **Phân trang bắt buộc** (§6.6): `lib/pagination.ts`, `components/pagination.tsx`; `pageMyRequests` / `pagePendingRequests` / `pageReviewedRequests` (gộp 4 bảng), `listIncidents` / `listErrorReports` / `deliveredToday` nhận `page`, `timesheet({ page })`; bỏ cắt cứng `take` 200 / 500 ở danh sách người dùng / nhân viên. SCR-026 đổi sang màu chủ đạo, bỏ token `--honor` | Nguyễn Minh Thuận (PO) |
 | 1.6 | 2026-11-18 | **Quy tắc chấm công v3 (BRD v1.7, M14, hiệu lực 19/11/2026):** `computeDay` theo buổi (`sessionsOf`, `EARLY_LEAVE`, `lateMinutes` / `earlyMinutes`, ngày cũ `legacyTail`); khung chấm 05:00–23:59 + "Ngoài thời gian làm việc"; bỏ hạn vào muộn ở SCR-023; bảng `offday_work_requests` + trạng thái `OFFDAY_SHIFT` / `OFFDAY_OT` (BR-038); API-067 gỡ lần chấm (PER-023, Admin thêm `timesheet.view`); ❄️ đóng băng chuỗi (`FREEZE_FROM`, mark `freeze`); ADR-016 sửa — miễn chấm công HR bật, bỏ trigger BOD. Migration `attendance_rules_v3` | Nguyễn Minh Thuận (PO) |
 | 1.5 | 2026-11-17 | **Quy tắc điểm v2 (BRD 1.6) — giảm độ khó chuyên cần, chuỗi cộng từng ngày:** `RewardConfig` thêm `streakStartDays`, `streakDailyPoints`, `tierNoAbsence` (có giá trị mặc định = cách tính v1 để phiên bản cũ trong DB vẫn đọc đúng); `RULES_V1` (seed cũ) và `DEFAULT_RULES` = v2; migration `reward_rules_v2` thêm phiên bản hiệu lực 18/11/2026 (append-only). `engine/streak.ts`: `bonusPoints`, `streakStarted`, `milestonePoints` = điểm mỗi ngày + thưởng mốc, `computeStreak` nhận quy tắc theo ngày (`ruleTimeline` ở `rules.ts`). `engine/tier.ts`: điều kiện vắng theo cờ, ngày ·SC loại khỏi ngày phải đi làm. `tierView`, `getHonorBoard`, `isHonored`, SCR-028 đọc quy tắc ngày cuối tháng. Giới hạn cứng thêm `streakDailyPoints ≤ 20`, chu kỳ chuỗi tính cả điểm mỗi ngày, ngưỡng hạng giảm dần |
+| 1.7 | 2026-11-18 | **Database dev chuyển Supabase → Neon** (§1.3, §1.4, ADR-002): `DATABASE_URL` = pooled connection, biến mới `DIRECT_URL` (direct connection) cho Prisma CLI — `prisma.config.ts` dùng `DIRECT_URL` rồi mới tới `DATABASE_URL`, khai báo ở `lib/env.ts` và `.env.example`. Production giữ PostgreSQL trên Coolify | Technical Supporter |
 
 ### 9.2 Open Issues & Pending Decisions
 

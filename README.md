@@ -9,7 +9,7 @@ Yêu cầu: Node.js LTS, pnpm (`corepack enable pnpm`). Không cần Docker.
 ```bash
 cp .env.example .env      # rồi điền giá trị (xem bên dưới)
 pnpm install
-pnpm db:migrate:dev       # tạo/cập nhật bảng trên database dev (Supabase)
+pnpm db:migrate:dev       # tạo/cập nhật bảng trên database dev (Neon)
 pnpm db:seed              # người dùng thử cho từng vai trò
 pnpm dev                  # http://localhost:3000
 ```
@@ -20,7 +20,8 @@ pnpm dev                  # http://localhost:3000
 
 | Biến | Ý nghĩa |
 |---|---|
-| `DATABASE_URL` | PostgreSQL. Local: Supabase Session pooler (`?uselibpqcompat=true&sslmode=require`); Production: Coolify |
+| `DATABASE_URL` | PostgreSQL cho app. Local: Neon **Pooled connection** (host có `-pooler`, `?sslmode=verify-full&channel_binding=require`); Production: Postgres trên Coolify |
+| `DIRECT_URL` | Chỉ local: Neon **Direct connection** (bỏ `-pooler`, `?sslmode=require&channel_binding=require`) cho Prisma CLI (migrate, studio). Không đặt thì CLI dùng `DATABASE_URL` |
 | `SESSION_SECRET` | Ký cookie phiên, ≥ 32 ký tự |
 | `OIDC_ISSUER`, `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET`, `OIDC_REDIRECT_URI`, `OIDC_POST_LOGOUT_REDIRECT_URI` | Fado SSO |
 | `ADMIN_EMAILS`, `HR_EMAILS`, `SOLACE_EMAILS` | Vai trò cấp khi đăng nhập lần đầu (email, cách nhau bằng dấu phẩy) |

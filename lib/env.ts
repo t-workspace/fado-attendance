@@ -19,6 +19,8 @@ export const env = createEnv({
   server: {
     NODE_ENV: z.enum(["development", "test", "production"]).default("development"),
     DATABASE_URL: z.string().url(),
+    /** Kết nối trực tiếp cho Prisma CLI (prisma.config.ts) — chỉ cần khi DATABASE_URL đi qua pooler (Neon dev). */
+    DIRECT_URL: z.string().url().optional(),
     SESSION_SECRET: z.string().min(32),
     OIDC_ISSUER: z.string().url().default("https://sso.fadoai.com/oidc"),
     OIDC_CLIENT_ID: z.string().min(1),

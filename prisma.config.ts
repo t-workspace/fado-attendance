@@ -8,6 +8,8 @@ export default defineConfig({
     seed: "tsx prisma/seed.ts",
   },
   datasource: {
-    url: process.env.DATABASE_URL,
+    // CLI (migrate/studio) cần kết nối trực tiếp: Neon pooler (PgBouncer transaction mode) không giữ advisory lock
+    // của migrate. Không có DIRECT_URL (Production — Postgres trên Coolify) thì dùng DATABASE_URL.
+    url: process.env.DIRECT_URL || process.env.DATABASE_URL,
   },
 })
