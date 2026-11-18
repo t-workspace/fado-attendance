@@ -35,7 +35,8 @@ const selectClass =
  */
 export default async function TimesheetPage({ searchParams }: PageProps<"/hr/timesheet">) {
   const user = await requirePermission("timesheet.view") // BR-032 / AC-111: nhân viên mở đường dẫn → 403
-  const canDetail = can(user, "timesheet.detail")
+  // Mở chi tiết ngày: HR (selfie, ví) hoặc Admin (gỡ lần chấm nhầm — PER-023)
+  const canDetail = can(user, "timesheet.detail") || can(user, "attendance.void")
   const today = localDate(new Date(), env.APP_TIMEZONE)
   const sp = await searchParams
   const month = typeof sp.month === "string" && periodBounds(sp.month) ? sp.month : periodOf(today)
@@ -116,7 +117,7 @@ export default async function TimesheetPage({ searchParams }: PageProps<"/hr/tim
                         <div className="font-normal text-muted-foreground">{WD[isoWeekday(d)]}</div>
                       </th>
                     ))}
-                    {["Tổng công", "Phép", "Muộn", "Phút thiếu", "Phút dư", "Bù công"].map((h) => (
+                    {["Tổng công", "Phép", "Muộn", "Về sớm", "Phút thiếu", "Phút dư", "Bù công", "Phút TC ngày nghỉ"].map((h) => (
                       <th key={h} scope="col" className="border-b border-l px-2 py-2 text-right text-xs font-medium whitespace-nowrap">{h}</th>
                     ))}
                   </tr>
@@ -147,7 +148,7 @@ export default async function TimesheetPage({ searchParams }: PageProps<"/hr/tim
                                 {sym || (d ? "" : "·")}
                               </Link>
                             ) : (
-                              // SCR-016 có selfie — chỉ HR (timesheet.detail, BR-020); BOD xem ô, không bấm vào
+                              // SCR-016: HR (selfie, ví — BR-020) hoặc Admin (gỡ lần chấm); BOD xem ô, không bấm vào
                               <span
                                 title={d ? `${DAY_STATUS[d.status].label}${sym ? ` (${sym})` : ""}` : "Chưa dùng app"}
                                 className={cn(
@@ -162,8 +163,8 @@ export default async function TimesheetPage({ searchParams }: PageProps<"/hr/tim
                         )
                       })}
                       {[
-                        formatNumber(r.summary.credit), formatNumber(r.summary.leaveDays), r.summary.lateCount, r.summary.missingMinutes,
-                        r.summary.overtimeMinutes, r.summary.correctionCount,
+                        formatNumber(r.summary.credit), formatNumber(r.summary.leaveDays), r.summary.lateCount, r.summary.earlyCount,
+                        r.summary.missingMinutes, r.summary.overtimeMinutes, r.summary.correctionCount, r.summary.offdayOtMinutes,
                       ].map((v, i) => (
                         <td key={i} className={cn("border-b border-l px-2 py-1.5 text-right tabular-nums", i === 0 && "font-semibold")}>{v}</td>
                       ))}

@@ -19,7 +19,7 @@ const schema = z.object({
 
 /**
  * API-003 setUserRoles — FR-002, PER-014. Admin không tự đổi vai trò của mình (BR-001); ghi nhật ký (FR-004).
- * Thêm / gỡ BOD → trigger `user_roles_sync_bod` đặt `users.attendance_exempt` trong cùng transaction (ADR-016).
+ * Vai trò không còn đổi "Miễn chấm công" (ADR-016 sửa 18/11/2026 — HR bật ở SCR-024).
  */
 export async function setUserRoles(input: { userId: string; roles: string[] }): Promise<ActionResult<{ roles: Role[] }>> {
   const actor = await requirePermission("user_roles.manage") // redirect phải nằm ngoài try (Next.js)

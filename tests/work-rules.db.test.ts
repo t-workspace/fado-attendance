@@ -15,7 +15,7 @@ describe.skipIf(!hasDb)("M12 giờ làm việc theo ngày áp dụng (database)"
   const { db } = await import("@/lib/db")
   const wr = await import("@/features/attendance/work-rules")
   const { computeDays } = await import("@/features/attendance/days")
-  const { DEFAULT_WORK_RULES, LEGACY_WORK_RULES } = await import("@/features/attendance/engine/work-minutes")
+  const { DEFAULT_WORK_RULES, LEGACY_WORK_RULES, V2_WORK_RULES } = await import("@/features/attendance/engine/work-minutes")
 
   class Rollback extends Error {}
   const inRollback = (fn: (tx: Tx) => Promise<void>) =>
@@ -37,7 +37,8 @@ describe.skipIf(!hasDb)("M12 giờ làm việc theo ngày áp dụng (database)"
   it("seed: trước 14/11 đúng giờ ≤ 09:00, từ 14/11 giờ làm 08:30–17:30 (hạn muộn 10:15)", () =>
     inRollback(async (tx) => {
       expect(await wr.rulesFor(tx, "2026-11-13")).toEqual(LEGACY_WORK_RULES)
-      expect(await wr.rulesFor(tx, "2026-11-14")).toEqual(DEFAULT_WORK_RULES)
+      expect(await wr.rulesFor(tx, "2026-11-14")).toEqual(V2_WORK_RULES)
+      expect(await wr.rulesFor(tx, "2026-11-19")).toEqual(DEFAULT_WORK_RULES)
     }))
 
   it("API-055 HR lưu giờ mới từ 23/11 → ngày trước giữ giờ cũ, từ 23/11 tính theo giờ mới; ghi nhật ký; API-056 xoá bộ chưa áp dụng", () =>
@@ -45,9 +46,10 @@ describe.skipIf(!hasDb)("M12 giờ làm việc theo ngày áp dụng (database)"
       await tx.workSchedule.deleteMany({ where: { effectiveFrom: { gt: new Date("2026-11-14T00:00:00Z") } } })
       const hr = await newUser(tx, "HR")
       const c = await newUser(tx, "C")
-      const next = { ...DEFAULT_WORK_RULES, workStart: hm("08:00"), lateLimit: hm("10:00"), workEnd: hm("17:00") }
+      // Đã xoá các bộ sau 14/11 (kể cả bộ v3 19/11) → 21/11 dùng bộ 14/11
+      const next = { ...V2_WORK_RULES, workStart: hm("08:00"), lateLimit: hm("10:00"), workEnd: hm("17:00") }
       const saved = await wr.saveWorkSchedule(tx, hr, { ...next, effectiveFrom: "2026-11-23", note: "Giờ mùa đông" }, "2026-11-16")
-      expect(await wr.rulesFor(tx, "2026-11-21")).toEqual(DEFAULT_WORK_RULES)
+      expect(await wr.rulesFor(tx, "2026-11-21")).toEqual(V2_WORK_RULES)
       expect(await wr.rulesFor(tx, "2026-11-23")).toEqual(next)
 
       // Cùng giờ vào 08:20: 21/11 Đúng giờ (08:30), 23/11 Đi muộn (08:00)
@@ -68,7 +70,7 @@ describe.skipIf(!hasDb)("M12 giờ làm việc theo ngày áp dụng (database)"
       expect((await wr.rulesFor(tx, "2026-11-23")).lateLimit).toBe(hm("09:45"))
 
       await wr.deleteWorkSchedule(tx, hr, saved.id, "2026-11-16")
-      expect(await wr.rulesFor(tx, "2026-11-23")).toEqual(DEFAULT_WORK_RULES)
+      expect(await wr.rulesFor(tx, "2026-11-23")).toEqual(V2_WORK_RULES)
       const current = await tx.workSchedule.findUniqueOrThrow({ where: { effectiveFrom: new Date("2026-11-14T00:00:00Z") } })
       await expect(wr.deleteWorkSchedule(tx, hr, current.id, "2026-11-16")).rejects.toMatchObject({ code: "INVALID_STATE" })
     }))

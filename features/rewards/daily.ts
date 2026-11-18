@@ -101,7 +101,7 @@ export async function openBox(
 /** BR-012 — dư công chỉ cho ngày làm việc, tự chấm vào/ra (không bù công, sự cố). */
 function overtimeEligible(day: DayResult) {
   if (!day.workday || day.workMinutes === null) return false
-  if (!["ON_TIME", "FULL", "LATE", "HALF", "SHORT"].includes(day.status)) return false
+  if (!["ON_TIME", "FULL", "LATE", "EARLY_LEAVE", "HALF", "SHORT"].includes(day.status)) return false
   return !day.suffixes.includes("BC") && !day.suffixes.includes("SC")
 }
 

@@ -15,7 +15,7 @@ import * as requests from "./requests"
 
 const ymd = z.string().regex(/^\d{4}-\d{2}-\d{2}$/)
 const hm = z.string().regex(/^\d{2}:\d{2}$/, "Giờ không hợp lệ")
-const kind = z.enum(["LEAVE", "WFH", "TRIP", "CORRECTION"])
+const kind = z.enum(["LEAVE", "WFH", "TRIP", "CORRECTION", "OFFDAY"])
 const id = z.string().uuid()
 const reason = z.string().trim().min(1, "Vui lòng nhập lý do").max(500)
 const idempotencyKey = z.string().min(8).max(200).optional()
@@ -31,6 +31,7 @@ const submitSchema = z.discriminatedUnion("kind", [
     purpose: z.string().trim().min(1, "Vui lòng nhập mục đích công tác").max(500), idempotencyKey,
   }),
   z.object({ kind: z.literal("CORRECTION"), workDate: ymd, inTime: hm.nullish(), outTime: hm.nullish(), reason, idempotencyKey }),
+  z.object({ kind: z.literal("OFFDAY"), workDate: ymd, mode: z.enum(["SHIFT", "OVERTIME"]), reason, idempotencyKey }),
 ])
 
 function revalidate() {
@@ -44,6 +45,9 @@ function revalidate() {
 /** Lỗi database → mã nghiệp vụ (EXCLUDE trùng ngày 23P01, CHECK). */
 function mapDbError(e: unknown): ActionResult<never> | null {
   if (e instanceof z.ZodError) return { ok: false, error: { code: "VALIDATION_ERROR", message: e.issues[0]?.message ?? "Dữ liệu không hợp lệ" } }
+  if (e instanceof Error && /offday_work_requests_one_active_per_day/.test(e.message)) {
+    return { ok: false, error: { code: "REQUEST_OVERLAP", message: "Đã có đơn làm ngày nghỉ đang chờ hoặc đã duyệt cho ngày này" } }
+  }
   if (e instanceof Error && /one_pending_per_day/.test(e.message)) {
     return { ok: false, error: { code: "REQUEST_OVERLAP", message: "Đã có đơn bù công đang chờ duyệt cho ngày này" } }
   }
@@ -53,7 +57,7 @@ function mapDbError(e: unknown): ActionResult<never> | null {
   return null
 }
 
-/** API-029 → API-031 (+ WFH) — FR-025, FR-033, FR-034; BR-022, BR-025, BR-026, BR-033. */
+/** API-029 → API-031 (+ WFH, làm ngày nghỉ) — FR-025, FR-033, FR-034, FR-052; BR-022, BR-025, BR-026, BR-033, BR-038. */
 export async function submitRequest(input: z.input<typeof submitSchema>): Promise<ActionResult<{ id: string; status: string }>> {
   const user = await requireUser()
   try {

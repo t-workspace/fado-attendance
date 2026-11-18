@@ -7,23 +7,23 @@ import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Textarea } from "@/components/ui/textarea"
-import { formatHm, parseHm, suggestedLateLimit, workRulesError, type WorkRules } from "../engine/work-minutes"
+import { formatHm, parseHm, withoutLateLimit, workRulesError, type WorkRules } from "../engine/work-minutes"
 import { deleteWorkSchedule, saveWorkSchedule } from "../hr-actions"
 import { WorkDayTimeline } from "./work-day-timeline"
 
-type Field = keyof WorkRules
+/** Quy tắc v3 (PO 18/11/2026): không còn "Hạn vào muộn" — bộ giờ lưu hạn này = giờ nghỉ trưa (không có hiệu lực). */
+type Field = Exclude<keyof WorkRules, "lateLimit">
 const FIELDS: { key: Field; label: string; hint: string }[] = [
-  { key: "checkOpen", label: "Mở chấm", hint: "Trước giờ này không chấm được; giờ làm tính từ đây" },
-  { key: "workStart", label: "Giờ vào", hint: "Vào đến hết phút này là Đúng giờ" },
-  { key: "lateLimit", label: "Hạn vào muộn", hint: "Vào sau giờ này mất buổi sáng — tối đa ½ công" },
-  { key: "lunchStart", label: "Nghỉ trưa từ", hint: "" },
-  { key: "lunchEnd", label: "Nghỉ trưa đến", hint: "" },
-  { key: "workEnd", label: "Giờ về", hint: "Giờ vào → giờ về trừ nghỉ trưa = 8 tiếng" },
-  { key: "checkClose", label: "Đóng chấm", hint: "Sau giờ này không chấm được; giờ làm tính tới đây" },
+  { key: "checkOpen", label: "Mở chấm", hint: "Trước giờ này báo Ngoài thời gian làm việc" },
+  { key: "workStart", label: "Giờ vào", hint: "Bắt đầu buổi sáng — vào đến hết phút này là Đúng giờ; đến sớm không cộng phút" },
+  { key: "lunchStart", label: "Nghỉ trưa từ", hint: "Hết buổi sáng (0,5 công)" },
+  { key: "lunchEnd", label: "Nghỉ trưa đến", hint: "Bắt đầu buổi chiều (0,5 công)" },
+  { key: "workEnd", label: "Giờ về", hint: "Giờ vào → giờ về trừ nghỉ trưa = 8 tiếng; ra trước giờ này là Về sớm" },
+  { key: "checkClose", label: "Đóng chấm", hint: "Sau giờ này báo Ngoài thời gian làm việc (23:59 = hết ngày)" },
 ]
 
 /**
- * SCR-023 — HR đặt giờ làm việc (M12-02): khung chấm, giờ vào / về, hạn vào muộn, nghỉ trưa; áp dụng từ một ngày (hôm nay
+ * SCR-023 — HR đặt giờ làm việc (M12-02, sửa 18/11/2026): khung chấm, giờ vào / về, nghỉ trưa; áp dụng từ một ngày (hôm nay
  * trở đi). Xem trước dải giờ ngay khi sửa; kiểm cùng quy tắc với server (`workRulesError`), lỗi hiện tại ô.
  */
 export function WorkScheduleForm({ current, today }: { current: WorkRules; today: string }) {
@@ -38,10 +38,9 @@ export function WorkScheduleForm({ current, today }: { current: WorkRules; today
 
   const rules = useMemo(() => {
     const r = Object.fromEntries(FIELDS.map((f) => [f.key, parseHm(values[f.key])])) as Record<Field, number | null>
-    return Object.values(r).every((v) => v !== null) ? (r as WorkRules) : null
+    return Object.values(r).every((v) => v !== null) ? withoutLateLimit({ ...(r as Record<Field, number>), lateLimit: 0 }) : null
   }, [values])
   const liveError = rules ? workRulesError(rules) : null
-  const suggestion = rules ? formatHm(suggestedLateLimit(rules)) : null
 
   function set(key: Field, v: string) {
     setValues((s) => ({ ...s, [key]: v }))
@@ -79,16 +78,7 @@ export function WorkScheduleForm({ current, today }: { current: WorkRules; today
               aria-invalid={!!errors[f.key] || liveError?.field === f.key}
               className="tabular-nums"
             />
-            {f.key === "lateLimit" && suggestion && values.lateLimit !== suggestion ? (
-              <p className="text-xs text-muted-foreground">
-                Nửa buổi sáng là {suggestion} —{" "}
-                <button type="button" className="font-medium text-primary underline-offset-2 hover:underline" onClick={() => set("lateLimit", suggestion)}>
-                  dùng giờ này
-                </button>
-              </p>
-            ) : (
-              f.hint && <p className="text-xs text-muted-foreground">{f.hint}</p>
-            )}
+            {f.hint && <p className="text-xs text-muted-foreground">{f.hint}</p>}
             {err(f.key)}
           </div>
         ))}

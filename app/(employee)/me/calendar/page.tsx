@@ -58,7 +58,7 @@ export default async function MyCalendarPage({ searchParams }: PageProps<"/me/ca
       <p className="-mt-2 text-sm text-muted-foreground first-letter:uppercase">{periodTitle(month)} — chốt công ngày 27, từ 28 là kỳ mới.</p>
 
       <Card>
-        <CardContent className="grid grid-cols-3 gap-3 text-center">
+        <CardContent className="grid grid-cols-4 gap-3 text-center">
           <div>
             <p className="text-2xl font-semibold tabular-nums">{formatNumber(s.credit)}</p>
             <p className="text-xs text-muted-foreground">Tổng công</p>
@@ -70,6 +70,10 @@ export default async function MyCalendarPage({ searchParams }: PageProps<"/me/ca
           <div>
             <p className="text-2xl font-semibold tabular-nums">{s.lateCount}</p>
             <p className="text-xs text-muted-foreground">Lần đi muộn</p>
+          </div>
+          <div>
+            <p className="text-2xl font-semibold tabular-nums">{s.earlyCount}</p>
+            <p className="text-xs text-muted-foreground">Lần về sớm</p>
           </div>
         </CardContent>
       </Card>

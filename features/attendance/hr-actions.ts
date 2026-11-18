@@ -9,8 +9,9 @@ import { localDate } from "@/lib/time"
 import { withTransaction } from "@/lib/transaction"
 import * as reports from "./error-reports"
 import { createIncident as create, FieldError } from "./incidents"
-import { parseHm } from "./engine/work-minutes"
+import { parseHm, withoutLateLimit } from "./engine/work-minutes"
 import { deleteWorkSchedule as delSchedule, saveWorkSchedule as saveSchedule } from "./work-rules"
+import { voidAttendanceEvent as voidEvent } from "./void-event"
 
 /**
  * Server action của Epic M7 (sửa sai): API-026 sự cố, API-027 / API-028 báo lỗi. Chấm hộ (API-025) đã bỏ 16/11/2026 —
@@ -90,7 +91,7 @@ export async function markErrorReportHandled(input: { id: string }): Promise<Act
 const hmField = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, "Giờ không hợp lệ")
 const scheduleSchema = z.object({
   effectiveFrom: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Vui lòng chọn ngày áp dụng"),
-  checkOpen: hmField, workStart: hmField, lateLimit: hmField, lunchStart: hmField, lunchEnd: hmField, workEnd: hmField, checkClose: hmField,
+  checkOpen: hmField, workStart: hmField, lunchStart: hmField, lunchEnd: hmField, workEnd: hmField, checkClose: hmField,
   note: z.string().max(500).optional().nullable(),
 })
 export type WorkScheduleResult = ActionResult<{ id: string; effectiveFrom: string }> & { field?: string }
@@ -104,11 +105,12 @@ export async function saveWorkSchedule(input: z.input<typeof scheduleSchema>): P
     const m = (s: string) => parseHm(s)!
     const today = localDate(new Date(), env.APP_TIMEZONE)
     const data = await withTransaction((tx) =>
-      saveSchedule(tx, actor, {
+      // Quy tắc v3 (PO 18/11/2026): không còn hạn vào muộn — lưu = giờ nghỉ trưa (withoutLateLimit)
+      saveSchedule(tx, actor, withoutLateLimit({
         effectiveFrom: v.data.effectiveFrom, note: v.data.note ?? null,
-        checkOpen: m(v.data.checkOpen), workStart: m(v.data.workStart), lateLimit: m(v.data.lateLimit),
+        checkOpen: m(v.data.checkOpen), workStart: m(v.data.workStart), lateLimit: 0,
         lunchStart: m(v.data.lunchStart), lunchEnd: m(v.data.lunchEnd), workEnd: m(v.data.workEnd), checkClose: m(v.data.checkClose),
-      }, today),
+      }), today),
     )
     revalidatePath("/hr/work-schedule")
     revalidatePath("/policy")
@@ -129,6 +131,26 @@ export async function deleteWorkSchedule(input: { id: string }): Promise<ActionR
     const data = await withTransaction((tx) => delSchedule(tx, actor, id.data, localDate(new Date(), env.APP_TIMEZONE)))
     revalidatePath("/hr/work-schedule")
     revalidatePath("/policy")
+    return { ok: true, data }
+  } catch (e) {
+    return toActionError(e)
+  }
+}
+
+// ===== API-067 — HR / Admin gỡ lần chấm nhầm (BR-006 sửa 18/11/2026, PER-023) =====
+
+const voidSchema = z.object({ eventId: z.string().uuid(), reason: z.string().max(500) })
+
+export async function voidAttendanceEvent(input: z.input<typeof voidSchema>): Promise<ActionResult<{ voided: number }>> {
+  const actor = await requirePermission("attendance.void")
+  const v = voidSchema.safeParse(input)
+  if (!v.success) return invalid(v.error)
+  try {
+    const data = await withTransaction((tx) =>
+      voidEvent(tx, actor, v.data, localDate(new Date(), env.APP_TIMEZONE), env.APP_TIMEZONE),
+    )
+    revalidatePath("/hr/timesheet", "layout")
+    revalidatePath("/")
     return { ok: true, data }
   } catch (e) {
     return toActionError(e)

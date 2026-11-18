@@ -1,12 +1,12 @@
-import { CalendarOff, ClockAlert, House, Plane } from "lucide-react"
+import { CalendarClock, CalendarOff, ClockAlert, House, Plane } from "lucide-react"
 import { Badge } from "@/components/ui/badge"
 import { formatYmd } from "@/features/attendance/engine/workday"
 import { formatDateTime } from "@/lib/format"
 import { localTime } from "@/lib/time"
-import { LEAVE_TYPE_LABEL, PART_LABEL, REQUEST_KIND_LABEL, REQUEST_STATUS } from "../labels"
+import { LEAVE_TYPE_LABEL, OFFDAY_MODE_LABEL, PART_LABEL, REQUEST_KIND_LABEL, REQUEST_STATUS } from "../labels"
 import type { RequestItem } from "../requests"
 
-const ICON = { LEAVE: CalendarOff, WFH: House, TRIP: Plane, CORRECTION: ClockAlert } as const
+const ICON = { LEAVE: CalendarOff, WFH: House, TRIP: Plane, CORRECTION: ClockAlert, OFFDAY: CalendarClock } as const
 
 /** "Thứ 2, 16/11/2026" hoặc "16/11/2026 → 20/11/2026". */
 export function requestDates(r: Pick<RequestItem, "fromDate" | "toDate">) {
@@ -16,6 +16,7 @@ export function requestDates(r: Pick<RequestItem, "fromDate" | "toDate">) {
 /** Dòng phụ theo loại: buổi (nghỉ / WFH), nơi đến (công tác), giờ đề nghị (bù công). */
 function detailOf(r: RequestItem, timeZone: string) {
   if (r.kind === "TRIP") return r.destination ? `Đến: ${r.destination}` : null
+  if (r.kind === "OFFDAY") return r.offdayMode ? OFFDAY_MODE_LABEL[r.offdayMode] : null
   if (r.kind === "CORRECTION") {
     const parts = [r.requestedInAt && `vào ${localTime(r.requestedInAt, timeZone)}`, r.requestedOutAt && `ra ${localTime(r.requestedOutAt, timeZone)}`]
     return `Đề nghị ${parts.filter(Boolean).join(" · ")}`

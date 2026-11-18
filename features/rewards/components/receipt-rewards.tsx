@@ -47,7 +47,7 @@ export function ReceiptRewards({
   kind: "IN" | "OUT"
   workday: boolean
   rewards: DayRewards
-  streak: Pick<StreakView, "current" | "started" | "startDays" | "next" | "brokeToday">
+  streak: Pick<StreakView, "current" | "started" | "startDays" | "next" | "brokeToday"> & Partial<Pick<StreakView, "frozeToday">>
 }) {
   const { box, overtime, milestones } = rewards
 
@@ -93,6 +93,9 @@ export function ReceiptRewards({
         </p>
       )}
       {kind === "OUT" && streak.brokeToday && <p className="text-sm text-muted-foreground">Không sao, mai bắt đầu chuỗi mới nhé!</p>}
+      {kind === "OUT" && streak.frozeToday && (
+        <p className="text-sm text-muted-foreground">❄️ Chuỗi được đóng băng hôm nay — vẫn giữ {streak.current} ngày (1 lần mỗi tháng).</p>
+      )}
     </div>
   )
 }

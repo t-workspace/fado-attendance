@@ -7,12 +7,13 @@ import { writeAudit } from "@/lib/audit"
 import type { db } from "@/lib/db"
 import { AppError } from "@/lib/errors"
 import { PAGE_SIZE, paged, pageWindow, type Paged } from "@/lib/pagination"
-import type { LeaveType, RequestStatus } from "@/lib/generated/prisma/client"
+import type { LeaveType, OffdayMode, RequestStatus } from "@/lib/generated/prisma/client"
 import { assertNotSelf } from "@/lib/rbac"
 import { localDate, startOfLocalDay } from "@/lib/time"
 import { lockUser, type Tx } from "@/lib/transaction"
 import {
   correctionError,
+  offdayError,
   parseHm,
   rangeError,
   requestsOverlap,
@@ -25,7 +26,7 @@ import { formatYmd } from "@/features/attendance/engine/workday"
 
 /**
  * MOD-03 — đơn nghỉ phép (FR-033, BR-025, M9-01), làm việc tại nhà (BR-033, M9-07), công tác (FR-034, BR-026, M9-02),
- * bù công (FR-025, BR-022, M7-01) + khung chung: hủy (API-032), quản lý trực tiếp duyệt / từ chối (API-033, BR-034, BR-001, BR-027),
+ * bù công (FR-025, BR-022, M7-01), làm ngày nghỉ (FR-052, BR-038, M14-04) + khung chung: hủy (API-032), quản lý trực tiếp duyệt / từ chối (API-033, BR-034, BR-001, BR-027),
  * hàng chờ (API-034), đơn của tôi (API-035). Mỗi hàm ghi chạy trong transaction do action mở; công / chuỗi tự tính lại
  * khi đọc (ADR-007), mốc chuỗi trả ngay khi duyệt (FR-016).
  */
@@ -45,9 +46,11 @@ function dateRange(from: string, to: string): string[] {
   return out
 }
 
-export const KIND_LABEL: Record<RequestKind, string> = { LEAVE: "Nghỉ phép", WFH: "Làm việc tại nhà", TRIP: "Công tác", CORRECTION: "Bù công" }
+export const KIND_LABEL: Record<RequestKind, string> = {
+  LEAVE: "Nghỉ phép", WFH: "Làm việc tại nhà", TRIP: "Công tác", CORRECTION: "Bù công", OFFDAY: "Làm ngày nghỉ",
+}
 const AUDIT_TYPE: Record<RequestKind, string> = {
-  LEAVE: "leave_request", WFH: "wfh_request", TRIP: "business_trip_request", CORRECTION: "correction_request",
+  LEAVE: "leave_request", WFH: "wfh_request", TRIP: "business_trip_request", CORRECTION: "correction_request", OFFDAY: "offday_work_request",
 }
 export const auditTypeOf = (kind: RequestKind) => AUDIT_TYPE[kind]
 
@@ -59,7 +62,7 @@ type Delegate = {
   count(a: { where: object }): Promise<number>
 }
 const model = (c: Client, kind: RequestKind) =>
-  ({ LEAVE: c.leaveRequest, WFH: c.wfhRequest, TRIP: c.businessTripRequest, CORRECTION: c.correctionRequest })[kind] as unknown as Delegate
+  ({ LEAVE: c.leaveRequest, WFH: c.wfhRequest, TRIP: c.businessTripRequest, CORRECTION: c.correctionRequest, OFFDAY: c.offdayWorkRequest })[kind] as unknown as Delegate
 const STATUS_SELECT = { id: true, userId: true, status: true } as const
 
 /**
@@ -72,11 +75,13 @@ export function assertPeriodOpen(firstDate: string, today: string, verb: string)
   }
 }
 
-/** Ngày đầu của đơn (nghỉ / WFH / công tác: từ ngày; bù công: ngày cần bù). */
+/** Ngày đầu của đơn (nghỉ / WFH / công tác: từ ngày; bù công, làm ngày nghỉ: ngày đó). */
 async function firstDateOf(client: Client, kind: RequestKind, id: string): Promise<string> {
   const where = { where: { id }, select: { fromDate: true } } as const
   const d =
-    kind === "CORRECTION"
+    kind === "OFFDAY"
+      ? (await client.offdayWorkRequest.findUnique({ where: { id }, select: { workDate: true } }))?.workDate
+      : kind === "CORRECTION"
       ? (await client.correctionRequest.findUnique({ where: { id }, select: { workDate: true } }))?.workDate
       : kind === "LEAVE"
         ? (await client.leaveRequest.findUnique(where))?.fromDate
@@ -98,8 +103,10 @@ export type SubmitInput = {
   /** Công tác */
   destination?: string
   purpose?: string
-  /** Bù công: ngày cần bù + giờ "HH:mm" giờ VN */
+  /** Bù công / làm ngày nghỉ: ngày đó; bù công kèm giờ "HH:mm" giờ VN */
   workDate?: string
+  /** Làm ngày nghỉ: tính công theo buổi / tăng ca (BR-038) */
+  mode?: OffdayMode
   inTime?: string | null
   outTime?: string | null
   idempotencyKey?: string
@@ -133,7 +140,7 @@ function atLocal(ymd: string, hm: string, timeZone: string): Date {
 }
 
 /** Kiểm dữ liệu theo loại đơn (trước khi khoá). Trả dữ liệu đã chuẩn hoá. */
-async function validate(tx: Tx, input: SubmitInput, today: string, opts: Required<Options>) {
+async function validate(tx: Tx, input: SubmitInput, today: string, opts: Required<Options>, userId: string) {
   const reason = (input.reason ?? "").trim()
   if (input.kind === "CORRECTION") {
     if (!reason) throw invalid("Vui lòng nhập lý do")
@@ -141,7 +148,12 @@ async function validate(tx: Tx, input: SubmitInput, today: string, opts: Require
     const from = workDate && workDate < today ? workDate : today
     const calendar = /^\d{4}-\d{2}-\d{2}$/.test(workDate) ? await calendarMap(tx, from, today) : new Map()
     const rules = await rulesFor(tx, isYmd(workDate) ? workDate : today) // M12-02 — khung chấm của ngày cần bù
+    // BR-038 — ngày nghỉ có đơn làm ngày nghỉ (chờ / đã duyệt) được bù công
+    const offday = isYmd(workDate)
+      ? (await tx.offdayWorkRequest.count({ where: { userId, workDate: toDate(workDate), status: { in: ACTIVE } } })) > 0
+      : false
     const err = correctionError({
+      offday,
       workDate, inTime: input.inTime || null, outTime: input.outTime || null, today,
       nowMinute: minuteOfDay(opts.now, opts.timeZone), isWorkday: (d) => isWorkday(d, calendar.get(d) ?? null),
       window: { open: rules.checkOpen, close: rules.checkClose },
@@ -152,6 +164,16 @@ async function validate(tx: Tx, input: SubmitInput, today: string, opts: Require
       inAt: input.inTime ? atLocal(workDate, input.inTime, opts.timeZone) : null,
       outAt: input.outTime ? atLocal(workDate, input.outTime, opts.timeZone) : null,
     }
+  }
+  if (input.kind === "OFFDAY") {
+    if (!reason) throw invalid("Vui lòng nhập lý do / việc cần làm")
+    const workDate = input.workDate ?? ""
+    const mode = input.mode
+    if (mode !== "SHIFT" && mode !== "OVERTIME") throw invalid("Vui lòng chọn cách tính: tính công hoặc tăng ca")
+    const calendar = isYmd(workDate) ? await calendarMap(tx, workDate, workDate) : new Map()
+    const err = offdayError({ workDate, mode, today, calendar: calendar.get(workDate) ?? null })
+    if (err) throw invalid(err)
+    return { kind: "OFFDAY" as const, reason, workDate, mode }
   }
   const kind = input.kind
   const part: DayPart = kind === "TRIP" ? "FULL" : (input.part ?? "FULL")
@@ -172,8 +194,8 @@ async function validate(tx: Tx, input: SubmitInput, today: string, opts: Require
  */
 export async function submitRequest(tx: Tx, actor: Actor, input: SubmitInput, today: string, options: Options = {}) {
   const opts = { now: options.now ?? new Date(), timeZone: options.timeZone ?? DEFAULT_TZ }
-  const v = await validate(tx, input, today, opts)
-  assertPeriodOpen(v.kind === "CORRECTION" ? v.workDate : v.fromDate, today, "tạo")
+  const v = await validate(tx, input, today, opts, actor.id)
+  assertPeriodOpen(v.kind === "CORRECTION" || v.kind === "OFFDAY" ? v.workDate : v.fromDate, today, "tạo")
 
   await lockUser(tx, actor.id)
 
@@ -196,6 +218,15 @@ export async function submitRequest(tx: Tx, actor: Actor, input: SubmitInput, to
       select: { id: true, status: true },
     })
     after = { workDate: v.workDate, requestedInAt: v.inAt?.toISOString() ?? null, requestedOutAt: v.outAt?.toISOString() ?? null, status: "PENDING" }
+  } else if (v.kind === "OFFDAY") {
+    // BR-038 — một đơn chờ / đã duyệt mỗi ngày (unique một phần trong migration chặn lần nữa)
+    const active = await tx.offdayWorkRequest.count({ where: { userId: actor.id, workDate: toDate(v.workDate), status: { in: ACTIVE } } })
+    if (active) throw new AppError("REQUEST_OVERLAP", "Đã có đơn làm ngày nghỉ đang chờ hoặc đã duyệt cho ngày này")
+    row = await tx.offdayWorkRequest.create({
+      data: { userId: actor.id, workDate: toDate(v.workDate), mode: v.mode, reason: v.reason, idempotencyKey },
+      select: { id: true, status: true },
+    })
+    after = { workDate: v.workDate, mode: v.mode, status: "PENDING" }
   } else {
     const calendar = await calendarMap(tx, v.fromDate, v.toDate)
     if (!dateRange(v.fromDate, v.toDate).some((d) => isWorkday(d, calendar.get(d) ?? null))) {
@@ -305,11 +336,16 @@ export async function reviewRequest(
 export async function approvedDayParts(client: Client, userIds: string[], from: string, to: string) {
   const where = { userId: { in: userIds }, status: "APPROVED" as const, fromDate: { lte: toDate(to) }, toDate: { gte: toDate(from) } }
   const select = { userId: true, fromDate: true, toDate: true, part: true } as const
-  const [leaves, wfhs, trips] = await Promise.all([
+  const [leaves, wfhs, trips, offdays] = await Promise.all([
     client.leaveRequest.findMany({ where, select }),
     client.wfhRequest.findMany({ where, select }),
     client.businessTripRequest.findMany({ where, select: { userId: true, fromDate: true, toDate: true } }),
+    client.offdayWorkRequest.findMany({
+      where: { userId: { in: userIds }, status: "APPROVED", workDate: { gte: toDate(from), lte: toDate(to) } },
+      select: { userId: true, workDate: true, mode: true },
+    }),
   ])
+  const offday = new Map<string, OffdayMode>(offdays.map((o) => [`${o.userId}|${toYmd(o.workDate)}`, o.mode]))
   const spread = (rows: { userId: string; fromDate: Date; toDate: Date; part?: DayPart }[]) => {
     const m = new Map<string, DayPart>()
     for (const r of rows) {
@@ -319,7 +355,7 @@ export async function approvedDayParts(client: Client, userIds: string[], from: 
     }
     return m
   }
-  return { leave: spread(leaves), wfh: spread(wfhs), trip: new Set(spread(trips).keys()) }
+  return { leave: spread(leaves), wfh: spread(wfhs), trip: new Set(spread(trips).keys()), offday }
 }
 
 /** Phần ngày WFH đã duyệt của một người vào một ngày (BR-033) — cho kiểm mạng khi chấm. */
@@ -346,6 +382,8 @@ export type RequestItem = {
   /** Bù công: giờ đề nghị */
   requestedInAt: Date | null
   requestedOutAt: Date | null
+  /** Làm ngày nghỉ: tính công / tăng ca (BR-038) */
+  offdayMode: OffdayMode | null
   status: RequestStatus
   reviewNote: string | null
   reviewedAt: Date | null
@@ -365,7 +403,7 @@ type Common = {
 }
 
 const toItem = (kind: RequestKind, r: Common, extra: Partial<RequestItem> & Pick<RequestItem, "fromDate" | "toDate" | "reason">): RequestItem => ({
-  kind, id: r.id, user: r.user, part: "FULL", leaveType: null, destination: null, requestedInAt: null, requestedOutAt: null,
+  kind, id: r.id, user: r.user, part: "FULL", leaveType: null, destination: null, requestedInAt: null, requestedOutAt: null, offdayMode: null,
   status: r.status, reviewNote: r.reviewNote, reviewedAt: r.reviewedAt, reviewedBy: r.reviewedBy?.fullName ?? null, createdAt: r.createdAt,
   ...extra,
 })
@@ -373,13 +411,14 @@ const toItem = (kind: RequestKind, r: Common, extra: Partial<RequestItem> & Pick
 async function listAll(client: Client, where: object, orderBy: "asc" | "desc", take: number, kinds?: RequestKind[]) {
   const want = (k: RequestKind) => !kinds || kinds.includes(k)
   const args = { where, orderBy: { createdAt: orderBy }, take }
-  const [leaves, wfhs, trips, corrections] = await Promise.all([
+  const [leaves, wfhs, trips, corrections, offdays] = await Promise.all([
     want("LEAVE") ? client.leaveRequest.findMany({ ...args, select: { ...COMMON_SELECT, fromDate: true, toDate: true, part: true, reason: true, leaveType: true } }) : [],
     want("WFH") ? client.wfhRequest.findMany({ ...args, select: { ...COMMON_SELECT, fromDate: true, toDate: true, part: true, reason: true } }) : [],
     want("TRIP") ? client.businessTripRequest.findMany({ ...args, select: { ...COMMON_SELECT, fromDate: true, toDate: true, destination: true, purpose: true } }) : [],
     want("CORRECTION")
       ? client.correctionRequest.findMany({ ...args, select: { ...COMMON_SELECT, workDate: true, requestedInAt: true, requestedOutAt: true, reason: true } })
       : [],
+    want("OFFDAY") ? client.offdayWorkRequest.findMany({ ...args, select: { ...COMMON_SELECT, workDate: true, mode: true, reason: true } }) : [],
   ])
   const all = [
     ...leaves.map((r) => toItem("LEAVE", r, { fromDate: toYmd(r.fromDate), toDate: toYmd(r.toDate), part: r.part, reason: r.reason, leaveType: r.leaveType })),
@@ -390,6 +429,7 @@ async function listAll(client: Client, where: object, orderBy: "asc" | "desc", t
         fromDate: toYmd(r.workDate), toDate: toYmd(r.workDate), reason: r.reason, requestedInAt: r.requestedInAt, requestedOutAt: r.requestedOutAt,
       }),
     ),
+    ...offdays.map((r) => toItem("OFFDAY", r, { fromDate: toYmd(r.workDate), toDate: toYmd(r.workDate), reason: r.reason, offdayMode: r.mode })),
   ]
   all.sort((a, b) => (orderBy === "asc" ? +a.createdAt - +b.createdAt : +b.createdAt - +a.createdAt))
   return all.slice(0, take)
@@ -409,7 +449,7 @@ export const listPendingRequests = (client: Client, managerId: string, kinds?: R
 export const listReviewedRequests = (client: Client, managerId: string) =>
   listAll(client, { status: { in: ["APPROVED", "REJECTED"] }, ...team(managerId) }, "desc", 30)
 
-const ALL_KINDS: RequestKind[] = ["LEAVE", "WFH", "TRIP", "CORRECTION"]
+const ALL_KINDS: RequestKind[] = ["LEAVE", "WFH", "TRIP", "CORRECTION", "OFFDAY"]
 
 /**
  * Phân trang trên 4 bảng đơn (quy ước `lib/pagination.ts`): đếm tổng từng bảng, lấy `skip + pageSize` dòng đầu của mỗi bảng theo
@@ -435,7 +475,7 @@ export const pageReviewedRequests = (client: Client, managerId: string, page: nu
 /** Số đơn chờ quản lý này duyệt (menu). */
 export async function countPendingRequests(client: Client, managerId: string) {
   const where = { status: "PENDING" as const, ...team(managerId) }
-  const counts = await Promise.all((["LEAVE", "WFH", "TRIP", "CORRECTION"] as const).map((k) => model(client, k).count({ where })))
+  const counts = await Promise.all(ALL_KINDS.map((k) => model(client, k).count({ where })))
   return counts.reduce((a, b) => a + b, 0)
 }
 

@@ -22,7 +22,7 @@ import {
 import { calendarEntry } from "./calendar"
 import { requestFlags } from "./days"
 import { computeDay, type DayEvent, type DayStatus } from "./engine/compute-day"
-import { checkWindowError, formatDuration, formatHm, minuteOfDay, type WorkRules } from "./engine/work-minutes"
+import { checkWindowError, checkWindowLabel, formatDuration, formatHm, minuteOfDay, type WorkRules } from "./engine/work-minutes"
 import { isWorkday } from "./engine/workday"
 import { matchNetwork } from "./networks"
 import { rulesFor } from "./work-rules"
@@ -31,7 +31,8 @@ import { rulesFor } from "./work-rules"
  * MOD-02 — chấm vào / ra (FR-008, FR-009, FR-010). SYSTEM_DESIGN §2.4 UC-003/UC-004, §4.8 "Chấm vào", "Chấm ra".
  * Trạng thái ngày: `engine/compute-day.ts` (FR-011, M3-02) + lịch `calendar_days` (FR-012, M3-01).
  * Điểm (MOD-04, M4): chấm vào mở hộp (FR-014); chấm ra cập nhật điểm treo, dư công, mốc chuỗi (FR-014 → FR-016) — cùng transaction.
- * M12 (PO 14/11): chỉ chấm trong khung giờ HR cấu hình (mặc định 07:30–20:00); mỗi ngày một lần vào, một lần ra;
+ * M12 (PO 14/11, sửa 18/11): chỉ chấm trong khung giờ HR cấu hình (mặc định 05:00–24:00); mỗi ngày một lần vào, một lần ra
+ * (chấm nhầm → đơn bù công, hoặc HR / Admin gỡ lần chấm — API-067);
  * selfie cả lúc vào và lúc ra (khi bật storage).
  */
 
@@ -154,7 +155,7 @@ export function assertKindAllowed(kind: CheckKind, today: Awaited<ReturnType<typ
   if (kind === "OUT" && today.lastOut) throw E.alreadyOut(today.lastOut.occurred_at, timeZone)
 }
 
-/** M12-04 — chấm chỉ trong khung giờ của hôm nay (mặc định 07:30–20:00). */
+/** M12-04 — chấm chỉ trong khung giờ của hôm nay (mặc định 05:00–24:00 từ 19/11/2026); ngoài khung: "Ngoài thời gian làm việc". */
 async function assertCheckWindow(client: Client, ctx: Pick<CheckContext, "timeZone" | "enforceWindow">) {
   if (ctx.enforceWindow === false) return
   const now = new Date()
@@ -225,17 +226,19 @@ export type CheckReceipt = {
   /** FR-014 → FR-016 — hộp điểm, dư công, mốc chuỗi đạt trong ngày */
   rewards: DayRewards
   /** FR-016 — chuỗi đúng giờ sau lần chấm này */
-  streak: Pick<StreakView, "current" | "started" | "startDays" | "next" | "brokeToday">
+  streak: Pick<StreakView, "current" | "started" | "startDays" | "next" | "brokeToday" | "frozeToday">
   /** true = bấm lặp, trả lại kết quả cũ (idempotency) */
   replay?: boolean
   /** FR-022 — "Đã lưu ảnh" (AC-076) / "Thiếu selfie" (AC-077); không có = chưa bật selfie */
   selfie?: "SAVED" | "MISSING"
-  /** M12-03 — chấm vào ngày làm việc: sau giờ vào (đi muộn) / sau hạn vào muộn (tối đa ½ công) */
+  /** Chấm vào ngày làm việc: vào sau giờ bắt đầu buổi (đi muộn) — chỉ đánh dấu, không trừ công (quy tắc v3) */
   late?: boolean
-  tooLate?: boolean
-  /** "08:30", "10:15" — để biên nhận nói rõ mốc */
-  workStart?: string
-  lateLimit?: string
+  lateMinutes?: number
+  /** Chấm ra (v3): ra trước giờ kết thúc buổi cuối có mặt — chỉ đánh dấu, không trừ công */
+  early?: boolean
+  earlyMinutes?: number
+  /** BR-038 — ngày nghỉ: có đơn làm ngày nghỉ đã duyệt (tính công / tăng ca) */
+  offday?: "SHIFT" | "OVERTIME" | null
 }
 
 async function receiptOf(client: Client, eventId: string, userId: string, timeZone: string, replay = false): Promise<CheckReceipt> {
@@ -255,13 +258,15 @@ async function receiptOf(client: Client, eventId: string, userId: string, timeZo
     eventId, kind: ev.kind, at: ev.occurredAt.toISOString(), time: localTime(ev.occurredAt, timeZone),
     source: ev.source as CheckReceipt["source"], workday: isWorkday(date, calendar),
     greeting: "", rewards,
-    streak: { current: streak.current, started: streak.started, startDays: streak.startDays, next: streak.next, brokeToday: streak.brokeToday },
+    streak: { current: streak.current, started: streak.started, startDays: streak.startDays, next: streak.next, brokeToday: streak.brokeToday, frozeToday: streak.frozeToday },
     ...(calendar ? { calendarName: calendar.name } : {}), ...(replay ? { replay } : {}),
     ...(ev.selfie ? { selfie: "SAVED" as const } : ev.selfieMissing ? { selfie: "MISSING" as const } : {}),
   }
+  const flags = await dayRequestFlags(client, userId, date)
+  if (!r.workday) r.offday = flags.offday
   if (ev.kind === "IN" && r.workday) {
-    const inMin = minuteOfDay(ev.occurredAt, timeZone)
-    Object.assign(r, { late: inMin > rules.workStart, tooLate: inMin > rules.lateLimit, workStart: formatHm(rules.workStart), lateLimit: formatHm(rules.lateLimit) })
+    const day = computeDay({ date, today: date, timeZone, calendar, rules, ...flags, events: [{ kind: "IN", occurredAt: ev.occurredAt, source: ev.source }] })
+    Object.assign(r, { late: day.late, lateMinutes: day.lateMinutes })
   }
   if (ev.kind === "OUT") {
     // Trạng thái ngày tính với lần ra này là lần ra cuối (FR-011, BR-006). Không lọc theo giờ: Postgres lưu micro-giây, Date chỉ mili-giây
@@ -270,11 +275,11 @@ async function receiptOf(client: Client, eventId: string, userId: string, timeZo
       select: { kind: true, occurredAt: true, source: true },
     })
     const events = [...ins, { kind: ev.kind, occurredAt: ev.occurredAt, source: ev.source }]
-    const day = computeDay({ date, today: date, timeZone, calendar, events, rules, ...(await dayRequestFlags(client, userId, date)) })
+    const day = computeDay({ date, today: date, timeZone, calendar, events, rules, ...flags })
     if (day.inAt) {
       Object.assign(r, {
         inTime: localTime(day.inAt, timeZone), workMinutes: day.workMinutes ?? 0, after20h: day.after20h,
-        dayStatus: day.status, credit: day.credit,
+        dayStatus: day.status, credit: day.credit, early: day.early, earlyMinutes: day.earlyMinutes,
       })
     }
   }
@@ -390,10 +395,21 @@ export function isOneOutPerDayViolation(e: unknown) {
 }
 
 /** Mốc giờ hôm nay cho SCR-002 (gợi ý trước khi bấm; server vẫn kiểm lại). */
-export type TodayRules = { checkOpen: string; checkClose: string; workStart: string; workEnd: string; lateLimit: string; lunch: string }
+export type TodayRules = {
+  checkOpen: string
+  checkClose: string
+  /** "05:00–24:00" — khung chấm hiển thị */
+  window: string
+  workStart: string
+  workEnd: string
+  lunchStart: string
+  lunchEnd: string
+  lunch: string
+}
 const todayRulesView = (r: WorkRules): TodayRules => ({
-  checkOpen: formatHm(r.checkOpen), checkClose: formatHm(r.checkClose), workStart: formatHm(r.workStart), workEnd: formatHm(r.workEnd),
-  lateLimit: formatHm(r.lateLimit), lunch: `${formatHm(r.lunchStart)}–${formatHm(r.lunchEnd)}`,
+  checkOpen: formatHm(r.checkOpen), checkClose: formatHm(r.checkClose), window: checkWindowLabel(r),
+  workStart: formatHm(r.workStart), workEnd: formatHm(r.workEnd), lunchStart: formatHm(r.lunchStart), lunchEnd: formatHm(r.lunchEnd),
+  lunch: `${formatHm(r.lunchStart)}–${formatHm(r.lunchEnd)}`,
 })
 
 /** API-017 getTodayStatus — dữ liệu cho SCR-002. */
@@ -437,6 +453,8 @@ export async function getTodayStatus(client: typeof db, userId: string, timeZone
     pendingDevice: pending ? { label: pending.label, registeredAt: pending.createdAt } : null,
     /** BR-033 — phần ngày WFH đã duyệt hôm nay (null = không WFH) */
     wfh: flags.wfh,
+    /** BR-038 — đơn làm ngày nghỉ đã duyệt hôm nay (tính công / tăng ca) */
+    offday: flags.offday,
     /** Đơn cả ngày đã duyệt hôm nay → không có nút Chấm ("đi công tác" / "làm việc tại nhà" / "nghỉ phép") */
     requestDay: requestDayOf(flags),
     /** FR-014 — hộp / điểm hôm nay; FR-016 — chuỗi + dải T2–T7 */

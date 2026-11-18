@@ -17,7 +17,7 @@ const fail = (e: unknown): FieldResult<never> =>
 const invalid = (): FieldResult<never> => ({ ok: false, error: { code: "VALIDATION_ERROR", message: "Dữ liệu không hợp lệ" } })
 
 function revalidate() {
-  for (const p of ["/hr/employees", "/hr/organization", "/team/requests", "/requests", "/hr/timesheet", "/me", "/me/device", "/hr/devices"]) revalidatePath(p)
+  for (const p of ["/", "/hr/employees", "/hr/organization", "/team/requests", "/requests", "/hr/timesheet", "/me", "/me/device", "/hr/devices"]) revalidatePath(p)
 }
 
 const uuid = z.string().uuid()
@@ -28,6 +28,7 @@ const employeeSchema = z.object({
   positionId: uuid.nullable(),
   managerId: uuid.nullable(),
   employeeCode: z.string().max(100).nullable(),
+  attendanceExempt: z.boolean().optional(),
   complete: z.boolean().optional(),
 })
 

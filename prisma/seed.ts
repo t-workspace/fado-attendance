@@ -7,13 +7,18 @@ import { PrismaClient, type Role } from "../lib/generated/prisma/client"
  * Tài khoản Fado SSO thật nhận vai trò qua ADMIN_EMAILS / HR_EMAILS / SOLACE_EMAILS trong .env.
  *
  * Vai trò (quyền — Admin gán) ≠ vị trí (chức danh) ≠ manager (người duyệt đơn). "Quản lý Thử" không có vai trò nào, quyền duyệt đơn
- * đến từ việc có người báo cáo. BOD không chấm công vì có vai trò BOD (trigger). "Nhân viên Mới" chưa onboarding để thử SCR-024.
+ * đến từ việc có người báo cáo. "BOD Thử" được HR đánh dấu Miễn chấm công (ADR-016 sửa 18/11/2026 — không còn đi theo vai trò).
+ * "Nhân viên Mới" chưa onboarding để thử SCR-024.
  */
 const db = new PrismaClient({ adapter: new PrismaPg({ connectionString: process.env.DATABASE_URL! }) })
 
-type SeedUser = { key: string; email: string; fullName: string; roles: Role[]; position?: string; manager?: string; department?: string; onboarded?: boolean }
+type SeedUser = {
+  key: string; email: string; fullName: string; roles: Role[]; position?: string; manager?: string; department?: string; onboarded?: boolean
+  /** Miễn chấm công (HR bật ở SCR-024) */
+  exempt?: boolean
+}
 const users: SeedUser[] = [
-  { key: "bod", email: "bod.thu@example.test", fullName: "BOD Thử", roles: ["BOD"], position: "Quản lý", department: "Ban giám đốc" },
+  { key: "bod", email: "bod.thu@example.test", fullName: "BOD Thử", roles: ["BOD"], position: "Quản lý", department: "Ban giám đốc", exempt: true },
   { key: "manager", email: "quanly.thu@example.test", fullName: "Quản lý Thử", roles: [], position: "Quản lý", manager: "bod", department: "Vận hành" },
   { key: "employee", email: "nhanvien.thu@example.test", fullName: "Nhân viên Thử", roles: [], position: "Nhân viên", manager: "manager", department: "Vận hành" },
   { key: "employee2", email: "khongmay.thu@example.test", fullName: "Nhân viên Thử 2", roles: [], position: "Nhân viên", manager: "manager", department: "Vận hành" },
@@ -41,6 +46,7 @@ async function main() {
       positionId: position?.id ?? null,
       managerId: u.manager ? (ids.get(u.manager) ?? null) : null,
       onboardedAt: onboarded ? new Date() : null,
+      attendanceExempt: !!u.exempt,
     }
     const user = await db.user.upsert({
       where: { ssoSubject: `dev:${u.key}` },
@@ -50,7 +56,7 @@ async function main() {
     // Giữ mốc onboarding cũ nếu đã có; bổ sung khi chưa có
     if (onboarded && !user.onboardedAt) await db.user.update({ where: { id: user.id }, data: { onboardedAt: new Date() } })
     ids.set(u.key, user.id)
-    // Vai trò đúng như danh sách (gỡ vai trò thừa — VD BOD của bản seed cũ); trigger tự đặt attendance_exempt theo BOD
+    // Vai trò đúng như danh sách (gỡ vai trò thừa — VD BOD của bản seed cũ)
     await db.userRole.deleteMany({ where: { userId: user.id, role: { notIn: u.roles } } })
     for (const role of u.roles) {
       await db.userRole.upsert({ where: { userId_role: { userId: user.id, role } }, update: {}, create: { userId: user.id, role } })

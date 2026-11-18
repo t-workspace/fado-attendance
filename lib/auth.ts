@@ -21,6 +21,7 @@ export const getCurrentUser = cache(async (): Promise<SessionUser | null> => {
     id: user.id,
     email: user.email,
     fullName: user.fullName,
+    attendanceExempt: user.attendanceExempt,
     // MANAGER suy ra từ tuyến báo cáo (ADR-015): HR gán / gỡ quản lý có hiệu lực ngay ở request kế tiếp
     roles: ["EMPLOYEE", ...user.roles.map((r) => r.role as AppRole), ...(user._count.reports > 0 ? (["MANAGER"] as const) : [])],
   }

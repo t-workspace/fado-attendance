@@ -10,7 +10,8 @@ import { lockUser, type Tx } from "@/lib/transaction"
  * MOD-00 — onboarding nhân viên (FR-048, UC-023; SCR-024, SCR-025; API-057 → API-064; PER-022). PO 16/11/2026:
  * nhân viên đăng nhập SSO lần đầu → "Chờ onboarding"; HR gán công ty, phòng ban, vị trí, manager, mã NV rồi bấm
  * "Hoàn tất onboarding" (BR-035) → mới đăng ký thiết bị được. Vai trò (quyền) do Admin gán ở SCR-018; vị trí chỉ là chức danh;
- * manager = người duyệt đơn (BR-034, ADR-015). "Không chấm công" đi theo vai trò BOD (ADR-016), không sửa ở đây.
+ * manager = người duyệt đơn (BR-034, ADR-015). "Miễn chấm công" HR bật ở đây cho từng người (ADR-016 sửa 18/11/2026 —
+ * không còn đi theo vai trò BOD): người được miễn không chấm, không điểm, không vào bảng công / hạng / vinh danh.
  */
 
 type Client = Tx | typeof db
@@ -22,6 +23,8 @@ export type EmployeeRow = {
   email: string
   employeeCode: string | null
   isBod: boolean
+  /** Miễn chấm công (HR bật) */
+  attendanceExempt: boolean
   companyId: string | null
   departmentId: string | null
   positionId: string | null
@@ -38,7 +41,7 @@ export async function listEmployees(client: Client): Promise<EmployeeRow[]> {
     // không cắt cứng — SCR-024 phân trang (lib/pagination.ts)
     select: {
       id: true, fullName: true, email: true, employeeCode: true, companyId: true, departmentId: true, positionId: true, managerId: true,
-      onboardedAt: true, roles: { where: { role: "BOD" }, select: { role: true } },
+      onboardedAt: true, attendanceExempt: true, roles: { where: { role: "BOD" }, select: { role: true } },
       _count: { select: { reports: true, devices: { where: { status: { in: ["ACTIVE", "PENDING"] } } } } },
     },
   })
@@ -91,6 +94,8 @@ export type UpdateEmployeeInput = {
   positionId: string | null
   managerId: string | null
   employeeCode: string | null
+  /** Miễn chấm công (ADR-016 sửa 18/11/2026); không truyền = giữ nguyên */
+  attendanceExempt?: boolean
   /** true = bấm "Hoàn tất onboarding" (người chưa onboarding) */
   complete?: boolean
 }
@@ -116,12 +121,13 @@ export async function updateEmployee(tx: Tx, actor: Actor, input: UpdateEmployee
   const before = await tx.user.findUnique({
     where: { id: input.userId },
     select: {
-      companyId: true, departmentId: true, positionId: true, managerId: true, employeeCode: true, onboardedAt: true,
+      companyId: true, departmentId: true, positionId: true, managerId: true, employeeCode: true, onboardedAt: true, attendanceExempt: true,
       roles: { where: { role: "BOD" }, select: { role: true } },
     },
   })
   if (!before) throw new AppError("NOT_FOUND", "Không tìm thấy nhân viên")
   const isBod = before.roles.length > 0
+  const attendanceExempt = input.attendanceExempt ?? before.attendanceExempt
 
   const employeeCode = input.employeeCode?.trim() || null
   if (employeeCode && employeeCode.length > 30) throw new FieldError("employeeCode", "Mã nhân viên tối đa 30 ký tự")
@@ -143,14 +149,19 @@ export async function updateEmployee(tx: Tx, actor: Actor, input: UpdateEmployee
     if (!input.companyId) throw new FieldError("companyId", "Vui lòng chọn công ty")
     if (!input.departmentId) throw new FieldError("departmentId", "Vui lòng chọn phòng ban")
     if (!input.positionId) throw new FieldError("positionId", "Vui lòng chọn vị trí")
-    if (!input.managerId && !isBod) throw new FieldError("managerId", "Vui lòng chọn manager (người duyệt đơn)")
+    // BOD / người miễn chấm công được trống manager (không có đơn công cần duyệt)
+    if (!input.managerId && !isBod && !attendanceExempt) throw new FieldError("managerId", "Vui lòng chọn manager (người duyệt đơn)")
   }
 
   const data = {
     companyId: input.companyId, departmentId: input.departmentId, positionId: input.positionId, managerId: input.managerId, employeeCode,
+    attendanceExempt,
     ...(!before.onboardedAt && input.complete ? { onboardedAt: new Date(), onboardedById: actor.id } : {}),
   }
-  const prev = { companyId: before.companyId, departmentId: before.departmentId, positionId: before.positionId, managerId: before.managerId, employeeCode: before.employeeCode }
+  const prev = {
+    companyId: before.companyId, departmentId: before.departmentId, positionId: before.positionId, managerId: before.managerId,
+    employeeCode: before.employeeCode, attendanceExempt: before.attendanceExempt,
+  }
   const onboardedAt = before.onboardedAt
   const changed = (Object.keys(prev) as (keyof typeof prev)[]).some((k) => data[k] !== prev[k]) || "onboardedAt" in data
   if (!changed) return { onboarded: !!onboardedAt }
@@ -163,7 +174,7 @@ export async function updateEmployee(tx: Tx, actor: Actor, input: UpdateEmployee
   }
   await writeAudit(tx, {
     actorId: actor.id, action: "onboardedAt" in data ? "user.onboard" : "user.employee", targetType: "user", targetId: input.userId,
-    before: prev, after: { companyId: data.companyId, departmentId: data.departmentId, positionId: data.positionId, managerId: data.managerId, employeeCode },
+    before: prev, after: { companyId: data.companyId, departmentId: data.departmentId, positionId: data.positionId, managerId: data.managerId, employeeCode, attendanceExempt },
   })
   return { onboarded: onboarding }
 }

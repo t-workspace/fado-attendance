@@ -1,17 +1,18 @@
 /**
  * MOD-03 — quy tắc thuần của đơn: nghỉ phép (BR-025), làm việc tại nhà (BR-033, PO 14/11/2026), công tác (BR-026),
- * bù công (BR-022). Ngày là "YYYY-MM-DD" giờ VN (BR-031). Không gọi database — test được độc lập.
+ * bù công (BR-022), làm ngày nghỉ (BR-038, PO 18/11/2026). Ngày là "YYYY-MM-DD" giờ VN (BR-031). Không gọi database — test được độc lập.
  */
 import { DAY_END, DAY_START, formatHm } from "@/features/attendance/engine/work-minutes"
-import { addDays, isYmd } from "@/features/attendance/engine/workday"
+import { addDays, isWorkday, isYmd, type CalendarEntry } from "@/features/attendance/engine/workday"
 
 export type DayPart = "FULL" | "AM" | "PM"
 /** Đơn theo khoảng ngày (có kiểm trùng chéo) */
 export type RangeKind = "LEAVE" | "WFH" | "TRIP"
-export type RequestKind = RangeKind | "CORRECTION"
+/** OFFDAY — đơn làm ngày nghỉ (Chủ nhật / lễ / nghỉ bù), một ngày (BR-038) */
+export type RequestKind = RangeKind | "CORRECTION" | "OFFDAY"
 
-export const REQUEST_KINDS = ["LEAVE", "WFH", "TRIP", "CORRECTION"] as const satisfies readonly RequestKind[]
-export const isRangeKind = (k: RequestKind): k is RangeKind => k !== "CORRECTION"
+export const REQUEST_KINDS = ["LEAVE", "WFH", "TRIP", "CORRECTION", "OFFDAY"] as const satisfies readonly RequestKind[]
+export const isRangeKind = (k: RequestKind): k is RangeKind => k !== "CORRECTION" && k !== "OFFDAY"
 
 /** Một đơn tối đa 31 ngày (CHECK trong migration). */
 export const MAX_RANGE_DAYS = 31
@@ -79,15 +80,33 @@ export type CorrectionInput = {
   /** Phút hiện tại trong ngày (giờ VN) — không bù giờ chưa tới */
   nowMinute: number
   isWorkday: (ymd: string) => boolean
-  /** Khung chấm của ngày cần bù (M12-02 — HR cấu hình); thiếu → 07:30–20:00 */
+  /** BR-038 — ngày nghỉ có đơn làm ngày nghỉ đang chờ / đã duyệt: được bù công như ngày làm việc */
+  offday?: boolean
+  /** Khung chấm của ngày cần bù (M12-02 — HR cấu hình); thiếu → khung mặc định (05:00–23:59 từ 19/11/2026) */
   window?: { open: number; close: number }
+}
+
+export type OffdayInput = { workDate: string; mode: "SHIFT" | "OVERTIME"; today: string; calendar?: CalendarEntry | null }
+
+/**
+ * BR-038 — kiểm đơn làm ngày nghỉ: chỉ ngày không làm việc (Chủ nhật, lễ, nghỉ bù); tạo trước tối đa 90 ngày hoặc báo sau
+ * tối đa 30 ngày (như đơn nghỉ). Ngày lễ / nghỉ bù đã là 1 công theo luật → chỉ chọn Tăng ca. `null` = hợp lệ.
+ */
+export function offdayError(i: OffdayInput): string | null {
+  if (!isYmd(i.workDate)) return "Ngày không hợp lệ"
+  if (isWorkday(i.workDate, i.calendar ?? null)) return "Ngày đã chọn là ngày làm việc — đơn này chỉ cho Chủ nhật, ngày lễ, nghỉ bù"
+  if (i.workDate > addDays(i.today, AHEAD_DAYS)) return `Chỉ tạo đơn trước tối đa ${AHEAD_DAYS} ngày`
+  if (i.workDate < addDays(i.today, -LEAVE_BACKDATE_DAYS)) return `Đơn chỉ tạo lùi tối đa ${LEAVE_BACKDATE_DAYS} ngày`
+  const holiday = i.calendar?.kind === "HOLIDAY" || i.calendar?.kind === "COMPENSATORY_OFF"
+  if (holiday && i.mode === "SHIFT") return "Ngày lễ / nghỉ bù đã được tính 1 công — chọn Tăng ca"
+  return null
 }
 
 /** BR-022 — kiểm đơn bù công. Trả câu lỗi tiếng Việt, `null` = hợp lệ. */
 export function correctionError(c: CorrectionInput): string | null {
   if (!isYmd(c.workDate)) return "Ngày cần bù không hợp lệ"
   if (c.workDate > c.today) return "Không bù công cho ngày chưa tới"
-  if (!c.isWorkday(c.workDate)) return "Ngày cần bù không phải ngày làm việc"
+  if (!c.isWorkday(c.workDate) && !c.offday) return "Ngày cần bù không phải ngày làm việc (đi làm ngày nghỉ thì tạo đơn Làm ngày nghỉ trước)"
   if (workdaysAfter(c.workDate, c.today, c.isWorkday) > CORRECTION_DEADLINE_WORKDAYS) return "Đã quá 3 ngày làm việc"
   const inMin = c.inTime ? parseHm(c.inTime) : null
   const outMin = c.outTime ? parseHm(c.outTime) : null

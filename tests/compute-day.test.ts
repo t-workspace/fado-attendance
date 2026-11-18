@@ -140,7 +140,8 @@ describe("FR-012 lịch làm việc (BR-009)", () => {
       date: sat, today: AFTER, timeZone: TZ, calendar: { kind: "MAKEUP_WORKDAY", name: "Làm bù" },
       events: [ev("IN", sat, "08:20"), ev("OUT", sat, "17:30")],
     })
-    expect(d).toMatchObject({ workday: true, status: "ON_TIME", credit: 1, workMinutes: 490 })
+    // Quy tắc v3 (từ 19/11/2026): phút làm tính từ giờ vào 08:30 — đến sớm 08:20 không cộng 10 phút
+    expect(d).toMatchObject({ workday: true, status: "ON_TIME", credit: 1, workMinutes: 480 })
   })
 
   it("AC-038 Chủ nhật không phải ngày làm bù, chấm vào 09:00 → ghi nhận, 0 công", () => {

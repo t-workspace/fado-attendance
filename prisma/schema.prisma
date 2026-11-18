@@ -36,7 +36,8 @@ model User {
   fullName             String                @map("full_name")
   /// Mã nhân viên cho Excel bảng công — Q-25
   employeeCode         String?               @unique @map("employee_code")
-  /// Không chấm công (không hiện nút chấm, không vào bảng công). Không sửa tay: trigger `user_roles_sync_bod` đặt = có vai trò BOD (ADR-016)
+  /// Miễn chấm công — HR bật ở SCR-024 (ADR-016 sửa 18/11/2026: không còn đi theo vai trò BOD). Không chấm, không điểm,
+  /// không vào bảng công / hạng / vinh danh; vẫn dùng các chức năng theo vai trò
   attendanceExempt     Boolean               @default(false) @map("attendance_exempt")
   /// Công ty — HR gán khi onboarding (FR-048). Chỉ để phân loại, lọc / xuất bảng công; giờ làm, IP, lịch lễ dùng chung
   companyId            String?               @map("company_id") @db.Uuid
@@ -87,6 +88,8 @@ model User {
   reviewedTrips        BusinessTripRequest[] @relation("TripReviewer")
   correctionRequests   CorrectionRequest[]   @relation("CorrectionOwner")
   reviewedCorrections  CorrectionRequest[]   @relation("CorrectionReviewer")
+  offdayRequests       OffdayWorkRequest[]   @relation("OffdayOwner")
+  reviewedOffdays      OffdayWorkRequest[]   @relation("OffdayReviewer")
   createdIncidents     Incident[]            @relation("IncidentCreator")
   createdWorkSchedules WorkSchedule[]        @relation("WorkScheduleCreator")
   redemptions          Redemption[]          @relation("RedemptionOwner")
@@ -533,17 +536,17 @@ model MonthlyTier {
 model WorkSchedule {
   id            String   @id @default(uuid()) @db.Uuid
   effectiveFrom DateTime @unique @map("effective_from") @db.Date
-  /// Mở chấm (chấm sớm hơn bị chặn; phút làm tính từ đây)
+  /// Mở chấm (chấm sớm hơn bị chặn — "Ngoài thời gian làm việc"). Từ 19/11/2026 mặc định 05:00; phút làm tính từ giờ vào
   checkOpen     Int      @map("check_open") @db.SmallInt
   /// Giờ vào theo quy định (vào ≤ mốc này là Đúng giờ)
   workStart     Int      @map("work_start") @db.SmallInt
-  /// Hạn vào muộn (sau mốc này tối đa ½ công)
+  /// Hạn vào muộn — chỉ dùng cho ngày trước 19/11/2026 (quy tắc v3 bỏ mốc này — BR-008 sửa 18/11); bộ mới lưu = lunch_start
   lateLimit     Int      @map("late_limit") @db.SmallInt
   lunchStart    Int      @map("lunch_start") @db.SmallInt
   lunchEnd      Int      @map("lunch_end") @db.SmallInt
   /// Giờ về theo quy định
   workEnd       Int      @map("work_end") @db.SmallInt
-  /// Đóng chấm (chấm muộn hơn bị chặn; phút làm tính tới đây)
+  /// Đóng chấm (chấm muộn hơn bị chặn; phút làm tính tới đây). Từ 19/11/2026 mặc định 23:59 (hết ngày)
   checkClose    Int      @map("check_close") @db.SmallInt
   note          String?
   createdById   String?  @map("created_by_id") @db.Uuid
@@ -727,6 +730,39 @@ model CorrectionRequest {
   @@index([status, createdAt])
   @@index([userId, status])
   @@map("correction_requests")
+}
+
+/// Cách tính một ngày đi làm vào ngày nghỉ (BR-038, PO 18/11/2026): tính công theo buổi như ngày làm việc (làm theo ca,
+/// đổi ngày nghỉ) hoặc tăng ca (ghi số giờ làm thực để tính lương tăng ca).
+enum OffdayMode {
+  SHIFT
+  OVERTIME
+
+  @@map("offday_mode")
+}
+
+/// Đơn làm ngày nghỉ — FR-052, BR-038 (M14-04). Một ngày Chủ nhật / lễ / nghỉ bù; quản lý trực tiếp duyệt (BR-034).
+/// Có đơn đã duyệt thì lần chấm của ngày đó mới được tính (công theo buổi hoặc giờ tăng ca). CHECK + unique một phần
+/// (một đơn chờ / đã duyệt mỗi người mỗi ngày) viết SQL trong migration.
+model OffdayWorkRequest {
+  id             String        @id @default(uuid()) @db.Uuid
+  userId         String        @map("user_id") @db.Uuid
+  user           User          @relation("OffdayOwner", fields: [userId], references: [id], onDelete: Restrict)
+  workDate       DateTime      @map("work_date") @db.Date
+  mode           OffdayMode
+  reason         String
+  status         RequestStatus @default(PENDING)
+  reviewedById   String?       @map("reviewed_by_id") @db.Uuid
+  reviewedBy     User?         @relation("OffdayReviewer", fields: [reviewedById], references: [id], onDelete: Restrict)
+  reviewedAt     DateTime?     @map("reviewed_at") @db.Timestamptz(6)
+  reviewNote     String?       @map("review_note")
+  idempotencyKey String?       @unique @map("idempotency_key")
+  createdAt      DateTime      @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt      DateTime      @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@index([status, createdAt])
+  @@index([userId, status])
+  @@map("offday_work_requests")
 }
 
 /// Phạm vi sự cố — FR-028.

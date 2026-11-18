@@ -7,11 +7,13 @@ import { FULL_DAY_MINUTES, type DayResult } from "./compute-day"
 import { addDays, isYmd, monthEnd, monthStart } from "./workday"
 
 export type MonthSummary = {
-  /** Tổng công (X, M = 1; ½, P½ làm = 0,5; CT = 1; L = 1; P, V = 0) */
+  /** Tổng công (X, M = 1; ½, P½ làm = 0,5; CT = 1; L = 1; LC theo buổi; P, V = 0) */
   credit: number
   /** Ngày phép (P = 1, P½ = 0,5) */
   leaveDays: number
   lateCount: number
+  /** Số lần về sớm (quy tắc v3 — từ 19/11/2026) */
+  earlyCount: number
   /** Tổng phút thiếu so với 480 của các ngày có vào + ra (không tính ngày nửa phép) */
   missingMinutes: number
   /** Tổng phút làm vượt 480 */
@@ -20,11 +22,15 @@ export type MonthSummary = {
   incidentCount: number
   tripDays: number
   absentDays: number
+  /** BR-038 — ngày nghỉ đi làm có đơn "tính công" (LC) — công đã cộng vào `credit` */
+  offdayShiftDays: number
+  /** BR-038 — tổng phút tăng ca ngày nghỉ (TC) để HR tính lương tăng ca */
+  offdayOtMinutes: number
 }
 
 const EMPTY: MonthSummary = {
-  credit: 0, leaveDays: 0, lateCount: 0, missingMinutes: 0, overtimeMinutes: 0,
-  correctionCount: 0, incidentCount: 0, tripDays: 0, absentDays: 0,
+  credit: 0, leaveDays: 0, lateCount: 0, earlyCount: 0, missingMinutes: 0, overtimeMinutes: 0,
+  correctionCount: 0, incidentCount: 0, tripDays: 0, absentDays: 0, offdayShiftDays: 0, offdayOtMinutes: 0,
 }
 
 /**
@@ -41,6 +47,9 @@ export function summarizeMonth(days: (DayResult | null)[], today?: string): Mont
     if (d.status === "TRIP") s.tripDays += 1
     if (d.workday && ["ABSENT", "MISSING_OUT", "SHORT", "NEEDS_REVIEW"].includes(d.status)) s.absentDays += 1
     if (d.workday && d.late && d.inAt && d.status !== "LEAVE_HALF") s.lateCount += 1
+    if (d.workday && d.early && d.status !== "LEAVE_HALF") s.earlyCount += 1
+    if (d.status === "OFFDAY_SHIFT") s.offdayShiftDays += 1
+    s.offdayOtMinutes += d.offdayMinutes
     if (d.workday && d.workMinutes !== null && d.status !== "LEAVE_HALF") {
       s.missingMinutes += d.missingMinutes
       s.overtimeMinutes += Math.max(0, d.workMinutes - FULL_DAY_MINUTES)

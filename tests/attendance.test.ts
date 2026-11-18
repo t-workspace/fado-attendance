@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { formatDuration, workMinutes, workMinutesBetween } from "@/features/attendance/engine/work-minutes"
+import { formatDuration, V2_WORK_RULES, workMinutes, workMinutesBetween } from "@/features/attendance/engine/work-minutes"
 import { clientIpFrom, normalizeIp } from "@/lib/client-ip"
 
 const TZ = "Asia/Ho_Chi_Minh"
@@ -7,11 +7,11 @@ const hm = (h: number, m = 0) => h * 60 + m
 
 describe("BR-007 khung tính công", () => {
   it("vào 07:10, ra 16:30 → 07:30–16:30 − 60 = 480 phút", () => {
-    expect(workMinutesBetween(hm(7, 10), hm(16, 30))).toEqual({ minutes: 480, after20h: false })
+    expect(workMinutesBetween(hm(7, 10), hm(16, 30), V2_WORK_RULES)).toEqual({ minutes: 480, after20h: false })
   })
 
   it("vào 08:30, ra 20:30 → 08:30–20:00 − 60 = 630 phút, cờ ra sau 20:00", () => {
-    expect(workMinutesBetween(hm(8, 30), hm(20, 30))).toEqual({ minutes: 630, after20h: true })
+    expect(workMinutesBetween(hm(8, 30), hm(20, 30), V2_WORK_RULES)).toEqual({ minutes: 630, after20h: true })
   })
 
   it("AC-020 vào 08:21, ra 17:40 → làm 8 giờ 19 phút", () => {

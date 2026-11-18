@@ -24,7 +24,7 @@ export const ROLE_LABELS: Record<AppRole, string> = {
 /** Mô tả ngắn cho SCR-018 */
 export const ROLE_HINTS: Record<(typeof ASSIGNABLE_ROLES)[number], string> = {
   HR: "Onboarding, thiết bị, sự cố, giờ làm, bảng công, điều chỉnh điểm",
-  BOD: "Không chấm công; xem bảng công, báo cáo chi phí quà",
+  BOD: "Xem bảng công, báo cáo chi phí quà (miễn chấm công do HR bật ở hồ sơ nhân viên)",
   ADMIN: "Vai trò, cấu hình, nhật ký, ngân sách quà",
   SOLACE_MANAGER: "Danh mục món, Còn / Tạm hết, xác nhận phiếu đổi quà",
 }
@@ -32,7 +32,14 @@ export const ROLE_HINTS: Record<(typeof ASSIGNABLE_ROLES)[number], string> = {
 /** Có khu quản lý (sidebar) — mọi vai trò trừ Nhân viên thường. */
 export const BACK_OFFICE_ROLES: AppRole[] = ["HR", "BOD", "ADMIN", "SOLACE_MANAGER", "MANAGER"]
 
-export type SessionUser = { id: string; email: string; fullName: string; roles: AppRole[] }
+export type SessionUser = {
+  id: string
+  email: string
+  fullName: string
+  roles: AppRole[]
+  /** Miễn chấm công (HR bật — ADR-016 sửa 18/11/2026): ẩn chấm công, thành tích; không tính điểm */
+  attendanceExempt?: boolean
+}
 
 export function hasRole(user: Pick<SessionUser, "roles">, ...roles: AppRole[]) {
   return roles.some((r) => user.roles.includes(r))

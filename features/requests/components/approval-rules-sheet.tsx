@@ -10,6 +10,7 @@ const RULES: { title: string; body: string }[] = [
   { title: "Sau khi duyệt", body: "Công và chuỗi 🔥 của nhân viên tính lại ngay." },
   { title: "Bù công", body: "Giờ vào / ra đề nghị thay giờ chấm của ngày đó." },
   { title: "WFH, công tác", body: "Ngày đã duyệt nhân viên không chấm công — ghi đủ giờ làm theo quy định, giữ chuỗi 🔥." },
+  { title: "Làm ngày nghỉ", body: "Chủ nhật / lễ / nghỉ bù nhân viên đi làm: “Tính công” → công theo buổi như ngày thường; “Tăng ca” → giờ làm ghi vào cột tăng ca để HR tính lương. Không có đơn duyệt thì lần chấm ngày nghỉ không tính." },
   { title: "Từ chối", body: "Bắt buộc ghi lý do — nhân viên thấy lý do trong mục Đơn." },
 ]
 

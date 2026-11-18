@@ -25,7 +25,7 @@ export const EMPLOYEE_SCREENS: Record<string, Screen> = {
   pointRules: { id: "SCR-028", title: "Quy tắc tính điểm", href: "/rewards/rules", roles: ["EMPLOYEE"], uc: "UC-007", fr: "FR-014 → FR-018, FR-020, FR-040", task: "M5-08", description: "Hộp quà, dư công, chuỗi, hạng tháng, đổi quà, giới hạn — số liệu theo bộ quy tắc đang áp dụng." },
   honors: { id: "SCR-026", title: "Vinh danh tháng", href: "/rewards/honors", roles: ["EMPLOYEE"], uc: "UC-007", fr: "FR-051", task: "M5-03", description: "Mọi người đạt 💎 Kim cương trong tháng, theo ABC, không xếp hạng; tự ẩn tên được." },
   solace: { id: "SCR-010", title: "Đổi quà Solace", href: "/rewards/solace", roles: ["EMPLOYEE"], uc: "UC-018", fr: "FR-039, FR-040", task: "M10-01, M10-02", description: "Chọn món, nhận phiếu QR 15 phút, đưa quầy quét." },
-  requests: { id: "SCR-008", title: "Đơn của tôi", href: "/requests", roles: ["EMPLOYEE"], uc: "UC-010, UC-015, UC-016", fr: "FR-025, FR-026, FR-033, FR-034", task: "M7-01, M9-01, M9-02, M9-07", description: "Tạo đơn nghỉ phép, làm việc tại nhà (cả ngày / theo buổi), công tác, bù công. Xem trạng thái, hủy đơn chờ." },
+  requests: { id: "SCR-008", title: "Đơn của tôi", href: "/requests", roles: ["EMPLOYEE"], uc: "UC-010, UC-015, UC-016", fr: "FR-025, FR-026, FR-033, FR-034", task: "M7-01, M9-01, M9-02, M9-07", description: "Tạo đơn nghỉ phép, làm việc tại nhà (cả ngày / theo buổi), công tác, bù công, làm Chủ nhật / lễ. Xem trạng thái, hủy đơn chờ." },
   work: { id: "SCR-027", title: "Thông tin công việc", href: "/me/work", roles: ["EMPLOYEE"], uc: "UC-023", fr: "FR-048", task: "M13-07", description: "Email, công ty, phòng ban, vị trí, manager, mã NV do HR cập nhật khi onboarding (chỉ xem)." },
   device: { id: "SCR-004", title: "Thiết bị của tôi", href: "/me/device", roles: ["EMPLOYEE"], uc: "UC-002", fr: "FR-005, FR-021", task: "M1-01, M6-02", description: "Đăng ký điện thoại bằng vân tay/FaceID (Passkey), chờ HR duyệt." },
   calendar: { id: "SCR-007", title: "Lịch công của tôi", href: "/me/calendar", roles: ["EMPLOYEE"], uc: "UC-017", fr: "FR-035", task: "M9-03", description: "Lịch tháng có ký hiệu từng ngày, giờ vào/ra." },
@@ -51,7 +51,7 @@ export const BACK_OFFICE_GROUPS: NavGroup[] = [
       { id: "SCR-025", title: "Tổ chức", href: "/hr/organization", permission: "employee.manage", uc: "UC-023", fr: "FR-048", task: "M13-04", description: "Danh mục công ty, phòng ban (trưởng phòng), vị trí." },
       { id: "SCR-011", title: "Thiết bị & ngoại lệ", href: "/hr/devices", permission: "device.review", uc: "UC-002", fr: "FR-006, FR-007", task: "M1-02, M1-03", description: "Duyệt, từ chối, thu hồi thiết bị; bật ngoại lệ thiết bị ≤ 14 ngày." },
       { id: "SCR-014", title: "Sự cố & báo lỗi", href: "/hr/incidents", permission: "incident.manage", uc: "UC-012", fr: "FR-028, FR-029", task: "M7-03, M7-04", description: "Khai báo sự cố, bù công hàng loạt; xem báo lỗi chấm công." },
-      { id: "SCR-023", title: "Giờ làm việc", href: "/hr/work-schedule", permission: "schedule.manage", uc: "UC-008", fr: "FR-011, FR-008", task: "M12-02", description: "Khung chấm, giờ vào / về, hạn vào muộn, nghỉ trưa theo ngày áp dụng." },
+      { id: "SCR-023", title: "Giờ làm việc", href: "/hr/work-schedule", permission: "schedule.manage", uc: "UC-008", fr: "FR-011, FR-008", task: "M12-02", description: "Khung chấm, giờ vào / về, nghỉ trưa (2 buổi) theo ngày áp dụng." },
     ],
   },
   {

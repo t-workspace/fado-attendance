@@ -1,6 +1,6 @@
 import type { Metadata } from "next"
 import Link from "next/link"
-import { CalendarOff, ClockAlert, House, Inbox, Plane } from "lucide-react"
+import { CalendarClock, CalendarOff, ClockAlert, House, Inbox, Plane } from "lucide-react"
 import { buttonVariants } from "@/components/ui/button"
 import { Card, CardContent } from "@/components/ui/card"
 import { ApproverNote } from "@/features/requests/components/approver-note"
@@ -24,6 +24,7 @@ const NEW_BUTTONS = [
   { kind: "WFH", label: "Làm tại nhà", icon: House },
   { kind: "TRIP", label: "Công tác", icon: Plane },
   { kind: "CORRECTION", label: "Bù công", icon: ClockAlert },
+  { kind: "OFFDAY", label: "Làm Chủ nhật / lễ", icon: CalendarClock },
 ] as const
 
 /** SCR-008 — Đơn của tôi (UC-010, UC-015, UC-016 · FR-025, FR-026, FR-033, FR-034; BR-033 WFH; người duyệt BR-034). */
@@ -40,7 +41,7 @@ export default async function MyRequestsPage({ searchParams }: PageProps<"/reque
       <div>
         <h1 className="text-2xl font-semibold tracking-tight">Đơn của tôi</h1>
         <p className="text-sm text-muted-foreground">
-          Nghỉ phép, làm việc tại nhà, công tác, bù công khi quên chấm. Quản lý trực tiếp duyệt trước khi tính công.
+          Nghỉ phép, làm việc tại nhà, công tác, bù công khi quên chấm, làm Chủ nhật / ngày lễ. Quản lý trực tiếp duyệt trước khi tính công.
         </p>
       </div>
 

@@ -20,6 +20,8 @@ import { PeriodStatsCard } from "@/features/attendance/components/period-stats-c
 import { myPeriodStats } from "@/features/attendance/period-stats"
 import { TodayBox } from "@/features/rewards/components/today-box"
 import { requireUser } from "@/lib/auth"
+import { BACK_OFFICE_GROUPS } from "@/lib/navigation"
+import { can } from "@/lib/permissions"
 import { clientIpFrom } from "@/lib/client-ip"
 import { db } from "@/lib/db"
 import { env, selfieEnabled } from "@/lib/env"
@@ -71,6 +73,8 @@ export default async function HomePage() {
   const status = DAY_STATUS[today.day.status]
   const box = today.rewards.box
   const boxKey = `${user.id}:${localDate(now, env.APP_TIMEZONE)}`
+  /** Màn hình đầu tiên của khu quản lý người này được vào (người miễn chấm công) */
+  const backOffice = BACK_OFFICE_GROUPS.flatMap((g) => g.items).find((s) => can(user, s.permission))?.href ?? null
 
   return (
     <>
@@ -131,7 +135,12 @@ export default async function HomePage() {
           {!today.day.workday && (
             <p className="col-span-3 text-sm text-muted-foreground">
               {MSG_NOT_WORKDAY}
-              {today.day.calendarName ? ` (${today.day.calendarName})` : ""} — có chấm cũng không tính công.
+              {today.day.calendarName ? ` (${today.day.calendarName})` : ""}
+              {today.offday === "OVERTIME"
+                ? " — bạn có đơn tăng ca đã duyệt, chấm vào / ra để ghi giờ tăng ca."
+                : today.offday === "SHIFT"
+                  ? " — bạn có đơn làm ngày nghỉ đã duyệt, công tính theo buổi như ngày thường."
+                  : " — có chấm cũng không tính công, trừ khi có đơn Làm ngày nghỉ được duyệt."}
             </p>
           )}
           {today.day.workday && today.day.calendarName && (
@@ -142,13 +151,18 @@ export default async function HomePage() {
               WFH {WFH_PART_LABEL[today.wfh]} — buổi đó không cần chấm; buổi còn lại chấm ở văn phòng như thường.
             </p>
           )}
-          {today.after20h && (
-            <p className="col-span-3 text-sm text-muted-foreground">
-              Ra sau {today.rules.checkClose} — công chỉ tính đến {today.rules.checkClose}.
+          {/* Quy tắc v3: đi muộn / về sớm chỉ ghi nhận (ngày trước 19/11 còn hạn vào muộn — tooLate — thì không hiện câu này) */}
+          {today.day.workday && !today.day.tooLate && (today.day.late || today.day.early) && (
+            <p className="col-span-3 text-sm text-warning">
+              {[
+                today.day.late ? `Đi muộn ${formatDuration(today.day.lateMinutes)}` : null,
+                today.day.early ? `về sớm ${formatDuration(today.day.earlyMinutes)}` : null,
+              ]
+                .filter(Boolean)
+                .join(", ")
+                .replace(/^./, (c) => c.toUpperCase())}{" "}
+              — chỉ ghi nhận, không trừ công.
             </p>
-          )}
-          {today.day.tooLate && today.day.workday && (
-            <p className="col-span-3 text-sm text-warning">Vào sau {today.rules.lateLimit} — hôm nay mất buổi sáng, tối đa ½ công.</p>
           )}
           {/* M12 — giờ làm theo quy định + khung chấm hôm nay (HR cấu hình ở SCR-023) */}
           {today.day.workday && (
@@ -172,7 +186,20 @@ export default async function HomePage() {
       </Card>
 
       {today.attendanceExempt ? (
-        <p className="text-center text-sm text-muted-foreground">Tài khoản của bạn không cần chấm công.</p>
+        // ADR-016 sửa 18/11/2026 — HR đánh dấu miễn chấm công: không nút chấm, không điểm; dùng các chức năng theo vai trò
+        <Card>
+          <CardContent className="flex flex-col gap-2 text-sm">
+            <p className="font-medium">Bạn được miễn chấm công</p>
+            <p className="text-muted-foreground">
+              Không cần chấm vào / ra, không tính điểm. Các việc của bạn (xem nhân viên, duyệt đơn, báo cáo…) nằm ở khu quản lý.
+            </p>
+            {backOffice && (
+              <Link href={backOffice} className="mt-1 inline-flex items-center gap-1 font-medium text-primary">
+                Mở khu quản lý <ChevronRight className="size-4" aria-hidden />
+              </Link>
+            )}
+          </CardContent>
+        </Card>
       ) : today.requestDay && today.day.workday ? (
         // BR-026, BR-033 (16/11/2026) — đơn cả ngày đã duyệt: không chấm, ghi đủ giờ làm, chuỗi 🔥 giữ
         <Card className="border-info/40 bg-info/10">
@@ -201,6 +228,7 @@ export default async function HomePage() {
               checkedOut={today.checkedOut}
               outTime={today.outTime}
               times={today.rules}
+              workday={today.day.workday}
               timeZone={env.APP_TIMEZONE}
               activeDevice={today.activeDevice && devicePart(today.activeDevice)}
               pendingDevice={today.pendingDevice && devicePart(today.pendingDevice)}
@@ -216,8 +244,8 @@ export default async function HomePage() {
         </>
       )}
 
-      {/* FR-016 — chuỗi đúng giờ, tính khi đọc từ ngày công */}
-      <StreakCard streak={today.streak} today={localDate(now, env.APP_TIMEZONE)} />
+      {/* FR-016 — chuỗi đúng giờ, tính khi đọc từ ngày công (người miễn chấm công không có) */}
+      {!today.attendanceExempt && <StreakCard streak={today.streak} today={localDate(now, env.APP_TIMEZONE)} />}
       {stats && !today.attendanceExempt && <PeriodStatsCard stats={stats} />}
     </>
   )

@@ -160,16 +160,24 @@ describe.skipIf(!hasDb)("M13 onboarding, manager duyệt đơn, BOD, chốt côn
       await expect(review.grantDeviceException(tx, hr, { userId: c.id, days: 3, reason: "Máy cũ" }, TZ)).resolves.toBeTruthy()
     }))
 
-  it("ADR-016 vai trò BOD ⇔ không chấm công (trigger); BOD được hoàn tất onboarding không cần manager", () =>
+  it("ADR-016 sửa 18/11 (AC-150): miễn chấm công do HR bật, không theo vai trò BOD; người miễn chấm không cần manager, không được cộng điểm", () =>
     inRollback(async (tx) => {
+      const { adjustPoints } = await import("@/features/rewards/wallet")
       const hr = await newUser(tx, "HR")
       const b = await newUser(tx, "BOD")
+      const n = await newUser(tx, "N")
       const { company, dept, position } = await org(tx)
+      // Gán vai trò BOD không còn tự miễn chấm công (đã bỏ trigger)
       await tx.userRole.create({ data: { userId: b.id, role: "BOD" } })
-      expect((await tx.user.findUniqueOrThrow({ where: { id: b.id } })).attendanceExempt).toBe(true)
-      expect(await emp.updateEmployee(tx, hr, set(b, { companyId: company.id, departmentId: dept.id, positionId: position.id, complete: true }))).toEqual({ onboarded: true })
-      await tx.userRole.delete({ where: { userId_role: { userId: b.id, role: "BOD" } } })
       expect((await tx.user.findUniqueOrThrow({ where: { id: b.id } })).attendanceExempt).toBe(false)
+      // BOD vẫn được hoàn tất onboarding không cần manager
+      expect(await emp.updateEmployee(tx, hr, set(b, { companyId: company.id, departmentId: dept.id, positionId: position.id, complete: true }))).toEqual({ onboarded: true })
+      // HR bật miễn chấm công cho N (không phải BOD) — không cần manager
+      expect(await emp.updateEmployee(tx, hr, set(n, { companyId: company.id, departmentId: dept.id, positionId: position.id, attendanceExempt: true, complete: true }))).toEqual({ onboarded: true })
+      expect((await tx.user.findUniqueOrThrow({ where: { id: n.id } })).attendanceExempt).toBe(true)
+      const log = await tx.auditLog.findFirstOrThrow({ where: { targetId: n.id, action: "user.onboard" } })
+      expect(log.after).toMatchObject({ attendanceExempt: true })
+      await expect(adjustPoints(tx, hr, { userId: n.id, amount: 10, reason: "Thử" })).rejects.toMatchObject({ code: "ATTENDANCE_EXEMPT" })
     }))
 
   it("danh mục tổ chức: tên trùng → lỗi tại ô; còn người / phòng ban → không xoá được; trống → xoá được", () =>

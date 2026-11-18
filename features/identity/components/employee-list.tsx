@@ -15,14 +15,18 @@ const selectClass =
   "h-9 w-full min-w-0 rounded-lg border border-input bg-background px-2.5 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 disabled:opacity-50 aria-invalid:border-destructive dark:bg-input/30"
 
 type Person = { id: string; name: string }
-type Values = Pick<EmployeeRow, "companyId" | "departmentId" | "positionId" | "managerId" | "employeeCode">
+type Values = Pick<EmployeeRow, "companyId" | "departmentId" | "positionId" | "managerId" | "employeeCode" | "attendanceExempt">
 
 /**
  * SCR-024 — form onboarding trong ngăn bên phải (FR-048, API-058). Chọn phòng ban mà chưa có manager → gợi ý trưởng phòng.
- * "Hoàn tất onboarding" bắt buộc đủ công ty, phòng ban, vị trí, manager (BOD được trống manager) — BR-035.
+ * "Hoàn tất onboarding" bắt buộc đủ công ty, phòng ban, vị trí, manager (BOD / người miễn chấm công được trống manager) — BR-035.
+ * "Miễn chấm công" (ADR-016 sửa 18/11/2026): HR bật cho từng người — không chấm, không điểm, không vào bảng công.
  */
 function OnboardingForm({ row, org, people, onDone }: { row: EmployeeRow; org: Organization; people: Person[]; onDone: () => void }) {
-  const [v, setValues] = useState<Values>(row)
+  const [v, setValues] = useState<Values>({
+    companyId: row.companyId, departmentId: row.departmentId, positionId: row.positionId, managerId: row.managerId,
+    employeeCode: row.employeeCode, attendanceExempt: row.attendanceExempt,
+  })
   const [error, setError] = useState<{ field?: string; message: string } | null>(null)
   /** Đổi giá trị; ô đang báo lỗi được sửa thì bỏ dòng lỗi */
   const setV = (next: Values) => {
@@ -116,7 +120,7 @@ function OnboardingForm({ row, org, people, onDone }: { row: EmployeeRow; org: O
       )}
       {field(
         "ob-manager",
-        row.isBod ? "Manager (không bắt buộc với BOD)" : "Manager — người duyệt đơn",
+        row.isBod || v.attendanceExempt ? "Manager (không bắt buộc)" : "Manager — người duyệt đơn",
         <select
           id="ob-manager"
           value={v.managerId ?? ""}
@@ -147,6 +151,22 @@ function OnboardingForm({ row, org, people, onDone }: { row: EmployeeRow; org: O
         />,
         "employeeCode",
       )}
+      <label htmlFor="ob-exempt" className="flex cursor-pointer items-start gap-3 rounded-xl border p-3">
+        <input
+          id="ob-exempt"
+          type="checkbox"
+          checked={v.attendanceExempt}
+          onChange={(e) => setV({ ...v, attendanceExempt: e.target.checked })}
+          className="mt-0.5 size-4 accent-primary"
+        />
+        <span className="flex flex-col gap-0.5">
+          <span className="text-sm font-medium">Miễn chấm công</span>
+          <span className="text-xs text-muted-foreground">
+            Không chấm công, không tính điểm, không có trong bảng công, hạng, vinh danh. Vẫn dùng được các chức năng theo vai trò
+            (xem nhân viên, duyệt đơn, báo cáo…).
+          </span>
+        </span>
+      </label>
       {error && !error.field && <p role="alert" className="text-sm text-destructive">{error.message}</p>}
 
       <SheetFooter className="mt-auto flex-row gap-2 px-0 pb-4">
@@ -186,7 +206,7 @@ export function EmployeeList({ rows, org, people, meId }: { rows: EmployeeRow[];
                   <span className="flex flex-wrap items-center gap-1.5 font-medium">
                     {r.fullName}
                     {!r.onboardedAt ? <Badge variant="warning">Chờ onboarding</Badge> : !r.hasDevice && <Badge variant="info">Chưa đăng ký thiết bị</Badge>}
-                    {r.isBod && <Badge variant="secondary">BOD — không chấm công</Badge>}
+                    {r.attendanceExempt && <Badge variant="secondary">Miễn chấm công</Badge>}
                     {r.reportCount > 0 && <Badge variant="secondary">Manager của {r.reportCount} người</Badge>}
                     {isMe && <Badge variant="secondary">Bạn — HR khác sửa</Badge>}
                   </span>

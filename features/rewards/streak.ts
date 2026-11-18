@@ -65,7 +65,7 @@ export function weekStrip(streak: Pick<StreakResult, "marks"> & Partial<Pick<Str
       const mark = streak.marks.get(date) ?? "none"
       if (mark === "break") return { date, mark: checked.has(date) ? ("checked" as const) : ("missed" as const) }
       const run = streak.runs?.get(date)
-      return run !== undefined && (mark === "on" || mark === "hold") ? { date, mark, streak: run } : { date, mark }
+      return run !== undefined && (mark === "on" || mark === "hold" || mark === "freeze") ? { date, mark, streak: run } : { date, mark }
     }),
   )
 }
@@ -84,6 +84,9 @@ export async function streakView(client: Client, input: { userId: string; today:
     next: nextMilestone(streak.current, config),
     strip: weekStrip(streak, input.today, checked),
     brokeToday: streak.brokeToday,
+    /** BR-013 sửa 18/11 — ❄️ đóng băng: đã dùng trong tháng này chưa, và hôm nay có được giữ nhờ đóng băng không */
+    freezeUsed: [...streak.frozen].some((d) => d.slice(0, 7) === input.today.slice(0, 7)),
+    frozeToday: streak.frozen.has(input.today),
   }
 }
 

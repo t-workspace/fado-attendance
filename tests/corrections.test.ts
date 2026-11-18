@@ -29,13 +29,18 @@ describe("BR-022 — đơn bù công", () => {
   it("Thứ 7 từ 16/11 là ngày làm việc (tính vào hạn); Chủ nhật không tính", () => {
     expect(workdaysAfter("2026-11-19", "2026-11-23", wd)).toBe(3) // 20 (T6), 21 (T7), 23 (T2)
     expect(correctionError({ ...base, workDate: "2026-11-19", today: "2026-11-23" })).toBeNull()
-    expect(correctionError({ ...base, workDate: "2026-11-22", today: "2026-11-23" })).toBe("Ngày cần bù không phải ngày làm việc")
+    expect(correctionError({ ...base, workDate: "2026-11-22", today: "2026-11-23" })).toMatch(/^Ngày cần bù không phải ngày làm việc/)
+    // BR-038 — Chủ nhật có đơn làm ngày nghỉ (chờ / đã duyệt) thì bù công được
+    expect(correctionError({ ...base, workDate: "2026-11-22", today: "2026-11-23", offday: true })).toBeNull()
   })
 
-  it("AC-085 giờ ngoài 07:30–20:00 → chặn; thiếu cả hai giờ, vào ≥ ra, giờ chưa tới, ngày chưa tới → chặn", () => {
+  it("AC-085 giờ ngoài khung chấm → chặn (05:00–23:59 từ 19/11; ngày cũ theo khung của ngày đó); thiếu cả hai giờ, vào ≥ ra, giờ chưa tới, ngày chưa tới → chặn", () => {
     const t = { ...base, today: "2026-11-17" }
-    expect(correctionError({ ...t, outTime: "21:00" })).toBe("Giờ phải trong 07:30–20:00")
-    expect(correctionError({ ...t, inTime: "07:00", outTime: null })).toBe("Giờ phải trong 07:30–20:00")
+    expect(correctionError({ ...t, outTime: "21:00" })).toBeNull()
+    expect(correctionError({ ...t, inTime: "04:59", outTime: null })).toBe("Giờ phải trong 05:00–23:59")
+    const v2 = { open: 7 * 60 + 30, close: 20 * 60 }
+    expect(correctionError({ ...t, outTime: "21:00", window: v2 })).toBe("Giờ phải trong 07:30–20:00")
+    expect(correctionError({ ...t, inTime: "07:00", outTime: null, window: v2 })).toBe("Giờ phải trong 07:30–20:00")
     expect(correctionError({ ...t, outTime: null })).toBe("Nhập ít nhất giờ vào hoặc giờ ra")
     expect(correctionError({ ...t, inTime: "18:00" })).toBe("Giờ vào phải trước giờ ra")
     expect(correctionError({ ...t, workDate: "2026-11-17", outTime: "17:35" })).toBe("Giờ đề nghị chưa tới")
@@ -78,7 +83,7 @@ describe("BR-026 / BR-024 / BR-022 — công tác, sự cố, quên máy (không
 })
 
 describe("A.13 — tổng tháng (FR-035 → FR-037)", () => {
-  it("AC-112 3 X, 1 M, 1 ½, 1 P → Tổng công 4,5, ngày phép 1; ngày trước khi dùng app bỏ qua", () => {
+  it("AC-112 3 X, 2 M (19/11 đi muộn, 20/11 về sớm 14:00 — v3 vẫn có mặt cả 2 buổi), 1 P → Tổng công 5, ngày phép 1; ngày trước khi dùng app bỏ qua", () => {
     const days = [
       null,
       day("2026-11-16", [ev("IN", "2026-11-16", "08:30"), ev("OUT", "2026-11-16", "17:30")]),
@@ -89,9 +94,9 @@ describe("A.13 — tổng tháng (FR-035 → FR-037)", () => {
       day("2026-11-21", [], { leave: "FULL" }),
       day("2026-11-22", []),
     ]
-    expect(days.map((d) => d?.symbol ?? null)).toEqual([null, "X", "X", "X", "M", "½", "P", ""])
+    expect(days.map((d) => d?.symbol ?? null)).toEqual([null, "X", "X", "X", "M", "M", "P", ""])
     expect(summarizeMonth(days)).toMatchObject({
-      credit: 4.5, leaveDays: 1, lateCount: 1, overtimeMinutes: 10 + 15, missingMinutes: 480 - 270, correctionCount: 1,
+      credit: 5, leaveDays: 1, lateCount: 1, earlyCount: 1, overtimeMinutes: 10 + 15, missingMinutes: 480 - 270, correctionCount: 1,
     })
   })
 

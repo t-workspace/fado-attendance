@@ -10,6 +10,7 @@ export const DAY_STATUS: Record<DayStatus, { label: string; variant: Variant }> 
   ON_TIME: { label: "Đúng giờ", variant: "success" },
   FULL: { label: "Đủ công", variant: "success" },
   LATE: { label: "Đi muộn", variant: "warning" },
+  EARLY_LEAVE: { label: "Về sớm", variant: "warning" },
   HALF: { label: "Nửa ngày", variant: "info" },
   SHORT: { label: "Thiếu công", variant: "warning" },
   MISSING_OUT: { label: "Thiếu chấm ra", variant: "warning" },
@@ -20,6 +21,8 @@ export const DAY_STATUS: Record<DayStatus, { label: string; variant: Variant }> 
   WFH: { label: "Làm việc tại nhà", variant: "info" },
   WFH_HALF: { label: "Làm tại nhà nửa ngày", variant: "info" },
   HOLIDAY: { label: "Lễ", variant: "secondary" },
+  OFFDAY_SHIFT: { label: "Làm ngày nghỉ", variant: "info" },
+  OFFDAY_OT: { label: "Tăng ca ngày nghỉ", variant: "info" },
   NEEDS_REVIEW: { label: "Cần HR kiểm tra", variant: "destructive" },
   IN_PROGRESS: { label: "Đang làm", variant: "outline" },
   NOT_CHECKED_IN: { label: "Chưa chấm", variant: "secondary" },
@@ -53,12 +56,13 @@ export const CELL_TONE: Record<Variant, string> = {
 /** Chú giải ký hiệu PROPOSAL Phụ lục A.13. */
 export const SYMBOL_LEGEND = [
   ["X", "Đủ công"],
-  ["M", "Đi muộn, đủ 8 tiếng"],
-  ["½", "Nửa ngày"],
+  ["M", "Đi muộn hoặc về sớm, vẫn đủ công"],
+  ["½", "Nửa ngày (có mặt một buổi)"],
   ["P / P½", "Nghỉ phép cả / nửa ngày"],
   ["CT", "Công tác (không chấm, ghi đủ giờ làm)"],
   ["WFH / WFH½", "Làm việc tại nhà cả / nửa ngày (không chấm buổi WFH)"],
   ["L", "Lễ, nghỉ bù"],
+  ["LC / TC", "Làm ngày nghỉ có đơn: tính công / tăng ca"],
   ["V", "Vắng / thiếu công"],
   ["·BC ·SC", "Bù công · sự cố"],
 ] as const

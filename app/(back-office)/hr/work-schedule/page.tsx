@@ -3,7 +3,7 @@ import { Badge } from "@/components/ui/badge"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { DeleteScheduleButton, WorkScheduleForm } from "@/features/attendance/components/work-schedule-form"
 import { WorkDayTimeline } from "@/features/attendance/components/work-day-timeline"
-import { formatHm } from "@/features/attendance/engine/work-minutes"
+import { checkWindowLabel, formatHm } from "@/features/attendance/engine/work-minutes"
 import { formatYmd } from "@/features/attendance/engine/workday"
 import { rulesAt, workSchedules } from "@/features/attendance/work-rules"
 import { requirePermission } from "@/lib/auth"
@@ -41,7 +41,7 @@ export default async function WorkSchedulePage() {
         <Card>
           <CardHeader>
             <CardTitle>Đặt giờ làm việc</CardTitle>
-            <CardDescription>Đang áp dụng hôm nay: giờ làm {formatHm(current.workStart)}–{formatHm(current.workEnd)}, chấm {formatHm(current.checkOpen)}–{formatHm(current.checkClose)}.</CardDescription>
+            <CardDescription>Đang áp dụng hôm nay: giờ làm {formatHm(current.workStart)}–{formatHm(current.workEnd)}, chấm {checkWindowLabel(current)}.</CardDescription>
           </CardHeader>
           <CardContent>
             <WorkScheduleForm current={current} today={today} />
@@ -70,8 +70,8 @@ export default async function WorkSchedulePage() {
                   )}
                 </div>
                 <p className="text-sm text-muted-foreground tabular-nums">
-                  Làm {formatHm(r.workStart)}–{formatHm(r.workEnd)} · trưa {formatHm(r.lunchStart)}–{formatHm(r.lunchEnd)} · muộn tới {formatHm(r.lateLimit)} · chấm{" "}
-                  {formatHm(r.checkOpen)}–{formatHm(r.checkClose)}
+                  Làm {formatHm(r.workStart)}–{formatHm(r.workEnd)} · trưa {formatHm(r.lunchStart)}–{formatHm(r.lunchEnd)}
+                  {r.lateLimit < r.lunchStart ? ` · muộn tới ${formatHm(r.lateLimit)}` : ""} · chấm {checkWindowLabel(r)}
                 </p>
                 {r.note && <p className="text-sm">{r.note}</p>}
                 <p className="text-xs text-muted-foreground">

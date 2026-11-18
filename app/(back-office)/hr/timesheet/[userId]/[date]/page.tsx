@@ -1,6 +1,6 @@
 import type { Metadata } from "next"
 import Link from "next/link"
-import { notFound } from "next/navigation"
+import { notFound, redirect } from "next/navigation"
 import { Badge } from "@/components/ui/badge"
 import { buttonVariants } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
@@ -15,7 +15,9 @@ import { WalletHistory } from "@/features/rewards/components/wallet-history"
 import { dayRewards } from "@/features/rewards/daily"
 import { BOX_STATUS, BOX_TIER, formatPoints } from "@/features/rewards/labels"
 import { getWallet } from "@/features/rewards/wallet"
-import { requirePermission } from "@/lib/auth"
+import { VoidEventButton } from "@/features/attendance/components/void-event-button"
+import { requireUser } from "@/lib/auth"
+import { can } from "@/lib/permissions"
 import { db } from "@/lib/db"
 import { env } from "@/lib/env"
 import { localDate, localTime } from "@/lib/time"
@@ -32,9 +34,13 @@ const SOURCE_LABEL: Record<string, string> = {
 /**
  * SCR-016 — HR xem chi tiết ngày công của một người (UC-013, UC-017): giờ vào/ra, nguồn, trạng thái, điểm của ngày;
  * ví + điều chỉnh điểm tay (FR-019, API-040 — M4-06); selfie lần chấm vào / ra (FR-023, M6-04, M12-05). Bảng công (FR-036) ở M9-04.
+ * Gỡ lần chấm nhầm (API-067, PER-023 — PO 18/11/2026): HR và Admin; Admin vào được trang này nhưng không xem selfie / ví (BR-020).
  */
 export default async function DayDetailPage({ params, searchParams }: PageProps<"/hr/timesheet/[userId]/[date]">) {
-  const actor = await requirePermission("timesheet.detail")
+  const actor = await requireUser()
+  const canDetail = can(actor, "timesheet.detail")
+  const canVoid = can(actor, "attendance.void")
+  if (!canDetail && !canVoid) redirect("/forbidden")
   const { userId, date } = await params
   if (!isYmd(date) || !/^[0-9a-f-]{36}$/i.test(userId)) notFound()
   const person = await db.user.findUnique({ where: { id: userId }, select: { id: true, fullName: true, email: true } })
@@ -53,7 +59,7 @@ export default async function DayDetailPage({ params, searchParams }: PageProps<
       },
     }),
     dayRewards(db, userId, date),
-    getWallet(db, actor, { userId, page }),
+    canDetail ? getWallet(db, actor, { userId, page }) : null,
   ])
   const status = day ? DAY_STATUS[day.status] : null
   const base = `/hr/timesheet/${userId}`
@@ -91,7 +97,10 @@ export default async function DayDetailPage({ params, searchParams }: PageProps<
               {daySymbol(day) && <span className="font-mono">{daySymbol(day)}</span>}
               <span>{formatCredit(day.credit)}</span>
               {day.workMinutes !== null && <span className="text-muted-foreground">· {formatDuration(day.workMinutes)} tính công</span>}
-              {day.after20h && <Badge variant="warning">Ra sau 20:00</Badge>}
+              {day.late && day.lateMinutes > 0 && <Badge variant="warning">Đi muộn {formatDuration(day.lateMinutes)}</Badge>}
+              {day.early && <Badge variant="warning">Về sớm {formatDuration(day.earlyMinutes)}</Badge>}
+              {day.offdayMinutes > 0 && <Badge variant="info">Tăng ca {formatDuration(day.offdayMinutes)}</Badge>}
+              {day.after20h && <Badge variant="warning">Ra sau giờ đóng chấm</Badge>}
             </div>
           )}
           {events.length === 0 ? (
@@ -103,11 +112,16 @@ export default async function DayDetailPage({ params, searchParams }: PageProps<
                   <span className="w-16 font-semibold tabular-nums">{localTime(e.occurredAt, env.APP_TIMEZONE)}</span>
                   <span>{e.kind === "IN" ? "Chấm vào" : "Chấm ra"}</span>
                   <Badge variant="outline">{SOURCE_LABEL[e.source] ?? e.source}</Badge>
-                  {e.voidedAt && <Badge variant="secondary">Đã thay thế</Badge>}
+                  {e.voidedAt && <Badge variant="secondary">Đã gỡ / thay thế</Badge>}
                   {e.reason && <span className="text-muted-foreground">{e.reason}</span>}
                   {/* FR-023 — selfie của lần chấm vào / ra (chỉ HR — M12-05) */}
                   {e.selfieMissing && <Badge variant="warning">Thiếu selfie</Badge>}
-                  {e.selfie && (
+                  {canVoid && !e.voidedAt && actor.id !== userId && (
+                    <span className="ml-auto">
+                      <VoidEventButton eventId={e.id} label={`${e.kind === "IN" ? "Chấm vào" : "Chấm ra"} ${localTime(e.occurredAt, env.APP_TIMEZONE)}`} />
+                    </span>
+                  )}
+                  {canDetail && e.selfie && (
                     <span className="basis-full sm:basis-auto">
                       <SelfieViewer eventId={e.id} />
                     </span>
@@ -135,6 +149,7 @@ export default async function DayDetailPage({ params, searchParams }: PageProps<
         </CardContent>
       </Card>
 
+      {wallet && (
       <Card>
         <CardHeader>
           <CardTitle>Ví điểm · {formatPoints(wallet.balance)} điểm</CardTitle>
@@ -145,6 +160,7 @@ export default async function DayDetailPage({ params, searchParams }: PageProps<
           <WalletHistory wallet={wallet} hrefForPage={(p) => `${base}/${date}?page=${p}`} timeZone={env.APP_TIMEZONE} />
         </CardContent>
       </Card>
+      )}
     </div>
   )
 }

@@ -184,12 +184,13 @@ describe.skipIf(!hasDb)("M9 / M7 đơn công tác, bù công, sự cố, báo l�
       expect(cal.dates[0]).toBe("2026-10-28")
       expect(cal.dates.at(-1)).toBe("2026-11-27")
       expect(cal.days.slice(0, 19).every((d) => d === null)).toBe(true) // trước lần chấm đầu tiên
-      expect(cal.days.slice(19, 26).map((d) => (d ? daySymbol(d) : null))).toEqual(["X", "X", "X", "M", "½", "P", ""])
+      // Quy tắc v3 (từ 19/11): 20/11 08:30–14:00 có mặt cả hai buổi → M (về sớm 3 giờ 30), 1 công
+      expect(cal.days.slice(19, 26).map((d) => (d ? daySymbol(d) : null))).toEqual(["X", "X", "X", "M", "M", "P", ""])
       expect(cal.days[19]!.inAt).toEqual(new Date("2026-11-16T08:30:00+07:00"))
       // Seed lễ: 24/11 "Ngày Văn hóa Việt Nam" = L, 1 công theo luật (A.13)
       expect(daySymbol(cal.days[27]!)).toBe("L")
-      expect(cal.summary).toMatchObject({ credit: 4.5, leaveDays: 1, lateCount: 1 }) // lễ 24/11 chưa tới → chưa cộng
-      expect((await myCalendar(tx, { userId: c.id, month: "2026-11", today: "2026-11-30", timeZone: TZ })).summary.credit).toBe(4.5 + 1)
+      expect(cal.summary).toMatchObject({ credit: 5, leaveDays: 1, lateCount: 1, earlyCount: 1 }) // lễ 24/11 chưa tới → chưa cộng
+      expect((await myCalendar(tx, { userId: c.id, month: "2026-11", today: "2026-11-30", timeZone: TZ })).summary.credit).toBe(5 + 1)
 
       const sheet = await timesheet(tx, { month: "2026-11", q: c.fullName, today: "2026-11-22", timeZone: TZ })
       expect(sheet.rows).toHaveLength(1)
@@ -204,7 +205,7 @@ describe.skipIf(!hasDb)("M9 / M7 đơn công tác, bù công, sự cố, báo l�
       expect(row[2]).toBe(c.fullName)
       // Cột: Mã NV, Họ tên, Công ty, Phòng ban, Vị trí, rồi 31 ngày 28/10 → 27/11, rồi cột tổng
       expect(row[5 + 20]).toBe("X") // cột ngày 16/11
-      expect(row[5 + 31 + 1]).toBe(4.5) // Tổng công
+      expect(row[5 + 31 + 1]).toBe(5) // Tổng công
       expect(row[5 + 31 + 2]).toBe(1) // Ngày phép
       const s2 = wb.getWorksheet("Chi tiết")!
       expect(s2.rowCount).toBe(2 + 7) // tiêu đề + đầu cột + 6 ngày có ký hiệu + ngày lễ

@@ -14,10 +14,12 @@ export const PERMISSIONS = {
   "incident.manage": ["HR"],
   /** PER-011 — giờ làm việc (FR-011) */
   "schedule.manage": ["HR"],
-  /** PER-011 — bảng công kỳ 28 → 27, xuất Excel (FR-036, FR-037); BOD chỉ xem */
-  "timesheet.view": ["HR", "BOD"],
+  /** PER-011 — bảng công kỳ 28 → 27, xuất Excel (FR-036, FR-037); BOD, Admin chỉ xem (Admin mở ngày để gỡ lần chấm nhầm) */
+  "timesheet.view": ["HR", "BOD", "ADMIN"],
   /** PER-009, PER-012 — chi tiết ngày công: selfie, ví điểm của người khác (FR-023, FR-019) — chỉ HR (BR-020) */
   "timesheet.detail": ["HR"],
+  /** PER-023 — gỡ lần chấm nhầm (BR-006 sửa 18/11/2026, API-067): HR và Admin; Admin vào SCR-016 không xem selfie / ví */
+  "attendance.void": ["HR", "ADMIN"],
   /** PER-013 — điều chỉnh điểm tay (FR-019) */
   "points.adjust": ["HR"],
   /** PER-006 — duyệt đơn của nhân viên mình (FR-026, BR-034); MANAGER suy ra từ `manager_id` */

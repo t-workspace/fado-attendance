@@ -12,9 +12,9 @@ import { localDate } from "@/lib/time"
 
 export const metadata: Metadata = { title: "Tạo đơn" }
 
-const KINDS: FormKind[] = ["LEAVE", "WFH", "TRIP", "CORRECTION"]
+const KINDS: FormKind[] = ["LEAVE", "WFH", "TRIP", "CORRECTION", "OFFDAY"]
 
-/** SCR-008 — tạo đơn nghỉ phép / làm việc tại nhà / công tác / bù công (FR-025, FR-033, FR-034, BR-033). `?kind=&date=` */
+/** SCR-008 — tạo đơn nghỉ phép / làm việc tại nhà / công tác / bù công / làm ngày nghỉ (FR-025, FR-033, FR-034, FR-052). `?kind=&date=` */
 export default async function NewRequestPage({ searchParams }: PageProps<"/requests/new">) {
   const user = await requireUser()
   const sp = await searchParams

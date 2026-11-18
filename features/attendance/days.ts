@@ -37,13 +37,13 @@ function groupEvents(events: EventRow[]) {
   return byKey
 }
 
-/** Đơn nghỉ / WFH đã duyệt của một ngày → tham số `computeDay` (FR-033, BR-033). */
+/** Đơn nghỉ / WFH / công tác / làm ngày nghỉ đã duyệt của một ngày → tham số `computeDay` (FR-033, BR-033, BR-038). */
 export function requestFlags(parts: Awaited<ReturnType<typeof approvedDayParts>>, key: string) {
-  const leave = parts.leave.get(key)
   return {
-    leave: leave ? (leave === "FULL" ? ("FULL" as const) : ("HALF" as const)) : null,
+    leave: parts.leave.get(key) ?? null,
     wfh: parts.wfh.get(key) ?? null,
     trip: parts.trip.has(key),
+    offday: parts.offday.get(key) ?? null,
   }
 }
 

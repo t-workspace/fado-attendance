@@ -1,20 +1,19 @@
 import { cn } from "@/lib/utils"
-import { formatHm, type WorkRules } from "../engine/work-minutes"
+import { formatClose, formatHm, type WorkRules } from "../engine/work-minutes"
 
 /**
- * M12 — dải giờ một ngày công (SCR-005 Quy tắc, SCR-023 xem trước): khung chấm, vào đúng giờ / đi muộn / vào quá muộn,
- * nghỉ trưa, giờ về, ở lại thêm. Màu luôn đi kèm chữ (STYLE_DESIGN §3.1) — chú giải bên dưới là nguồn đọc chính.
+ * M12 — dải giờ một ngày công (SCR-005 Quy tắc, SCR-023 xem trước), quy tắc v3 (PO 18/11/2026): khung chấm, buổi sáng,
+ * nghỉ trưa, buổi chiều (mỗi buổi 0,5 công), ở lại thêm. Không còn mốc "vào quá muộn". Màu luôn đi kèm chữ (STYLE_DESIGN §3.1) — chú giải bên dưới là nguồn đọc chính.
  */
 type Segment = { from: number; to: number; tone: string; label: string; detail: string }
 
 export function segmentsOf(r: WorkRules): Segment[] {
   return [
-    { from: r.checkOpen, to: r.workStart, tone: "bg-success", label: "Đúng giờ", detail: "Cộng chuỗi 🔥" },
-    { from: r.workStart, to: r.lateLimit, tone: "bg-warning", label: "Đi muộn", detail: "Đủ 8 tiếng vẫn 1 công" },
-    { from: r.lateLimit, to: r.lunchStart, tone: "bg-destructive", label: "Vào quá muộn", detail: "Tối đa ½ công" },
+    { from: r.checkOpen, to: r.workStart, tone: "bg-success", label: "Đến sớm", detail: `Chấm vào là Đúng giờ 🔥; giờ làm tính từ ${formatHm(r.workStart)}` },
+    { from: r.workStart, to: r.lunchStart, tone: "bg-primary", label: "Buổi sáng · 0,5 công", detail: `Vào sau ${formatHm(r.workStart)} là đi muộn — chỉ ghi nhận` },
     { from: r.lunchStart, to: r.lunchEnd, tone: "bg-muted-foreground/40", label: "Nghỉ trưa", detail: "Không tính giờ" },
-    { from: r.lunchEnd, to: r.workEnd, tone: "bg-primary/60", label: "Buổi chiều", detail: `Về từ ${formatHm(r.workEnd)}` },
-    { from: r.workEnd, to: r.checkClose, tone: "bg-info/60", label: "Ở lại thêm", detail: `Tính tới ${formatHm(r.checkClose)}` },
+    { from: r.lunchEnd, to: r.workEnd, tone: "bg-primary/60", label: "Buổi chiều · 0,5 công", detail: `Ra trước ${formatHm(r.workEnd)} là về sớm — chỉ ghi nhận` },
+    { from: r.workEnd, to: r.checkClose, tone: "bg-info/60", label: "Ở lại thêm", detail: `Phút dư cộng điểm, chấm ra trước ${formatClose(r.checkClose)}` },
   ].filter((s) => s.to > s.from)
 }
 
@@ -46,7 +45,7 @@ export function WorkDayTimeline({ rules, className }: { rules: WorkRules; classN
         <div
           className="relative flex h-3 w-full overflow-hidden rounded-full bg-muted"
           role="img"
-          aria-label={`Khung chấm ${formatHm(rules.checkOpen)}–${formatHm(rules.checkClose)}, giờ làm ${formatHm(rules.workStart)}–${formatHm(rules.workEnd)}`}
+          aria-label={`Khung chấm ${formatHm(rules.checkOpen)}–${formatClose(rules.checkClose)}, giờ làm ${formatHm(rules.workStart)}–${formatHm(rules.workEnd)}`}
         >
           {segments.map((s) => (
             <div key={s.label} className={cn("h-full border-r-2 border-card last:border-r-0", s.tone)} style={{ width: `${((s.to - s.from) / span) * 100}%` }} />
@@ -59,7 +58,7 @@ export function WorkDayTimeline({ rules, className }: { rules: WorkRules; classN
               className={cn("absolute -translate-x-1/2", i === 0 && "translate-x-0", i === ticks.length - 1 && "-translate-x-full")}
               style={{ left: pct(t) }}
             >
-              {formatHm(t)}
+              {t === rules.checkClose ? formatClose(t) : formatHm(t)}
             </span>
           ))}
         </div>
@@ -69,7 +68,7 @@ export function WorkDayTimeline({ rules, className }: { rules: WorkRules; classN
           <li key={s.label} className="grid grid-cols-[auto_6.5rem_1fr] items-baseline gap-x-2.5">
             <span aria-hidden className={cn("size-2.5 translate-y-[-1px] rounded-full", s.tone)} />
             <span className="text-muted-foreground tabular-nums">
-              {formatHm(s.from)}–{formatHm(s.to)}
+              {formatHm(s.from)}–{s.to === rules.checkClose ? formatClose(s.to) : formatHm(s.to)}
             </span>
             <span className="flex min-w-0 flex-col">
               <span className="font-medium">{s.label}</span>

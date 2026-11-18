@@ -1,7 +1,7 @@
 ---
 project: "Fado Attendance (Ứng dụng chấm công vui vẻ)"
 doc: SYSTEM_DESIGN
-version: "1.5"
+version: "1.6"
 status: "Approved"
 scale: "L"
 users_scope: "Internal"
@@ -10,7 +10,7 @@ owner: "Nguyễn Minh Thuận (Technical Supporter)"
 author: "design-docs"
 source_brd: "BRD.md v1.3 — v1.0 duyệt 2026-11-12; v1.1 bỏ chấm hộ, v1.2 manager duyệt đơn, v1.3 vai trò / onboarding / chốt công 2026-11-16 (Nguyễn Minh Thuận)"
 created: "2026-11-12"
-updated: "2026-11-17"
+updated: "2026-11-18"
 language: "vi"
 template: "FDVC-T04 v2.1 — Thuan, 2026-11-11"
 standard: FDVC-S06
@@ -444,9 +444,10 @@ stateDiagram-v2
 | BR-003 Thiết bị đã duyệt | Business rule | API-015, API-016: thiết bị của credential phải `ACTIVE` và thuộc người đang đăng nhập | `DEVICE_PENDING` / `DEVICE_REVOKED` / `DEVICE_NOT_REGISTERED` |
 | BR-004 Challenge một lần | Business rule | `UPDATE webauthn_challenges SET used_at=now() WHERE id=$1 AND used_at IS NULL AND expires_at>now()` (60 s, A-40) | `CHALLENGE_EXPIRED` / `PASSKEY_VERIFY_FAILED` |
 | BR-005 IP văn phòng | Business rule | `lib/client-ip` + `office_networks` (ALLOW, không BLOCK) ở API-015 và lặp lại ở API-016 | `NOT_OFFICE_NETWORK` — "Bạn chưa kết nối Wi-Fi Fado (đang dùng 4G hoặc VPN?)" |
-| BR-006 Một IN/ngày, OUT lần cuối | Data integrity | Unique một phần `attendance_events(user_id, work_date) WHERE kind='IN' AND voided_at IS NULL`; engine lấy OUT `occurred_at` lớn nhất | `ALREADY_CHECKED_IN` — "Bạn đã chấm vào lúc hh:mm" |
-| BR-007 Khung tính công | Business rule | `engine/computeDay()` (hàm thuần, unit test theo AC-030, AC-031) | — |
-| BR-008 Phân loại ngày | Business rule | `engine/computeDay()` | — |
+| BR-006 Một IN, một OUT mỗi ngày (sửa 18/11) | Data integrity | Unique một phần `attendance_events_one_in_per_day` / `_one_out_per_day` (`WHERE voided_at IS NULL`); gỡ lần chấm nhầm = `voided_at` qua API-067 (`features/attendance/void-event.ts`, gỡ IN thì gỡ luôn OUT cùng ngày) | `ALREADY_CHECKED_IN`, `ALREADY_CHECKED_OUT` |
+| BR-007 Khung tính công (v3 từ 19/11/2026) | Business rule | `workMinutesBetween(in, out, rules, "workStart")` — tính từ giờ vào theo quy định; khung chấm `checkOpen`–`checkClose` (05:00–23:59) chặn ở `checkWindowError` ("Ngoài thời gian làm việc"); ngày trước 19/11 tính từ `checkOpen` (`isV3`) | `OUTSIDE_CHECK_WINDOW` |
+| BR-008 Phân loại ngày (v3 từ 19/11/2026) | Business rule | `engine/compute-day.ts` `sessionsOf()` — buổi sáng / chiều mỗi buổi 0,5, `late` / `lateMinutes` / `early` / `earlyMinutes` chỉ đánh dấu; trạng thái mới `EARLY_LEAVE` (M); `legacyTail()` giữ 480 / 240 phút + hạn vào muộn cho ngày trước 19/11 | — |
+| BR-038 Làm ngày nghỉ (18/11) | Business rule | `computeDay({ offday })`: `OFFDAY_SHIFT` (LC, công theo buổi) / `OFFDAY_OT` (TC, `offdayMinutes`); `offdayError()` (engine/requests.ts); unique một phần `offday_work_requests_one_active_per_day` | `REQUEST_OVERLAP`, `VALIDATION_ERROR` |
 | BR-009 Ngày làm việc | Business rule | `engine/workday.ts` đọc `calendar_days` | Phản hồi "Hôm nay không phải ngày làm việc" |
 | BR-010 Hộp điểm | Business rule | FR-014 trong transaction API-016 (khoá `users`; khoá advisory Jackpot theo tháng) | — (cắt trần, thông báo "Đã chạm trần điểm hộp tháng này") |
 | BR-011 Điểm treo | Business rule | FR-014 khi OUT; `reward_boxes` unique `(user_id, work_date)` | — |
@@ -472,7 +473,7 @@ stateDiagram-v2
 | BR-034 Người duyệt đơn | Business rule / Data integrity | API-033 kiểm `users.manager_id = actor` trong transaction sau `lockUser`; `CHECK (manager_id <> id)`; trigger `users_manager_no_cycle` (đệ quy ≤ 100 cấp) | `FORBIDDEN`; lỗi ô `managerId` ở API-058 |
 | BR-035 Onboarding trước thiết bị | Business rule | `startDeviceRegistration` / `finishDeviceRegistration` / `approveDevice` / `grantDeviceException` kiểm `users.onboarded_at`; CHECK `onboarded_by_id ⇒ onboarded_at`, `department_id ⇒ company_id` | `NOT_ONBOARDED` |
 | BR-036 Chốt công ngày 27 | Business rule | `assertPeriodOpen()` trong `features/requests/requests.ts`, kiểm ngày trong `createIncident` | `PERIOD_LOCKED` |
-| ADR-016 BOD không chấm công | Data integrity | Trigger `user_roles_sync_bod` (AFTER INSERT/UPDATE/DELETE `user_roles`) đặt `users.attendance_exempt` = có vai trò BOD | — |
+| ADR-016 Miễn chấm công (sửa 18/11) | Data integrity | `users.attendance_exempt` do HR đặt ở SCR-024 (API-058); trigger `user_roles_sync_bod` đã bỏ (migration `attendance_rules_v3`); `award()` bỏ qua, `adjustPoints` chặn cộng điểm người miễn chấm | `ATTENDANCE_EXEMPT` |
 | BR-031 Giờ Việt Nam | Validation rule | `timestamptz` UTC; `work_date` theo `Asia/Ho_Chi_Minh` (§4.3); `@date-fns/tz` | — |
 | BR-032 Phạm vi dữ liệu | Constraint | `scopeWhere(user)` mọi query; `requireRole()` mọi action | `FORBIDDEN` (403) / `NOT_FOUND` |
 | Không sửa sự kiện chấm | Constraint | Không có action UPDATE `attendance_events` ngoài `voided_at` qua API-033 | — |
@@ -507,7 +508,7 @@ stateDiagram-v2
 |---|---|---|
 | `EMPLOYEE` | Nhân viên | Ngầm định cho mọi người dùng; thao tác dữ liệu của mình |
 | `HR` | HR | Onboarding (công ty, phòng ban, vị trí, manager, mã NV), danh mục tổ chức; duyệt thiết bị; sự cố; giờ làm việc; bảng công (cả chi tiết, selfie); điều chỉnh điểm; báo cáo quà. Không duyệt đơn, không quản lý danh mục Solace |
-| `BOD` | BOD | Không chấm công (trigger, ADR-016); xem bảng công (không chi tiết ngày / selfie), báo cáo chi phí quà |
+| `BOD` | BOD | Xem bảng công (không chi tiết ngày / selfie), báo cáo chi phí quà. Miễn chấm công không còn đi theo vai trò (ADR-016 sửa 18/11 — HR bật ở SCR-024) |
 | `ADMIN` | Admin hệ thống | Gán vai trò, cấu hình, nhật ký, ngân sách quà, báo cáo quà |
 | `SOLACE_MANAGER` | Quản lý Solace | Danh mục món, Còn / Tạm hết, xác nhận phiếu, báo cáo quà (đổi tên từ `SOLACE_STAFF` — migration `roles_bod_solace_manager`) |
 | `MANAGER` | Quản lý trực tiếp | **Suy ra** trong `getCurrentUser()`: có ít nhất một người `users.manager_id` = mình (ADR-015). Không lưu ở `user_roles`, Admin không gán; duyệt đơn của nhân viên mình (BR-034) |
@@ -556,6 +557,7 @@ stateDiagram-v2
 | PER-020 | `error_reports` | Gửi (Owner) / xem | ✅ gửi | ✅ gửi, xem | ✅ gửi | ✅ gửi |
 | PER-021 | `telegram_links` | Kết nối / hủy | ✅ (Owner) | ✅ (Owner) | ✅ (Owner) | ✅ (Owner) |
 | PER-022 | `users` (công ty, phòng ban, vị trí, manager, mã NV, onboarding), `companies`, `departments`, `positions` | Xem / sửa | ❌ | ✅ (trừ dòng của mình — BR-001) | ❌ | ❌ |
+| PER-023 | `attendance_events.voided_at` | Gỡ lần chấm nhầm (API-067; `attendance.void`) | ❌ | ✅ (trừ của mình — BR-001) | ✅ Admin (trừ của mình; mở SCR-016 không selfie / ví) | ❌ |
 
 Người giữ cả `HR` và `ADMIN` vẫn bị `assertNotSelf()` chặn khi thao tác cho chính mình. Quyền ở đây không rộng hơn BRD 2.3.5; PER-015 cho `policy_versions` và `monthly_budgets` là suy ra từ dòng "Cấu hình" của BRD 2.3.5 [Giả định A-54].
 
@@ -634,6 +636,8 @@ Mọi bảng có `id uuid PK` (trừ khi ghi khác), `created_at`, `updated_at t
 | `departments` | `company_id FK NOT NULL` · `name` · `head_id FK users NULL` (trưởng phòng) · UNIQUE `(company_id, name)` · UNIQUE `(id, company_id)` (đích FK ghép) | FR-048 |
 | `users` (thêm 16/11) | `company_id FK` · `department_id` + FK ghép `(department_id, company_id) → departments(id, company_id)` · CHECK `department_id ⇒ company_id` · `onboarded_at timestamptz NULL`, `onboarded_by_id FK` (CHECK người bấm ⇒ thời điểm) — BR-035; `attendance_exempt` chỉ trigger ghi theo vai trò BOD (ADR-016) | FR-048, FR-002 |
 | `users` (thêm 17/11) | `honor_hidden bool NOT NULL default false` — tự ẩn tên khỏi Vinh danh tháng (FR-051, BR-037); migration `honor_hidden` | | |
+| `users` (sửa 18/11) | `attendance_exempt` — HR đặt (SCR-024, ADR-016 sửa); bỏ trigger `user_roles_sync_bod` | | |
+| `offday_work_requests` (18/11, M14-04) | `id` · `user_id FK` · `work_date date` · `mode offday_mode (SHIFT, OVERTIME)` · `reason` · `status request_status` · `reviewed_by_id`, `reviewed_at`, `review_note` · `idempotency_key UNIQUE` | CHECK lý do 1–500, đã duyệt / từ chối có người duyệt, từ chối có lý do, không tự duyệt; `UNIQUE (user_id, work_date) WHERE status IN ('PENDING','APPROVED')` | BR-038, BR-001, BR-027, BR-034 |
 | `user_roles` | PK `(user_id FK, role enum Role)`; `Role` = HR, ADMIN, BOD, SOLACE_MANAGER (MANAGER không lưu — suy ra từ `manager_id`, ADR-015); trigger `user_roles_sync_bod` | FR-002 |
 | `audit_logs` | `actor_id FK users NULL` · `action text NOT NULL` · `target_type text` · `target_id uuid` · `before jsonb` · `after jsonb` · `reason text` | FR-004 |
 
@@ -645,6 +649,7 @@ Mọi bảng có `id uuid PK` (trừ khi ghi khác), `created_at`, `updated_at t
 | `webauthn_challenges` | `user_id FK` · `purpose enum (REGISTER, CHECK_IN, CHECK_OUT)` · `challenge text UNIQUE NOT NULL` · `expires_at timestamptz NOT NULL` · `used_at NULL` | FR-005, FR-008, FR-009 |
 | `device_exceptions` | `user_id FK` · `granted_by_id FK users` · `valid_from`, `valid_to timestamptz` · `reason text NOT NULL` · `revoked_at NULL` | FR-007 |
 | `work_schedules` (M12-02) | `effective_from date UNIQUE` · `check_open`, `work_start`, `late_limit`, `lunch_start`, `lunch_end`, `work_end`, `check_close` smallint (phút trong ngày, giờ VN) · `note` · `created_by_id FK users NULL` · CHECK thứ tự mốc giờ, `work_end − work_start − nghỉ trưa = 480`. Ngày D dùng dòng có `effective_from` lớn nhất ≤ D (ADR-007: đổi giờ không tính lại ngày cũ). Seed 01/01/2026 (đúng giờ ≤ 09:00) + 14/11/2026 (08:30–17:30, hạn muộn 10:15) | FR-011, FR-008 |
+| `work_schedules` (sửa 18/11) | Dòng mới hiệu lực 2026-11-19: `check_open` 300, `check_close` 1439, `late_limit` = `lunch_start` (không còn hạn vào muộn); các dòng sau 19/11 cũng đổi khung. Form SCR-023 không còn ô hạn vào muộn | | BR-007, BR-008 |
 | `policy_versions` | `version int UNIQUE NOT NULL` · `content_md text NOT NULL` · `effective_from date NOT NULL` | FR-024 |
 | `policy_acceptances` | `user_id FK` · `policy_version_id FK` · `accepted_at` · UNIQUE `(user_id, policy_version_id)` | FR-024 |
 
@@ -894,6 +899,7 @@ Server Actions cho thao tác ghi và truy vấn từ giao diện; Route Handlers
 | API-064 | `deleteDepartment` | Server Action | Xoá phòng ban không còn người | `{ id }` | `{ id }` / `CONFLICT` | PER-022 | FR-048 |
 | API-065 | `getHonorBoard` | Hàm server (SCR-026) | Vinh danh tháng: tháng này tạm tính + tháng đã chốt gần nhất | `{ today, meId }` | `{ current, closed }` mỗi phần `{ month, honorees[{ name, initials, unit, isMe }], hiddenCount, diamondCount, companyOnTimeRate, me }` | Đã đăng nhập | FR-051 |
 | API-066 | `setHonorHidden` | Server Action | Ẩn / hiện tên mình trên Vinh danh tháng | `{ hidden }` | `{ hidden }` | Owner (chính mình) | FR-051 |
+| API-067 | `voidAttendanceEvent` | Server Action | HR / Admin gỡ lần chấm nhầm (gỡ IN → gỡ luôn OUT cùng ngày), bắt buộc lý do, nhật ký `attendance_event.void` | `{ eventId, reason }` | `{ voided }` | PER-023 (trừ của mình); không gỡ ngày thuộc kỳ đã chốt (`PERIOD_LOCKED`) | FR-053 |
 
 ### 5.4 API Validation Rules
 
@@ -1013,7 +1019,9 @@ Thêm dependency phải có lý do và ghi ADR-001; chỉ bản stable; `pnpm au
 | UC-003 | FR-008 | BR-003 → BR-006 | API-015, API-016, API-017 | `attendance_events`, `webauthn_challenges` | PER-001 | SCR-002, SCR-003 | AC-016 → AC-019 |
 | UC-004 | FR-009 | BR-006, BR-007 | API-015, API-016 | `attendance_events` | PER-001 | SCR-002, SCR-003 | AC-020, AC-021, AC-022 |
 | UC-003, UC-004, UC-008 | FR-010 | BR-005 | API-015, API-018 → API-020 | `office_networks` | PER-001, PER-015 | SCR-002, SCR-019 | AC-023 → AC-026 |
-| UC-005 | FR-011 | BR-007, BR-008, BR-031 | — (engine, dùng trong API-016, API-041, API-042) | `attendance_events`, `calendar_days`, đơn | — | SCR-002, SCR-007, SCR-015 | AC-027 → AC-035 |
+| UC-005 | FR-011 | BR-007, BR-008, BR-031 | — (engine, dùng trong API-016, API-041, API-042) | `attendance_events`, `calendar_days`, đơn | — | SCR-002, SCR-007, SCR-015 | AC-027 → AC-035, AC-143 → AC-145 |
+| UC-010 | FR-052 | BR-038, BR-034, BR-036 | API-029, API-032, API-033 | `offday_work_requests` | PER-005, PER-006 | SCR-008, SCR-012 | AC-148 |
+| UC-013 | FR-053 | BR-006, BR-001, BR-036 | API-067 | `attendance_events`, `audit_logs` | PER-023 | SCR-016 | AC-149 |
 | UC-008 | FR-012 | BR-009 | API-021, API-022 | `calendar_days` | PER-015 | SCR-019 | AC-036, AC-037, AC-038 |
 | UC-003, UC-004, UC-008 | FR-013 | — | API-016, API-038, API-039 | `greetings` | PER-001, PER-015 | SCR-003, SCR-019 | AC-039, AC-040, AC-041 |
 | UC-003 | FR-014 | BR-010, BR-011, BR-016 | API-016 | `reward_boxes`, `point_transactions` | PER-001 | SCR-003 | AC-042 → AC-047 |
@@ -1219,11 +1227,11 @@ Thêm dependency phải có lý do và ghi ADR-001; chỉ bản stable; `pnpm au
 - **Rejected alternatives:** thêm `MANAGER` vào `user_roles` (Admin phải gán hai nơi, dễ lệch với tuyến báo cáo); quyền duyệt theo chức vụ (đổi chức danh vô tình đổi quyền, trộn vai trò với chức vụ); cờ miễn chấm theo chức vụ (lưu trùng hoặc truy vấn phức tạp ở 8 nơi đang lọc `attendance_exempt`); phòng ban + nhiều cấp duyệt (tốn công, không kịp hạn).
 - **Consequences:** CHECK không tự quản lý + trigger chặn vòng; người chưa có quản lý vẫn gửi đơn nhưng không ai duyệt tới khi HR gán (SCR-024 lọc "Chưa có người duyệt đơn", số đếm trên menu). Đổi quản lý khi đơn đang chờ → đơn sang quản lý mới. Mỗi request đọc thêm một `COUNT` người báo cáo.
 
-#### ADR-016 — "Không chấm công" đi theo vai trò BOD
-- **Status:** Accepted · **Date:** 2026-11-16 (PO: chia vai trò HR, BOD, Admin, Nhân viên, Quản lý Solace)
-- **Decision:** BOD là vai trò Admin gán. Trigger `user_roles_sync_bod` đặt `users.attendance_exempt` = có vai trò BOD; cột giữ lại vì 8 truy vấn (bảng công, sự cố, chốt hạng, nội quy…) đang lọc theo nó. Không còn ô "Không chấm công" tự đặt tay. Migration cấp vai trò BOD cho người đang `attendance_exempt` và bỏ vị trí "BOD" (trùng vai trò).
-- **Rejected alternatives:** cờ đặt tay ở SCR-024 (hai nguồn dễ lệch với vai trò); suy ra trong từng truy vấn qua `user_roles` (sửa 8 nơi, chậm hơn).
-- **Consequences:** muốn miễn chấm cho người không phải BOD phải gán vai trò BOD (hiện chưa có nhu cầu).
+#### ADR-016 — "Miễn chấm công" do HR bật cho từng người (sửa 18/11/2026)
+- **Status:** Accepted · **Date:** 2026-11-16, sửa 2026-11-18 (PO: "Người được miễn chấm: sẽ được HR phân loại miễn chấm, và cũng đồng thời không tính điểm")
+- **Decision:** `users.attendance_exempt` do HR bật / tắt ở SCR-024 (API-058), không còn đi theo vai trò BOD — bỏ trigger `user_roles_sync_bod` (migration `attendance_rules_v3`, giữ nguyên giá trị đang có). Người miễn chấm: không nút chấm (API-015 `FORBIDDEN`), không tab Thành tích, không cộng điểm (`award()` bỏ qua, `adjustPoints` chặn số dương), không có trong bảng công / hạng / vinh danh (8 truy vấn lọc theo cột), được trống manager; vẫn dùng chức năng theo vai trò.
+- **Rejected alternatives:** giữ trigger theo BOD + thêm cờ tay (hai nguồn dễ lệch); suy ra từ vị trí (chức danh không cấp quyền).
+- **Consequences:** gán / gỡ vai trò BOD không còn đổi chấm công — HR phải bật riêng. Bản 16/11: trigger theo vai trò BOD.
 
 #### ADR-017 — Quyền cố định theo vai trò (phương án A)
 - **Status:** Accepted · **Date:** 2026-11-16
@@ -1269,6 +1277,7 @@ Không áp dụng — theo chuẩn §5 (Server Actions + Route Handlers cho webh
 | 1.3 | 2026-11-16 | **Đơn đã duyệt thì không chấm (BRD v1.4):** `computeDay` — TRIP và WFH cả ngày ghi giờ làm theo quy định (`workStart`–`workEnd`, 480 phút, bỏ qua lần chấm), trạng thái mới `WFH`, `WFH_HALF` (buổi WFH 0,5 công + buổi văn phòng); `startCheck` / `submitCheck` báo `REQUEST_DAY` khi có công tác / WFH / nghỉ phép cả ngày đã duyệt; bỏ ngoại lệ mạng cho buổi WFH (mọi lần chấm phải ở Wi-Fi văn phòng); chuỗi giữ, hạng loại trừ WFH / WFH½; SCR-012 gom quy tắc vào ngăn "Quy tắc duyệt" | Nguyễn Minh Thuận (PO) |
 | 1.4 | 2026-11-17 | **Vinh danh tháng không xếp hạng (BRD v1.5, M5-03):** FR-051 · SCR-026 `/rewards/honors` · API-065, API-066 · cột `users.honor_hidden` (migration `honor_hidden`) · BR-037. Không thêm bảng: tháng này tính khi đọc, tháng trước đọc `monthly_tiers` | Nguyễn Minh Thuận (PO) |
 | 1.4 | 2026-11-17 | **Phân trang bắt buộc** (§6.6): `lib/pagination.ts`, `components/pagination.tsx`; `pageMyRequests` / `pagePendingRequests` / `pageReviewedRequests` (gộp 4 bảng), `listIncidents` / `listErrorReports` / `deliveredToday` nhận `page`, `timesheet({ page })`; bỏ cắt cứng `take` 200 / 500 ở danh sách người dùng / nhân viên. SCR-026 đổi sang màu chủ đạo, bỏ token `--honor` | Nguyễn Minh Thuận (PO) |
+| 1.6 | 2026-11-18 | **Quy tắc chấm công v3 (BRD v1.7, M14, hiệu lực 19/11/2026):** `computeDay` theo buổi (`sessionsOf`, `EARLY_LEAVE`, `lateMinutes` / `earlyMinutes`, ngày cũ `legacyTail`); khung chấm 05:00–23:59 + "Ngoài thời gian làm việc"; bỏ hạn vào muộn ở SCR-023; bảng `offday_work_requests` + trạng thái `OFFDAY_SHIFT` / `OFFDAY_OT` (BR-038); API-067 gỡ lần chấm (PER-023, Admin thêm `timesheet.view`); ❄️ đóng băng chuỗi (`FREEZE_FROM`, mark `freeze`); ADR-016 sửa — miễn chấm công HR bật, bỏ trigger BOD. Migration `attendance_rules_v3` | Nguyễn Minh Thuận (PO) |
 | 1.5 | 2026-11-17 | **Quy tắc điểm v2 (BRD 1.6) — giảm độ khó chuyên cần, chuỗi cộng từng ngày:** `RewardConfig` thêm `streakStartDays`, `streakDailyPoints`, `tierNoAbsence` (có giá trị mặc định = cách tính v1 để phiên bản cũ trong DB vẫn đọc đúng); `RULES_V1` (seed cũ) và `DEFAULT_RULES` = v2; migration `reward_rules_v2` thêm phiên bản hiệu lực 18/11/2026 (append-only). `engine/streak.ts`: `bonusPoints`, `streakStarted`, `milestonePoints` = điểm mỗi ngày + thưởng mốc, `computeStreak` nhận quy tắc theo ngày (`ruleTimeline` ở `rules.ts`). `engine/tier.ts`: điều kiện vắng theo cờ, ngày ·SC loại khỏi ngày phải đi làm. `tierView`, `getHonorBoard`, `isHonored`, SCR-028 đọc quy tắc ngày cuối tháng. Giới hạn cứng thêm `streakDailyPoints ≤ 20`, chu kỳ chuỗi tính cả điểm mỗi ngày, ngưỡng hạng giảm dần |
 
 ### 9.2 Open Issues & Pending Decisions

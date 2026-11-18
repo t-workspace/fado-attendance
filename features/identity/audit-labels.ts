@@ -20,6 +20,11 @@ const ACTION_LABELS: Record<string, string> = {
   "point.adjust": "Điều chỉnh điểm",
   "policy_version.create": "Ban hành nội quy",
   "policy.accept": "Đồng ý nội quy",
+  "attendance_event.void": "Gỡ lần chấm nhầm",
+  "offday_work_request.create": "Tạo đơn làm ngày nghỉ",
+  "offday_work_request.approve": "Duyệt đơn làm ngày nghỉ",
+  "offday_work_request.reject": "Từ chối đơn làm ngày nghỉ",
+  "offday_work_request.cancel": "Hủy đơn làm ngày nghỉ",
 }
 
 /** Nhãn thao tác hiển thị ở SCR-020; lần thử bị BR-001 chặn có hậu tố ".denied". */
@@ -46,6 +51,10 @@ export function auditChange(before: unknown, after: unknown, formatDate: (d: Dat
   if (typeof a?.validTo === "string") return `Hiệu lực đến ${formatDate(new Date(a.validTo))}`
   const net = (x: Json) => (x?.cidr ? `${x.cidr} (${x.kind === "BLOCK" ? "Chặn" : "Văn phòng"})` : "—")
   if (b?.cidr !== undefined || a?.cidr !== undefined) return `${net(b)} → ${net(a)}`
+  // API-067 — gỡ lần chấm nhầm: before = { date, kind, time }
+  if (a?.voided === true && b) {
+    return `Gỡ ${b.kind === "IN" ? "lần vào" : "lần ra"} ${String(b.time)} ngày ${String(b.date)}${a.alsoVoidedOut ? " (kèm lần ra)" : ""}`
+  }
   const cal = (x: Json) => (x?.kind ? `${CALENDAR_KIND[x.kind as CalendarKind]?.label ?? x.kind}: ${x.name}` : "—")
   if (b?.date !== undefined || a?.date !== undefined) return `${String(a?.date ?? b?.date)} · ${cal(b)} → ${cal(a)}`
   if (typeof a?.amount === "number") return `${a.amount > 0 ? "+" : ""}${a.amount} điểm · số dư ${String(b?.balance ?? "—")} → ${String(a.balance)}`

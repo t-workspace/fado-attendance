@@ -284,7 +284,7 @@ describe.skipIf(!hasDb)("Epic M4 — điểm thưởng (database)", async () => 
       expect(thisWeek.map((x) => x.mark)).toEqual(["on", "on", "on", "on", "on", "future"])
     }))
 
-  it("AC-055 chuỗi đứt khi đi muộn; AC-036 ngày lễ 24/11 giữ chuỗi", () =>
+  it("AC-055 chuỗi đứt khi đi muộn (lần đầu trong tháng được ❄️ đóng băng — AC-151); AC-036 ngày lễ 24/11 giữ chuỗi", () =>
     inRollback(async (tx) => {
       const c = await newUser(tx, "C", "2026-11-19")
       await workDay(tx, c.id, "2026-11-19", "08:30", "17:30")
@@ -293,8 +293,13 @@ describe.skipIf(!hasDb)("Epic M4 — điểm thưởng (database)", async () => 
       await workDay(tx, c.id, "2026-11-23", "08:30", "17:30")
       // Chủ nhật 22/11 giữ; 24/11 là ngày lễ trong seed (Q-26) — không chấm vẫn giữ
       expect((await streak.streakView(tx, { userId: c.id, today: "2026-11-24", timeZone: TZ })).current).toBe(4)
+      // BR-013 sửa 18/11: lần đứt đầu tiên của tháng được ❄️ đóng băng — chuỗi giữ 4
       await workDay(tx, c.id, "2026-11-25", "09:10", "18:30")
-      const v = await streak.streakView(tx, { userId: c.id, today: "2026-11-25", timeZone: TZ })
+      const frozen = await streak.streakView(tx, { userId: c.id, today: "2026-11-25", timeZone: TZ })
+      expect(frozen).toMatchObject({ current: 4, brokeToday: false, frozeToday: true, freezeUsed: true })
+      // Lần đứt thứ hai trong tháng → về 0
+      await workDay(tx, c.id, "2026-11-26", "09:10", "18:30")
+      const v = await streak.streakView(tx, { userId: c.id, today: "2026-11-26", timeZone: TZ })
       expect(v).toMatchObject({ current: 0, brokeToday: true })
     }))
 

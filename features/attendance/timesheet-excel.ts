@@ -20,7 +20,10 @@ const SOURCE_LABEL: Record<EventSourceKind, string> = {
 const WD = ["", "T2", "T3", "T4", "T5", "T6", "T7", "CN"]
 const GRAY: ExcelJS.Fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFE5E7EB" } }
 const HEAD: ExcelJS.Fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFF3F4F6" } }
-const TOTALS = ["Tổng công", "Ngày phép", "Số lần đi muộn", "Tổng phút thiếu", "Tổng phút dư", "Số lần bù công"]
+const TOTALS = [
+  "Tổng công", "Ngày phép", "Số lần đi muộn", "Số lần về sớm", "Tổng phút thiếu", "Tổng phút dư", "Số lần bù công",
+  "Ngày làm ngày nghỉ (LC)", "Phút tăng ca ngày nghỉ (TC)",
+]
 
 export const exportFileName = (month: string) => `bang-cong-ky-${month}.xlsx`
 const ORG = ["Công ty", "Phòng ban", "Vị trí"]
@@ -47,7 +50,8 @@ export async function timesheetWorkbook(sheet: Timesheet, input: { exportedAt: D
     const r = s1.addRow([
       row.user.employeeCode ?? "", row.user.fullName, ...org(row.user),
       ...row.days.map((d) => (d ? daySymbol(d) : "")),
-      s.credit, s.leaveDays, s.lateCount, s.missingMinutes, s.overtimeMinutes, s.correctionCount,
+      s.credit, s.leaveDays, s.lateCount, s.earlyCount, s.missingMinutes, s.overtimeMinutes, s.correctionCount,
+      s.offdayShiftDays, s.offdayOtMinutes,
     ])
     r.alignment = { horizontal: "center" }
     for (let c = 2; c <= 2 + ORG.length; c++) r.getCell(c).alignment = { horizontal: "left" }
@@ -81,7 +85,11 @@ export async function timesheetWorkbook(sheet: Timesheet, input: { exportedAt: D
       if (!d || (!d.symbol && !d.inAt && !d.outAt)) return
       const date = sheet.dates[i]!
       const sources = [...new Set([d.inSource, d.outSource].filter((x): x is EventSourceKind => !!x).map((x) => SOURCE_LABEL[x]))]
-      const notes = [d.calendarName, d.wfh ? "Làm việc tại nhà" : null, d.after20h ? "Ra sau 20:00" : null].filter(Boolean)
+      const notes = [
+        d.calendarName, d.wfh ? "Làm việc tại nhà" : null,
+        d.late && d.lateMinutes ? `Đi muộn ${d.lateMinutes} phút` : null, d.early ? `Về sớm ${d.earlyMinutes} phút` : null,
+        d.offdayMinutes ? `Tăng ca ${d.offdayMinutes} phút` : null, d.after20h ? "Ra sau giờ đóng chấm" : null,
+      ].filter(Boolean)
       s2.addRow([
         row.user.employeeCode ?? "", row.user.fullName, ...org(row.user), formatYmd(date, false), WD[isoWeekday(date)],
         d.inAt ? localTime(d.inAt, tz) : "", d.outAt ? localTime(d.outAt, tz) : "", d.workMinutes ?? "",

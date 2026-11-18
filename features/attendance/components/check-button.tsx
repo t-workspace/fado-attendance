@@ -12,6 +12,8 @@ import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetT
 import { cn } from "@/lib/utils"
 import { signWithDeviceKey } from "@/features/devices/device-key-client"
 import { GiftBoxOverlay } from "@/features/rewards/components/gift-box-overlay"
+import { GreetingVoiceToggle } from "@/features/rewards/components/greeting-voice-toggle"
+import { primeVoice, speakGreeting } from "@/features/rewards/greeting-voice"
 import { ReceiptRewards } from "@/features/rewards/components/receipt-rewards"
 import { formatDuration, minuteOfDay, parseHm } from "../engine/work-minutes"
 import { rememberCheckError } from "../last-error"
@@ -41,27 +43,34 @@ const ERROR_LINK: Record<string, { href: string; label: string }> = {
   OUTSIDE_CHECK_WINDOW: { href: "/policy#gio-lam", label: "Xem quy tắc chấm công" },
 }
 
-/**
- * M12-03 — câu nhắc khi chấm vào sau hạn vào muộn (biên nhận / popup hộp quà). Đi muộn thường không nhắc ở đây: nút
- * Chấm đã báo trước khi bấm, nhắc lại chỉ thêm chữ (PO 16/11).
- */
-function lateNote(r: CheckReceipt): string | null {
-  if (r.kind !== "IN" || !r.workday || !r.tooLate) return null
-  return `Vào sau ${r.lateLimit} — hôm nay tối đa ½ công`
-}
-
 /** Lời chúc tạm biệt tự thêm "Hôm nay bạn làm …" (AC-040) — biên nhận đã có dòng giờ làm nên bỏ phần lặp. */
 function stripWorkSuffix(greeting: string): string {
   return greeting.replace(/\s*(·\s*)?Hôm nay bạn làm [^·]*$/u, "").trim()
 }
 
+/**
+ * M12-08 — câu đọc thành tiếng: lần vào bỏ "🎁 +N điểm" (đọc ra là lộ quà trước khi mở hộp); lần ra giữ "Hôm nay bạn làm …".
+ */
+function spokenGreeting(r: Pick<CheckReceipt, "kind" | "greeting">): string {
+  return r.kind === "IN" ? r.greeting.replace(/\s*(·\s*)?🎁\s*\+[\d.,]+\s*điểm\s*$/u, "").trim() : r.greeting
+}
+
 /** Các lưu ý cần đọc trên biên nhận — gom một khối thay vì nhiều badge rời. */
-function receiptNotes(r: CheckReceipt, checkClose: string): string[] {
+function receiptNotes(r: CheckReceipt, times: TodayRules | null): string[] {
   const notes: string[] = []
-  if (!r.workday) notes.push(`${MSG_NOT_WORKDAY}${r.calendarName ? ` (${r.calendarName})` : ""} — đã ghi nhận nhưng không tính công`)
-  if (r.after20h) notes.push(`Ra sau ${checkClose} — chỉ tính đến ${checkClose}`)
-  const late = lateNote(r)
-  if (late) notes.push(late)
+  const day = `${MSG_NOT_WORKDAY}${r.calendarName ? ` (${r.calendarName})` : ""}`
+  // BR-038 — ngày nghỉ chỉ tính khi có đơn Làm ngày nghỉ đã duyệt
+  if (!r.workday) {
+    notes.push(
+      r.offday === "OVERTIME"
+        ? `${day} — có đơn tăng ca đã duyệt, giờ làm ghi vào giờ tăng ca`
+        : r.offday === "SHIFT"
+          ? `${day} — có đơn làm ngày nghỉ đã duyệt, tính công theo buổi`
+          : `${day} — đã ghi nhận; muốn tính công hoặc tăng ca thì tạo đơn Làm ngày nghỉ`,
+    )
+  }
+  if (r.after20h && times) notes.push(`Ra sau ${times.window.split("–")[1]} — chỉ tính đến đó`)
+  if (r.kind === "OUT" && r.workday && r.early && r.earlyMinutes) notes.push(`Về sớm ${formatDuration(r.earlyMinutes)}`)
   if (r.source === "DEVICE_EXCEPTION") notes.push("Chấm bằng ngoại lệ thiết bị")
   return notes
 }
@@ -89,7 +98,10 @@ export function CheckButton({
   times = null,
   outTime = null,
   timeZone = "Asia/Ho_Chi_Minh",
+  workday = true,
 }: {
+  /** Hôm nay là ngày làm việc (ngày nghỉ: không nhắc đi muộn / về sớm) */
+  workday?: boolean
   kind: "IN" | "OUT"
   /** Khoá "đã mở hộp hôm nay" trên máy này (người + ngày công) */
   boxKey: string
@@ -135,24 +147,28 @@ export function CheckButton({
     const id = setInterval(tick, 30_000)
     return () => clearInterval(id)
   }, [timeZone])
-  const open = times ? parseHm(times.checkOpen) : null
-  const close = times ? parseHm(times.checkClose) : null
-  const late = times ? parseHm(times.lateLimit) : null
-  const start = times ? parseHm(times.workStart) : null
-  const beforeOpen = nowMin !== null && open !== null && nowMin < open
-  const afterClose = nowMin !== null && close !== null && nowMin > close
-  const hint =
-    !times || nowMin === null
-      ? null
-      : beforeOpen
-        ? `Chưa tới giờ chấm — mở từ ${times.checkOpen}`
-        : afterClose
-          ? `Đã hết giờ chấm (${times.checkClose}) — quên chấm thì tạo đơn bù công`
-          : kind === "IN" && late !== null && nowMin > late
-            ? `Đã quá ${times.lateLimit} — chấm vào bây giờ hôm nay tối đa ½ công. Nghỉ buổi sáng thì tạo đơn nghỉ phép nửa ngày.`
-            : kind === "IN" && start !== null && nowMin > start
-              ? `Đã quá ${times.workStart} — chấm vào bây giờ là đi muộn.`
-              : null
+  const t = (s: string | undefined) => (s ? parseHm(s) : null)
+  const open = t(times?.checkOpen)
+  const close = t(times?.checkClose)
+  const start = t(times?.workStart)
+  const lunchStart = t(times?.lunchStart)
+  const lunchEnd = t(times?.lunchEnd)
+  const end = t(times?.workEnd)
+  const outside = nowMin !== null && open !== null && close !== null && (nowMin < open || nowMin > close)
+  /** Quy tắc v3 (PO 18/11/2026): công theo buổi; đi muộn / về sớm chỉ đánh dấu, không còn hạn vào muộn */
+  const hint = (() => {
+    if (!times || nowMin === null || start === null || lunchStart === null || lunchEnd === null || end === null) return null
+    if (outside) return `Ngoài thời gian làm việc — chấm công được từ ${times.window}`
+    if (!workday || kind !== "IN") return null
+    if (nowMin >= end) return `Đã qua giờ về (${times.workEnd}) — chấm vào bây giờ không có buổi nào được tính công.`
+    if (nowMin >= lunchStart)
+      return `Buổi sáng đã qua — chấm vào bây giờ chỉ tính buổi chiều (0,5 công)${nowMin > lunchEnd ? ", đi muộn" : ""}. Nghỉ buổi sáng thì tạo đơn nghỉ nửa ngày.`
+    if (nowMin > start) return `Đã quá ${times.workStart} — chấm vào bây giờ là đi muộn.`
+    return null
+  })()
+  /** Chấm ra trước giờ về → hỏi lại (mỗi ngày chỉ một lần ra) */
+  const earlyOut = workday && kind === "OUT" && nowMin !== null && end !== null && nowMin < end
+  const [confirmEarly, setConfirmEarly] = useState(false)
 
   function closeReceipt() {
     setReceipt(null)
@@ -161,11 +177,18 @@ export function CheckButton({
 
   function onPress() {
     setError(null)
+    if (earlyOut) setConfirmEarly(true)
+    else proceed()
+  }
+
+  function proceed() {
+    setConfirmEarly(false)
     if (needSelfie) setCameraOpen(true)
     else void check()
   }
 
   async function check(selfiePayload?: { base64: string } | "missing") {
+    primeVoice() // iOS: mở khoá giọng nói ngay trong thao tác chạm, trước các bước chờ Wi-Fi / vân tay
     lastSelfie.current = selfiePayload // "Thử lại" sau lỗi Passkey dùng lại ảnh vừa chụp
     setCameraOpen(false)
     setError(null)
@@ -198,9 +221,10 @@ export function CheckButton({
       if (!r.ok) return setError(r.error)
       // FR-014 (PO 13/11): hộp quà là quà của lần chấm vào → nhận ngay sau khi chấm thành công
       if (r.data.kind === "IN" && r.data.rewards.box) {
-        setGift({ box: r.data.rewards.box, time: r.data.time, greeting: r.data.greeting, note: lateNote(r.data) })
+        setGift({ box: r.data.rewards.box, time: r.data.time, greeting: r.data.greeting, note: null })
       } else setReceipt(r.data)
       toastSelfie(r.data)
+      void speakGreeting(spokenGreeting(r.data))
     } catch {
       setError({ code: "NETWORK", message: "Không có kết nối — chấm công cần Internet, vui lòng thử lại" })
     } finally {
@@ -232,7 +256,7 @@ export function CheckButton({
         size="lg"
         className="h-16 w-full gap-3 rounded-2xl text-lg font-bold"
         onClick={onPress}
-        disabled={busy || beforeOpen || afterClose}
+        disabled={busy || outside}
         aria-busy={busy}
       >
         {busy ? <Loader2 className="size-7 animate-spin" aria-hidden /> : <Fingerprint className="size-7" aria-hidden />}
@@ -269,6 +293,33 @@ export function CheckButton({
           onClose={() => setCameraOpen(false)}
         />
       )}
+
+      {/* Chấm ra trước giờ về: hỏi lại — mỗi ngày chỉ một lần ra, bấm nhầm phải làm đơn bù công (PO 18/11/2026) */}
+      <Sheet open={confirmEarly} onOpenChange={setConfirmEarly}>
+        <SheetContent side="bottom" className="mx-auto max-w-[480px] rounded-t-2xl pb-6">
+          <SheetHeader className="items-center text-center">
+            <span className="flex size-12 items-center justify-center rounded-full bg-warning/15 text-warning">
+              <Clock className="size-6" aria-hidden />
+            </span>
+            <SheetTitle className="text-lg">Bạn đang ra sớm</SheetTitle>
+            <SheetDescription>
+              Chưa tới giờ về {times?.workEnd}. Mỗi ngày chỉ chấm ra một lần — chấm rồi thì không chấm lại được.
+              {nowMin !== null && lunchEnd !== null && nowMin <= lunchEnd ? " Ra bây giờ thì buổi chiều không tính công." : ""}
+            </SheetDescription>
+          </SheetHeader>
+          <SheetFooter className="px-4">
+            <Button className="h-12 w-full text-base" onClick={proceed}>
+              Vẫn chấm ra
+            </Button>
+            <Link href="/requests/new?kind=LEAVE" className={cn(buttonVariants({ variant: "outline" }), "h-12 w-full text-base")}>
+              Nghỉ buổi chiều — tạo đơn
+            </Link>
+            <Button variant="ghost" className="h-11 w-full" onClick={() => setConfirmEarly(false)}>
+              Quay lại
+            </Button>
+          </SheetFooter>
+        </SheetContent>
+      </Sheet>
 
       {/* Máy đang cầm không ký được Passkey của thiết bị đã đăng ký (máy mới, trình duyệt khác, xoá dữ liệu, hoặc bấm hủy) */}
       <Sheet open={signFailed} onOpenChange={setSignFailed}>
@@ -342,13 +393,16 @@ export function CheckButton({
                   </div>
                 )}
                 {/* FR-013 — lời chúc từ kho câu (server chọn); bỏ đuôi giờ làm tự thêm vì đã có ở dòng tóm tắt */}
-                <SheetDescription className="max-w-xs text-sm text-muted-foreground">
-                  {receipt.kind === "OUT" ? stripWorkSuffix(receipt.greeting) : receipt.greeting}
-                </SheetDescription>
+                <div className="flex items-center justify-center gap-0.5">
+                  <SheetDescription className="max-w-xs text-sm text-muted-foreground">
+                    {receipt.kind === "OUT" ? stripWorkSuffix(receipt.greeting) : receipt.greeting}
+                  </SheetDescription>
+                  <GreetingVoiceToggle text={spokenGreeting(receipt)} className="-my-2 text-muted-foreground hover:bg-muted" />
+                </div>
               </SheetHeader>
-              {receiptNotes(receipt, times?.checkClose ?? "20:00").length > 0 && (
+              {receiptNotes(receipt, times).length > 0 && (
                 <ul className="mx-4 flex flex-col gap-1 rounded-xl bg-warning/10 px-3 py-2 text-left text-sm text-warning">
-                  {receiptNotes(receipt, times?.checkClose ?? "20:00").map((n) => (
+                  {receiptNotes(receipt, times).map((n) => (
                     <li key={n}>• {n}</li>
                   ))}
                 </ul>
@@ -376,7 +430,7 @@ export function CheckButton({
         <GiftBoxOverlay
           box={gift.box}
           boxKey={boxKey}
-          intro={{ time: gift.time, greeting: gift.greeting, note: gift.note }}
+          intro={{ time: gift.time, greeting: gift.greeting, note: gift.note, spoken: spokenGreeting({ kind: "IN", greeting: gift.greeting }) }}
           open
           onClose={() => {
             setGift(null)

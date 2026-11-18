@@ -3,7 +3,7 @@ project: "Fado Attendance (Ứng dụng chấm công vui vẻ)"
 doc: BACKLOG
 owner: "Nguyễn Minh Thuận (Product Owner)"
 created: "2026-11-12"
-updated: "2026-11-17"
+updated: "2026-11-18"
 language: "vi"
 template: "FDVC-T05 v1.3 — Thuan, 2026-11-11"
 ---
@@ -30,6 +30,7 @@ template: "FDVC-T05 v1.3 — Thuan, 2026-11-11"
 
 ## 1. Resume Here
 
+- **Session 30 (2026-11-18) — Epic M14 quy tắc chấm công v3 xong code, chưa commit, chờ PO thử trên trình duyệt:** công theo buổi, bỏ 10:15, khung chấm 05:00–24:00, đơn làm ngày nghỉ, gỡ lần chấm nhầm, ❄️ đóng băng chuỗi, miễn chấm công do HR bật. Migration `attendance_rules_v3` đã áp database dev (bộ giờ 19/11, bảng `offday_work_requests`, bỏ trigger BOD). Hiệu lực **19/11/2026** — ngày trước giữ cách tính cũ. Chưa làm: nhắc chấm ra 19:30 qua Telegram (chờ Epic M8), đơn tăng ca ngày thường (PO chưa chốt công ty có trả lương tăng ca qua app không).
 - **Last updated:** 2026-11-14, session 17 (Epic M10 xong — đổi quà Solace: danh mục 55 món, phiếu QR 15 phút giữ điểm, quầy quét / gõ mã xác nhận, báo cáo chi phí + ngân sách tháng. Session 16: Epic M12 xong — góp ý PO sau dùng thử: Thứ 7 14/11 là ngày làm việc, giờ làm 08:30–17:30 / khung chấm 07:30–20:00 do HR đặt ở SCR-023, vào sau 10:15 tối đa ½ công, mỗi ngày một lần ra, selfie vào + ra lên RustFS, tab Quy tắc chấm công. Epic M9, M7 xong từ session 15 — chờ PO đóng).
 - **Current status:** Epic M1 → M5 Done (PO chấp nhận; M3, M4, M5 đóng 13/11). Epic M5: hạng tạm tính SCR-006, chốt tháng tự động ở yêu cầu đầu tiên sau khi hết tháng. PO đổi 13/11: hộp quà mọi giờ chấm vào, cộng ví ngay, popup mở hộp ngay sau chấm vào (BR-010, BR-011 — xem Spec Changes). **Epic M6 xong code (chờ PO đóng):** nội quy, khóa thiết bị, selfie + HR xem + cron xoá 60 ngày (RustFS local). M0-04 (repo GitHub), M0-07 Done. **Epic M4:** quy tắc điểm v1 + giới hạn cứng + sổ cái chỉ thêm, lời chúc từ kho (SCR-019 quản lý), hộp điểm treo → cộng / bay mất, dư công chênh lệch, 🔥 chuỗi + mốc + dải T2–T6 (SCR-002, SCR-006), ví điểm (SCR-006) + HR điều chỉnh tay (SCR-016). AC-036, AC-038 đạt nốt phần chuỗi / hộp.
 - **Verified (session 6):** `pnpm lint`, `pnpm typecheck`, `pnpm test` (147 test, gồm 49 test M4: 29 engine + 20 database), `pnpm build` pass. Trình duyệt: Admin Thử chấm ra lần 2 → biên nhận "Vất vả rồi Thử! 1 giờ 16 phút làm việc" (lời chúc từ kho) + 🔥 0 ngày; SCR-002 / SCR-006 thẻ 🔥 + dải T2–T6 (T5 hôm nay ✕ vì Thiếu công); SCR-019 hiện kho lời chúc + quy tắc v1 (kỳ vọng 4,54), biến `{name}` bị báo lỗi; HR mở SCR-016 của Admin Thử, điều chỉnh +10 → số dư 10, lịch sử "Điều chỉnh". `pnpm rules:save` từ chối cấu hình kỳ vọng 9.
@@ -236,6 +237,8 @@ Definition of Done chung: `SYSTEM_DESIGN.md` §6.9.
 | M12-06 | SCR-005 thêm tab **"Quy tắc chấm công"** sinh từ giờ làm việc đang áp dụng: thẻ giờ làm, dải giờ một ngày, 3 bước chấm, bảng ký hiệu + công, 6 ví dụ tính bằng chính `computeDay`, 8 tình huống (quên chấm, ra nhầm sớm, đến sau hạn muộn, quên máy, Wi-Fi lỗi, WFH, công tác, ngoài khung), điểm thưởng, dữ liệu ảnh; lối vào từ SCR-002 và SCR-009 | FR-024 | P1 | S | M12-02 | done |
 |  | ↳ Xong 14/11: `features/policy/components/attendance-rules-guide.tsx`, `work-day-timeline.tsx` (dùng chung SCR-023), `/policy?tab=rules` (chưa đồng ý nội quy → mở tab Nội quy) |  |  |  |  |  | done |
 | M12-07 | Gọn chữ, dễ đọc trên mobile (PO góp ý ảnh 16/11): popup hộp quà bỏ dòng đi muộn thường, bỏ điểm lặp trong lời chúc, bỏ nhãn hộp trùng; nút Chấm luôn icon vân tay, bỏ dòng selfie dưới nút, camera có nút "Bỏ qua" ngang hàng (selfie không bắt buộc); avatar trang chủ dẫn tới SCR-009, tắt dev indicator che avatar; SCR-005 **gộp 2 tab thành một trang** (mục lục dính, bước chấm xếp dọc, chú giải dải giờ 2 dòng, một cột — không chia cột theo breakpoint); thẻ hạng gọn: thanh tiến độ có mốc hạng mục tiêu + vùng còn đạt được, bậc thang 🥈 🥇 💎, quy cách trong sheet (nút i); lịch sử điểm 10 dòng/trang, số trang rút gọn, giữ vị trí khi đổi trang | FR-008, FR-014, FR-017, FR-019, FR-022, FR-024 | P1 | S | M12-06 | done |
+| M12-08 | **Đọc lời chúc bằng giọng nói** sau khi chấm vào / ra (PO 18/11): giọng tiếng Việt có sẵn trên máy (Web Speech API — không gửi câu ra dịch vụ ngoài, không phí); lần vào không đọc điểm hộp (giữ bất ngờ), lần ra đọc cả giờ làm; nút loa cạnh lời chúc ở biên nhận SCR-003 và popup hộp quà (tắt / bật + nghe lại, nhớ theo máy); máy không có giọng tiếng Việt → im lặng, ẩn nút | FR-013 | P1 | S | M4-02 | in progress |
+|  | ↳ Code 18/11: `features/rewards/greeting-voice.ts` (`toSpeech`, `speakGreeting`, `primeVoice` mở khoá iOS ngay lúc chạm), `components/greeting-voice-toggle.tsx`; `tests/greeting-voice.test.ts` (4) pass. **Chưa kiểm trên điện thoại thật** (iPhone / Android); trình duyệt Windows không cài gói giọng Tiếng Việt thì không đọc (Edge có sẵn giọng HoaiMy) |  |  |  |  |  |
 
 ### Epic M13 — UC-023 Onboarding + manager duyệt đơn + vai trò + chốt công (PO đổi 16/11/2026)
 
@@ -254,6 +257,20 @@ Definition of Done chung: `SYSTEM_DESIGN.md` §6.9.
 |  | ↳ Xong 16/11: test `employees.db.test.ts` (11), `period-permissions.test.ts` (8); `corrections.db` sửa theo kỳ 28 → 27. Cả bộ 255 test: 251 pass, 3 test `selfie.db` không chạy được vì RustFS local đang tắt (lỗi kết nối, không do M13). Trình duyệt: Nhân viên Mới bị chặn đăng ký thiết bị → HR onboarding (báo lỗi thiếu công ty, gợi ý trưởng phòng Quản lý Thử làm manager) → đăng ký được; BOD xem bảng công kỳ 28/10 → 27/11, không mở chi tiết, không vào SCR-024; Quản lý Solace thấy Danh mục + Xác nhận phiếu; Admin lọc vai trò BOD. **Chưa kiểm:** tải file Excel mới bằng tay, bộ lọc công ty / phòng ban với nhiều công ty thật. | | | | | |
 | M13-07 | Góp ý PO 17/11: SCR-009 đầu trang = khung avatar vinh danh (FR-051, khi đang giữ / vừa chốt Kim cương) + tên + badge vị trí + "Phòng ban · Công ty" (bỏ email, badge "Nhân viên" trùng); thông tin công việc sang trang riêng SCR-027 `/me/work` (thêm mã NV) | FR-048, FR-051 | P1 | S | M13-01 | done |
 |  | ↳ Xong 17/11: `app/(employee)/me/page.tsx`, `app/(employee)/me/work/page.tsx`, `honors.ts` `isHonored` (snapshot tháng chốt gần nhất hoặc `previewTier` tháng này; BOD → không), `myProfile` + `employeeCode`. Trình duyệt 375 px tối: SCR-009 "Nhân viên Thử · [Nhân viên] Vận hành · Fado", menu đầu "Thông tin công việc"; SCR-027 đủ 6 dòng. **Chưa xem khung 💎 trên SCR-009 bằng tài khoản đạt Kim cương** (tài khoản thử đăng nhập được đều chưa đạt; cùng component đã thấy trên SCR-026) |  |  |  |  |  |
+
+### Epic M14 — Quy tắc chấm công v3 (PO 18/11/2026 — đối chiếu tài liệu FADO AssetFlow; hiệu lực 19/11/2026)
+
+> PO 18/11: giảm cảm giác bị phạt (bỏ "sau 10:15 chỉ còn ½ công", thêm ❄️ đóng băng chuỗi), tính công theo buổi, nới giờ chấm 05:00–24:00 (vẫn Wi-Fi văn phòng + selfie), mỗi ngày một lần vào / ra (chấm nhầm → bù công hoặc HR / Admin gỡ), làm Chủ nhật / lễ cần đơn, miễn chấm công do HR phân loại (không điểm). Ngày trước 19/11 giữ cách tính cũ (ADR-007, ADR-009).
+
+| ID | Task | Feature | Priority | Size | Depends on | Status |
+|---|---|---|---|---|---|---|
+| M14-01 | Khung chấm 05:00–24:00, ngoài khung "Ngoài thời gian làm việc" (nút khoá + server chặn); bỏ "Hạn vào muộn" khỏi SCR-023 (lưu = giờ nghỉ trưa), dải giờ / trang Quy tắc theo buổi; migration `attendance_rules_v3` thêm bộ giờ 19/11 (AC-146; BR-007) | FR-008, FR-009, FR-011 | P0 | S | M12-02 | done |
+| M14-02 | `computeDay` v3: công theo buổi sáng / chiều (0,5 mỗi buổi), đi muộn / về sớm chỉ đánh dấu + số phút, phút làm tính từ 08:30, nghỉ / WFH nửa ngày theo đúng buổi (sửa lỗi làm đủ buổi sáng vẫn 0 công); bảng công + Excel thêm "Số lần về sớm"; SCR-002, SCR-007, SCR-016 hiện muộn / sớm (AC-143 → AC-145; BR-008) | FR-011, FR-035 → FR-037 | P0 | M | M14-01 | done |
+| M14-03 | Hộp "Bạn đang ra sớm" khi chấm ra trước giờ về (Vẫn chấm ra / Nghỉ buổi chiều — tạo đơn / Quay lại) (AC-147; BR-006) | FR-009 | P1 | S | M14-02 | done |
+| M14-04 | Đơn làm ngày nghỉ (bảng `offday_work_requests`, Tính công → LC / Tăng ca → TC), manager duyệt như mọi đơn, bù công ngày nghỉ có đơn, cột "Phút TC ngày nghỉ" trên bảng công / Excel (AC-148; BR-038) | FR-052, FR-011, FR-036 | P0 | M | M14-02 | done |
+| M14-05 | ❄️ Đóng băng chuỗi 1 lần / tháng (từ 19/11): dải T2–T7 + biên nhận chấm ra + trang Quy tắc (AC-151; BR-013) | FR-016 | P1 | S | — | done |
+| M14-06 | Miễn chấm công do HR bật ở SCR-024 (bỏ trigger `user_roles_sync_bod`, ADR-016 sửa): không nút chấm, không tab Thành tích, không cộng điểm (ledger + điều chỉnh tay chặn), trang chủ dẫn vào khu quản lý; HR / Admin gỡ lần chấm nhầm ở SCR-016 (API-067, PER-023 `attendance.void`; Admin xem bảng công, mở ngày không selfie / ví) (AC-149, AC-150) | FR-002, FR-048, FR-053 | P0 | M | M13-01 | done |
+|  | ↳ Xong 18/11: `tests/rules-v3.test.ts` (20) + `rules-v3.db.test.ts` (2) + sửa `work-rules`, `attendance`, `compute-day`, `corrections`, `corrections.db`, `employees.db`, `rewards.db`, `work-rules.db` theo v3; 187 unit + 124 database test pass, `tsc`, `eslint` sạch. Trình duyệt (dev): SCR-005 quy tắc theo buổi, form đơn Làm CN/lễ, SCR-024 ô Miễn chấm công, SCR-016 nút Gỡ. Chưa thử chấm thật sau 19/11 (khung 05:00–24:00, hộp ra sớm), chưa thử Passkey thật. Chưa làm: nhắc chấm ra 19:30 (Telegram — M8), đơn tăng ca ngày thường (chờ PO). | | | | | |
 
 ### Epic M10 — UC-018 Đổi quà Solace *(mở rộng, Phase 4, T3 17/11 — cắt đầu tiên nếu trễ)*
 
@@ -339,6 +356,8 @@ Definition of Done chung: `SYSTEM_DESIGN.md` §6.9.
 | 26 | 2026-11-17 | M5-08 — thẻ số dư một con số + Quy tắc tính điểm (SCR-028), nút Đổi quà Solace nổi bật | — (chưa commit) |
 | 27 | 2026-11-17 | M5-09 — SCR-026 kiểu danh bạ doanh nghiệp; nút Đổi quà Solace, badge success | — (chưa commit) |
 | 28 | 2026-11-17 | M5-10 góp ý giao diện lần 6–7 (vinh danh bản ghi nhận một cột, avatar SCR-002 đồng bộ); M5-11 quy tắc điểm v2 — chuyên cần 90/80/70%, chuỗi từ ngày 3 +10/ngày + mốc, 🔥 sau tên; BRD 1.6, migration `reward_rules_v2` | — (chưa commit) |
+| 30 | 2026-11-18 | Epic M14 quy tắc chấm công v3: migration `attendance_rules_v3` (bảng `offday_work_requests`, bỏ trigger BOD, bộ giờ 19/11 khung 05:00–23:59); `computeDay` theo buổi + về sớm + ngày nghỉ có đơn; đơn làm ngày nghỉ; gỡ lần chấm (API-067); ❄️ đóng băng chuỗi; miễn chấm công do HR bật; BRD v1.7, SYSTEM_DESIGN v1.5, TRACEABILITY | — (chưa commit) |
+| 29 | 2026-11-18 | M12-08 — đọc lời chúc bằng giọng nói sau chấm vào / ra (Web Speech, giọng tiếng Việt trên máy), nút loa tắt / bật ở biên nhận + popup hộp quà | — (chưa commit) |
 
 ## 8. Spec Changes
 
@@ -364,6 +383,7 @@ Definition of Done chung: `SYSTEM_DESIGN.md` §6.9.
 | 2026-11-17 | Dải 🔥 T2–T7 (FR-016): **bỏ ✕** — ngày đứt chuỗi có chấm hiện ✓ (đã chấm), không chấm để trống; ngày đúng giờ hiện 🔥 thay ✓ | PO: dấu ✕ khiến nhân viên nghĩ hôm đó nghỉ / vi phạm; có chuỗi thì ô có ngọn lửa | PO yêu cầu 17/11 — M5-04 |
 | 2026-11-17 | SCR-002 thêm **thống kê kỳ công** (giờ làm, công, thiếu công, phép đã dùng trong năm) — ngoài BRD; dải 🔥 hiện **số ngày chuỗi** trong ô 🔥, ✓ xanh lá | PO: trang chấm công cần thống kê nhỏ gọn; trạng thái đã chấm dấu tích xanh lá, đúng giờ / giữ chuỗi là ngọn lửa kèm số chuỗi | PO yêu cầu 17/11 — M5-05. Số dư phép năm chờ Q-06 / FR-049 |
 | 2026-11-17 | **Phân trang bắt buộc cho mọi danh sách** (10 / 20 / 30 dòng, `?page=N`); SCR-026 bỏ "bảng vàng" + vàng kim, dùng màu chủ đạo | PO: lịch công chưa phân trang, mọi danh sách phải phân trang và ghi vào docs; bảng vàng không hợp mục đích vinh danh, màu vàng không liên quan | PO yêu cầu 17/11 — M11-03, M5-07 |
+| 2026-11-18 | **Quy tắc chấm công v3** (BRD v1.7, hiệu lực 19/11/2026): công theo buổi (BR-008), bỏ hạn vào muộn 10:15, đi muộn / về sớm chỉ ghi số phút; phút làm tính từ 08:30; khung chấm 05:00–24:00 (BR-007); một lần vào / ra, HR / Admin gỡ lần chấm nhầm (BR-006, FR-053); đơn làm ngày nghỉ Tính công / Tăng ca (FR-052, BR-038); ❄️ đóng băng chuỗi 1 lần/tháng (BR-013); miễn chấm công do HR bật, không điểm (ADR-016 sửa) — M14 | PO đối chiếu với tài liệu FADO AssetFlow: 4 tình huống (vào 12:30, ra 12:30, chấm sớm, ra muộn) đang bị phạt nặng hoặc tính sai (làm đủ buổi sáng vẫn 0 công) | PO yêu cầu 18/11. Lưu ý: "có mặt là tính" → ra 14:00 vẫn đủ 2 buổi (1 công, về sớm 3,5 giờ) — muộn / sớm chỉ thể hiện bằng số phút trên bảng công |
 
 ## 9. Open Questions
 
@@ -371,7 +391,9 @@ Definition of Done chung: `SYSTEM_DESIGN.md` §6.9.
 |---|---|---|---|
 | Q-17 | IP public tĩnh văn phòng (IPv4/IPv6); VPN công ty có đi ra bằng IP văn phòng không? | Không cấu hình được danh sách IP; chặn dùng thử 13/11 | Open |
 | Q-22 | Ai duyệt thay cho Admin kiêm HR duy nhất? | Một thành viên BOD hoặc HR khác; tạm "duyệt khẩn" gắn cờ đỏ, ghi nhật ký, báo BOD | Open |
-| Q-24 | Mọi tài khoản Fado SSO là nhân viên chấm công? | Có (A-44); Admin đánh dấu "Không chấm công" khi cần | Open |
+| Q-24 | Mọi tài khoản Fado SSO là nhân viên chấm công? | Có (A-44); HR bật "Miễn chấm công" ở SCR-024 khi cần (18/11) | Open |
+| Q-27 | Công ty có trả lương tăng ca **ngày thường** (sau 17:30) qua app không? Nếu có cần đơn tăng ca duyệt trước, khung tối 17:30–22:00 / đêm 22:00–07:00 | Không — sau 17:30 chỉ là phút dư cộng điểm; tăng ca chỉ ghi cho ngày nghỉ có đơn (BR-038) | Open |
+| Q-28 | Có tính trừ / cảnh báo theo số phút đi muộn / về sớm không (v3 chỉ ghi số phút, vẫn đủ công khi có mặt cả 2 buổi)? | Không — HR tự xử lý theo cột "Muộn", "Về sớm", "Phút thiếu" trên bảng công | Open |
 | Q-25 | Mã nhân viên lấy từ đâu? | HR nhập ở SCR-018; trống thì cột Mã NV để trống | Open |
 | Q-19 | Wi-Fi văn phòng và server truy cập được Telegram? | Có; nếu không, chỉ thông báo trong app | Open |
 | Q-23 | Bảng công tháng 11: ghép thủ công máy cũ + app? | Ghép thủ công, không làm chức năng nhập | Open |

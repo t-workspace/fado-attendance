@@ -83,8 +83,10 @@ export async function adjustPoints(
   if (input.workDate && !isYmd(input.workDate)) throw new AppError("VALIDATION_ERROR", "Ngày công không hợp lệ")
 
   await lockUser(tx, input.userId)
-  const target = await tx.user.findUnique({ where: { id: input.userId }, select: { id: true } })
+  const target = await tx.user.findUnique({ where: { id: input.userId }, select: { id: true, attendanceExempt: true } })
   if (!target) throw new AppError("NOT_FOUND", "Không tìm thấy người dùng")
+  // ADR-016 sửa 18/11/2026 — người miễn chấm công không tính điểm
+  if (target.attendanceExempt && input.amount > 0) throw new AppError("ATTENDANCE_EXEMPT", "Người này được miễn chấm công — không cộng điểm")
   const [before, held] = await Promise.all([balanceOf(tx, input.userId), heldPoints(tx, input.userId)])
   // Không trừ vào phần đang giữ cho phiếu đổi quà (M10-02) — quầy xác nhận sau đó không làm số dư âm
   if (before - held + input.amount < 0) {

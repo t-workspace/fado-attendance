@@ -45,6 +45,9 @@ export type AwardInput = {
 /** `applyCaps` — ghi điểm dương, cắt phần vượt trần tổng tháng; cắt hết thì không ghi (AC-072: "Chạm trần tổng tháng"). */
 export async function award(tx: Tx, input: AwardInput): Promise<{ amount: number; capped: boolean; txId: string | null }> {
   if (input.amount <= 0) return { amount: 0, capped: false, txId: null }
+  // ADR-016 sửa 18/11/2026 — người miễn chấm công không tính điểm (chốt hạng tháng, mốc chuỗi… đều bỏ qua)
+  const owner = await tx.user.findUnique({ where: { id: input.userId }, select: { attendanceExempt: true } })
+  if (owner?.attendanceExempt) return { amount: 0, capped: false, txId: null }
   const earned = await monthEarned(tx, input.userId, input.workDate ?? input.periodMonth!)
   const { amount, capped } = capAmount(input.amount, earned, input.totalCap)
   if (amount <= 0) return { amount: 0, capped, txId: null }
