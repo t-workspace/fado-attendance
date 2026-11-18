@@ -7,6 +7,7 @@ import gsap from "gsap"
 import { CheckIcon, XIcon } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { markBoxOpened } from "../box-seen"
+import { GreetingVoiceToggle } from "./greeting-voice-toggle"
 import type { DayRewards } from "../daily"
 import { formatPoints, MSG_BOX_MONTH_CAP, MSG_TOTAL_CAP } from "../labels"
 
@@ -42,7 +43,8 @@ export function GiftBoxOverlay({
   boxKey: string
   /** Ngay sau khi chấm vào: giờ chấm + lời chúc ở đầu popup (thay biên nhận) */
   /** `note` — cảnh báo đi muộn / vào quá muộn (M12-03) */
-  intro?: { time: string; greeting: string; note?: string | null }
+  /** `spoken` — câu đọc thành tiếng (M12-08); có thì hiện nút loa cạnh lời chúc */
+  intro?: { time: string; greeting: string; note?: string | null; spoken?: string }
   open: boolean
   onClose: () => void
 }) {
@@ -175,7 +177,12 @@ export function GiftBoxOverlay({
                 <span className="inline-flex items-center gap-1.5 rounded-full bg-success/25 px-3 py-1 text-sm font-semibold text-white">
                   <CheckIcon className="size-4" aria-hidden /> Đã chấm vào {intro.time}
                 </span>
-                {greeting && <p className="line-clamp-2 max-w-xs text-sm text-white/70">{greeting}</p>}
+                {greeting && (
+                  <div className="flex items-center justify-center gap-0.5">
+                    <p className="line-clamp-2 max-w-xs text-sm text-white/70">{greeting}</p>
+                    {intro.spoken && <GreetingVoiceToggle text={intro.spoken} className="-my-2 text-white/70 hover:bg-white/10" />}
+                  </div>
+                )}
                 {intro.note && <p className="rounded-full bg-warning/25 px-3 py-1 text-xs font-medium text-white">{intro.note}</p>}
               </div>
             )}
