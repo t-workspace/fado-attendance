@@ -151,19 +151,6 @@ export default async function HomePage() {
               WFH {WFH_PART_LABEL[today.wfh]} — buổi đó không cần chấm; buổi còn lại chấm ở văn phòng như thường.
             </p>
           )}
-          {/* Quy tắc v3: đi muộn / về sớm chỉ ghi nhận (ngày trước 19/11 còn hạn vào muộn — tooLate — thì không hiện câu này) */}
-          {today.day.workday && !today.day.tooLate && (today.day.late || today.day.early) && (
-            <p className="col-span-3 text-sm text-warning">
-              {[
-                today.day.late ? `Đi muộn ${formatDuration(today.day.lateMinutes)}` : null,
-                today.day.early ? `về sớm ${formatDuration(today.day.earlyMinutes)}` : null,
-              ]
-                .filter(Boolean)
-                .join(", ")
-                .replace(/^./, (c) => c.toUpperCase())}{" "}
-              — chỉ ghi nhận, không trừ công.
-            </p>
-          )}
           {/* M12 — giờ làm theo quy định + khung chấm hôm nay (HR cấu hình ở SCR-023) */}
           {today.day.workday && (
             <Link

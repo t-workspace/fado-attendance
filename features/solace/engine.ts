@@ -30,6 +30,19 @@ export function redeemError(input: { item: ItemLike; points: number; available: 
   return null
 }
 
+/** Ticket đổi điểm: tối đa mỗi món / cả Ticket (khớp CHECK `redemption_ticket_lines_qty_check` ≤ 20). */
+export const MAX_LINE_QTY = 10
+export const MAX_TICKET_QTY = 20
+
+/** Lỗi số lượng của Ticket (danh sách số lượng theo món); null = hợp lệ. */
+export function ticketLinesError(quantities: number[]): string | null {
+  if (quantities.length === 0) return "Vui lòng chọn ít nhất một món"
+  if (quantities.some((q) => !Number.isInteger(q) || q < 1)) return "Số lượng phải là số nguyên từ 1"
+  if (quantities.some((q) => q > MAX_LINE_QTY)) return `Mỗi món tối đa ${MAX_LINE_QTY} phần`
+  if (quantities.reduce((s, q) => s + q, 0) > MAX_TICKET_QTY) return `Mỗi yêu cầu tối đa ${MAX_TICKET_QTY} phần`
+  return null
+}
+
 export type BudgetLevel = "NONE" | "OK" | "WARN" | "EXCEEDED"
 
 /** BR-030 — mức dùng ngân sách: ≥ 80% cảnh báo, ≥ 100% vượt. Chưa đặt ngân sách → NONE. */

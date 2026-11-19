@@ -17,7 +17,7 @@ export function TodayBox({ box, boxKey }: { box: NonNullable<DayRewards["box"]>;
 
   return (
     <>
-      {opened === false && box.status !== "CANCELLED" && (
+      {opened === false && !box.opened && box.status !== "CANCELLED" && (
         <button
           type="button"
           onClick={() => setOverlay(true)}

@@ -111,7 +111,22 @@ export async function adjustPoints(input: z.input<typeof adjustSchema>): Promise
   }
 }
 
-const honorSchema = z.object({ hidden: z.boolean() })
+/** Đánh dấu đã mở hộp quà hôm nay (mỗi người một lần mỗi ngày, mọi thiết bị) — chỉ hộp của chính mình. */
+export async function markBoxOpenedToday(): Promise<ActionResult<{ ok: true }>> {
+  const actor = await requireUser()
+  try {
+    const today = localDate(new Date(), env.APP_TIMEZONE)
+    await db.rewardBox.updateMany({
+      where: { userId: actor.id, workDate: new Date(`${today}T00:00:00.000Z`), openedAt: null },
+      data: { openedAt: new Date() },
+    })
+    return { ok: true, data: { ok: true } }
+  } catch (e) {
+    return toActionError(e)
+  }
+}
+
+const honorSchema =z.object({ hidden: z.boolean() })
 
 /** API-066 setHonorHidden — FR-051, BR-037: mỗi người tự ẩn / hiện tên mình trên SCR-026 (không sửa được người khác). */
 export async function setHonorHidden(input: z.input<typeof honorSchema>): Promise<ActionResult<{ hidden: boolean }>> {

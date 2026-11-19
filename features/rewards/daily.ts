@@ -130,7 +130,7 @@ export async function settleDay(tx: Tx, input: { userId: string; date: string; t
       dayTotal(tx, input.userId, "OVERTIME", input.date),
       monthEarned(tx, input.userId, input.date, "OVERTIME"),
     ])
-    const ot = overtimeDelta({ workMinutes: day.workMinutes!, monthOther: monthAll - alreadyDay, alreadyDay, config: rules.config })
+    const ot = overtimeDelta({ workMinutes: 480 + day.overtimeMinutes, monthOther: monthAll - alreadyDay, alreadyDay, config: rules.config })
     if (ot.delta > 0) {
       await award(tx, { userId: input.userId, source: "OVERTIME", amount: ot.delta, workDate: input.date, totalCap: rules.config.totalMonthlyCap })
     }
@@ -151,6 +151,8 @@ export type BoxSummary = {
   totalCapped: boolean
   /** Điểm thực vào ví (khi Đã cộng) */
   credited: number
+  /** Đã mở hộp (mỗi ngày một lần, mọi thiết bị) */
+  opened: boolean
 }
 
 /**
@@ -173,7 +175,7 @@ export async function dayRewards(client: Client, userId: string, date: string) {
       ? ({
           tier: box.tier, points: box.points, pointsDrawn: box.pointsDrawn, status: box.status,
           monthCapped: box.points < box.pointsDrawn, totalCapped: !!box.transaction?.reason,
-          credited: box.transaction?.amount ?? 0,
+          credited: box.transaction?.amount ?? 0, opened: box.openedAt !== null,
         } satisfies BoxSummary)
       : null,
     overtime: overtime.length ? { points: overtime.reduce((s, t) => s + t.amount, 0), capped: overtime.some((t) => !!t.reason) } : null,

@@ -51,7 +51,7 @@ export function dayTotals(d: DayResult | null, today?: string): MonthSummary {
   s.offdayOtMinutes = d.offdayMinutes
   if (d.workday && d.workMinutes !== null && d.status !== "LEAVE_HALF") {
     s.missingMinutes = d.missingMinutes
-    s.overtimeMinutes = Math.max(0, d.workMinutes - FULL_DAY_MINUTES)
+    s.overtimeMinutes = d.overtimeMinutes
   }
   if (d.suffixes.includes("BC")) s.correctionCount = 1
   if (d.suffixes.includes("SC")) s.incidentCount = 1

@@ -11,6 +11,7 @@ import { localDate } from "@/lib/time"
 import { withTransaction } from "@/lib/transaction"
 import { setAvailability as setAvail, upsertItem as upsert } from "./catalog"
 import { upsertMonthlyBudget as saveBudget } from "./budget"
+import { cancelTicket as cancelT, confirmTicket as confirmT, createTicket as createT, rejectTicket as rejectT, type TicketView } from "./tickets"
 import { cancelRedemption as cancel, confirmRedemption as confirm, createRedemption as create, lookupRedemption as lookup, type CounterView, type Voucher } from "./redemptions"
 
 /**
@@ -132,6 +133,81 @@ export async function confirmRedemption(input: { id: string }): Promise<ActionRe
   } catch (e) {
     if (e instanceof AppError && e.code === "SELF_ACTION_FORBIDDEN") {
       await writeAudit(db, { actorId: actor.id, action: "redemption.confirm.denied", targetType: "redemption", targetId: id.data }).catch(() => {})
+    }
+    return toActionError(e)
+  }
+}
+
+// ===== Ticket đổi điểm =====
+
+const ticketSchema = z.object({
+  items: z.array(z.object({ itemId: uuid, quantity: z.number().int("Số lượng phải là số nguyên") })).min(1, "Vui lòng chọn ít nhất một món").max(60),
+  idempotencyKey: z.string().uuid(),
+})
+
+function revalidateTickets() {
+  for (const p of ["/rewards/solace", "/rewards/solace/history", "/rewards", "/solace/tickets", "/hr/rewards-report"]) revalidatePath(p)
+}
+
+/** Nhân viên tạo Ticket PENDING cho chính mình — giữ điểm, chưa trừ. */
+export async function createTicket(input: z.input<typeof ticketSchema>): Promise<ActionResult<TicketView>> {
+  const user = await requireUser()
+  const v = ticketSchema.safeParse(input)
+  if (!v.success) return invalid(v.error)
+  try {
+    const data = await withTransaction((tx) => createT(tx, user, v.data, today()))
+    revalidateTickets()
+    return { ok: true, data }
+  } catch (e) {
+    return toActionError(e)
+  }
+}
+
+/** Nhân viên huỷ Ticket của mình khi còn PENDING. */
+export async function cancelTicket(input: { id: string }): Promise<ActionResult<TicketView>> {
+  const user = await requireUser()
+  const id = uuid.safeParse(input?.id)
+  if (!id.success) return invalid(id.error)
+  try {
+    const data = await withTransaction((tx) => cancelT(tx, user, id.data))
+    revalidateTickets()
+    return { ok: true, data }
+  } catch (e) {
+    return toActionError(e)
+  }
+}
+
+/** Solace xác nhận đã giao hàng → trừ điểm (một lần). Tự xác nhận Ticket của mình → chặn + nhật ký `.denied` (BR-001). */
+export async function confirmTicket(input: { id: string }): Promise<ActionResult<TicketView>> {
+  const actor = await requirePermission("solace.counter")
+  const id = uuid.safeParse(input?.id)
+  if (!id.success) return invalid(id.error)
+  try {
+    const data = await withTransaction((tx) => confirmT(tx, actor, id.data))
+    revalidateTickets()
+    return { ok: true, data }
+  } catch (e) {
+    if (e instanceof AppError && e.code === "SELF_ACTION_FORBIDDEN") {
+      await writeAudit(db, { actorId: actor.id, action: "redemption_ticket.confirm.denied", targetType: "redemption_ticket", targetId: id.data }).catch(() => {})
+    }
+    return toActionError(e)
+  }
+}
+
+const rejectSchema = z.object({ id: uuid, reason: z.string().trim().min(1, "Vui lòng nhập lý do từ chối").max(500, "Lý do tối đa 500 ký tự") })
+
+/** Solace từ chối Ticket — bắt buộc lý do; giải phóng điểm giữ. */
+export async function rejectTicket(input: z.input<typeof rejectSchema>): Promise<FieldResult<TicketView>> {
+  const actor = await requirePermission("solace.counter")
+  const v = rejectSchema.safeParse(input)
+  if (!v.success) return invalid(v.error)
+  try {
+    const data = await withTransaction((tx) => rejectT(tx, actor, v.data.id, v.data.reason))
+    revalidateTickets()
+    return { ok: true, data }
+  } catch (e) {
+    if (e instanceof AppError && e.code === "SELF_ACTION_FORBIDDEN") {
+      await writeAudit(db, { actorId: actor.id, action: "redemption_ticket.reject.denied", targetType: "redemption_ticket", targetId: v.data.id }).catch(() => {})
     }
     return toActionError(e)
   }

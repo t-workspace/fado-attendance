@@ -6,6 +6,7 @@ import { useGSAP } from "@gsap/react"
 import gsap from "gsap"
 import { CheckIcon, XIcon } from "lucide-react"
 import { Button } from "@/components/ui/button"
+import { markBoxOpenedToday } from "../actions"
 import { markBoxOpened } from "../box-seen"
 import { GreetingVoiceToggle } from "./greeting-voice-toggle"
 import type { DayRewards } from "../daily"
@@ -103,6 +104,7 @@ export function GiftBoxOverlay({
     if (phase !== "idle") return
     idle.current?.kill()
     markBoxOpened(boxKey)
+    void markBoxOpenedToday() // ghi ở server: mở một lần mỗi ngày, mọi thiết bị
     setPhase("opening")
     const setCount = (v: number) => {
       if (counter.current) counter.current.textContent = `+${formatPoints(Math.round(v))}`

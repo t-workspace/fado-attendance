@@ -24,7 +24,7 @@ export const EMPLOYEE_SCREENS: Record<string, Screen> = {
   rewards: { id: "SCR-006", title: "Thành tích & ví", href: "/rewards", roles: ["EMPLOYEE"], uc: "UC-007", fr: "FR-016 → FR-019", task: "M4-05, M4-06, M5-01", description: "Số dư điểm, lịch sử, 🔥 chuỗi đúng giờ, hạng chuyên cần tháng." },
   pointRules: { id: "SCR-028", title: "Quy tắc tính điểm", href: "/rewards/rules", roles: ["EMPLOYEE"], uc: "UC-007", fr: "FR-014 → FR-018, FR-020, FR-040", task: "M5-08", description: "Hộp quà, dư công, chuỗi, hạng tháng, đổi quà, giới hạn — số liệu theo bộ quy tắc đang áp dụng." },
   honors: { id: "SCR-026", title: "Vinh danh tháng", href: "/rewards/honors", roles: ["EMPLOYEE"], uc: "UC-007", fr: "FR-051", task: "M5-03", description: "Mọi người đạt 💎 Kim cương trong tháng, theo ABC, không xếp hạng; tự ẩn tên được." },
-  solace: { id: "SCR-010", title: "Đổi quà Solace", href: "/rewards/solace", roles: ["EMPLOYEE"], uc: "UC-018", fr: "FR-039, FR-040", task: "M10-01, M10-02", description: "Chọn món, nhận phiếu QR 15 phút, đưa quầy quét." },
+  solace: { id: "SCR-010", title: "Đổi điểm", href: "/rewards/solace", roles: ["EMPLOYEE"], uc: "UC-018", fr: "FR-039, FR-040", task: "M10-01, M10-02, M17-01", description: "Chọn món + số lượng, tạo yêu cầu đổi điểm (Ticket), xem trạng thái và lịch sử." },
   requests: { id: "SCR-008", title: "Đơn của tôi", href: "/requests", roles: ["EMPLOYEE"], uc: "UC-010, UC-015, UC-016", fr: "FR-025, FR-026, FR-033, FR-034", task: "M7-01, M9-01, M9-02, M9-07", description: "Tạo đơn nghỉ phép, làm việc tại nhà (cả ngày / theo buổi), công tác, bù công, làm Chủ nhật / lễ. Xem trạng thái, hủy đơn chờ." },
   work: { id: "SCR-027", title: "Thông tin công việc", href: "/me/work", roles: ["EMPLOYEE"], uc: "UC-023", fr: "FR-048", task: "M13-07", description: "Email, công ty, phòng ban, vị trí, manager, mã NV do HR cập nhật khi onboarding (chỉ xem)." },
   device: { id: "SCR-004", title: "Thiết bị của tôi", href: "/me/device", roles: ["EMPLOYEE"], uc: "UC-002", fr: "FR-005, FR-021", task: "M1-01, M6-02", description: "Đăng ký điện thoại bằng vân tay/FaceID (Passkey), chờ HR duyệt." },
@@ -72,7 +72,8 @@ export const BACK_OFFICE_GROUPS: NavGroup[] = [
     label: "Solace",
     items: [
       { id: "SCR-021", title: "Danh mục Solace", href: "/solace/catalog", permission: "solace.catalog", uc: "UC-018", fr: "FR-039", task: "M10-01, M13-03", description: "Món, giá, giá điểm, còn / tạm hết." },
-      { id: "SCR-022", title: "Xác nhận phiếu", href: "/solace/counter", permission: "solace.counter", uc: "UC-018", fr: "FR-039, FR-040", task: "M10-01, M10-02", description: "Quét phiếu QR, xác nhận đã giao, cập nhật còn / tạm hết." },
+      { id: "SCR-032", title: "Quản lý đơn đổi điểm", href: "/solace/tickets", permission: "solace.counter", uc: "UC-018", fr: "FR-040", task: "M17-01", description: "Ticket đổi điểm: chờ xác nhận, đã xác nhận, đã từ chối; xác nhận đã giao hoặc từ chối kèm lý do." },
+      { id: "SCR-022", title: "Xác nhận phiếu QR", href: "/solace/counter", permission: "solace.counter", uc: "UC-018", fr: "FR-039, FR-040", task: "M10-01, M10-02", description: "Quét phiếu QR, xác nhận đã giao, cập nhật còn / tạm hết." },
     ],
   },
   {

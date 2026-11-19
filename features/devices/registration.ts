@@ -24,6 +24,13 @@ export function liveCredentialsOf(userId: string) {
  * tiêu challenge (cập nhật có điều kiện, BR-004) → hủy thiết bị PENDING cũ (UC-002 E4) → tạo PENDING mới.
  * Chữ ký đã kiểm ở `verifyRegistration` trước khi gọi. Trùng unique (P2002) để action đổi thành CONFLICT.
  */
+export const MSG_DEVICE_SHARED = "Máy này đang đăng ký cho người khác. Mỗi điện thoại chỉ dùng cho một người — hãy dùng điện thoại của bạn."
+
+/** Khóa thiết bị (JWK công khai) của trình duyệt này đã gắn với người khác (còn Chờ duyệt / Đang dùng)? */
+function deviceKeyOf(x: string, y: string) {
+  return [{ devicePublicKey: { path: ["x"], equals: x } }, { devicePublicKey: { path: ["y"], equals: y } }]
+}
+
 export function saveRegisteredDevice(input: {
   userId: string
   challenge: string
@@ -40,6 +47,15 @@ export function saveRegisteredDevice(input: {
       WHERE challenge = ${challenge} AND user_id = ${userId}::uuid AND purpose = 'REGISTER'
         AND used_at IS NULL AND expires_at > now()`
     if (consumed !== 1) throw new AppError("CHALLENGE_EXPIRED", "Xác thực thất bại, vui lòng thử lại")
+
+    // Hai người không dùng chung một điện thoại (trình duyệt): khóa thiết bị đã gắn với người khác → từ chối (rollback cả challenge)
+    if (deviceKey) {
+      const taken = await tx.device.findFirst({
+        where: { userId: { not: userId }, status: { in: ["PENDING", "ACTIVE"] }, AND: deviceKeyOf(deviceKey.x, deviceKey.y) },
+        select: { id: true },
+      })
+      if (taken) throw new AppError("DEVICE_SHARED", MSG_DEVICE_SHARED)
+    }
 
     await tx.device.updateMany({
       where: { userId, status: "PENDING" },

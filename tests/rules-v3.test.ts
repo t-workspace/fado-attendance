@@ -66,14 +66,20 @@ describe("M14-02 — công theo buổi, đi muộn / về sớm chỉ đánh d�
     expect(day("08:30", "11:30")).toMatchObject({ status: "HALF", credit: 0.5, early: true, earlyMinutes: 30 })
   })
 
-  it("câu hỏi 3 — đến sớm: vẫn Đúng giờ nhưng phút làm tính từ 08:30; về trước 17:30 là Về sớm (vẫn 1 công)", () => {
-    expect(day("07:30", "17:30")).toMatchObject({ status: "ON_TIME", workMinutes: 480 })
+  it("câu hỏi 3 — đến sớm: vẫn Đúng giờ, giờ làm 8 tiếng, 1 giờ đến sớm là dư công; về trước 17:30 là Về sớm (vẫn 1 công)", () => {
+    expect(day("07:30", "17:30")).toMatchObject({ status: "ON_TIME", workMinutes: 480, overtimeMinutes: 60 })
     expect(day("07:30", "16:30")).toMatchObject({ status: "EARLY_LEAVE", credit: 1, symbol: "M", early: true, earlyMinutes: 60, onTime: false, workMinutes: 420 })
   })
 
-  it("câu hỏi 4 — ra sau 17:30 tới 23:59: phút dư tính tới lúc ra", () => {
-    expect(day("08:30", "20:30")).toMatchObject({ status: "ON_TIME", workMinutes: 660, after20h: false })
-    expect(day("08:30", "23:59")).toMatchObject({ workMinutes: 869 })
+  it("câu hỏi 4 — ra sau 17:30 tới 23:59: giờ làm vẫn 8 tiếng, phần sau 17:30 là dư công (không tính nghỉ trưa)", () => {
+    expect(day("08:30", "20:30")).toMatchObject({ status: "ON_TIME", workMinutes: 480, overtimeMinutes: 180, after20h: false })
+    expect(day("08:30", "23:59")).toMatchObject({ workMinutes: 480, overtimeMinutes: 389 })
+  })
+
+  it("ra sau 12:00 vẫn chỉ đủ buổi sáng; vào trước 13:00 tính từ 13:00 — không cộng thời gian nghỉ trưa", () => {
+    expect(day("08:30", "12:45")).toMatchObject({ workMinutes: 210, overtimeMinutes: 0 })
+    expect(day("12:30", "17:30")).toMatchObject({ workMinutes: 270, overtimeMinutes: 0 })
+    expect(day("08:00", "17:30")).toMatchObject({ workMinutes: 480, overtimeMinutes: 30 })
   })
 
   it("bỏ hạn vào muộn 10:15: vào 10:16 vẫn có buổi sáng → 1 công, Đi muộn 106 phút", () => {

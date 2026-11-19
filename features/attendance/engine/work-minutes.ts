@@ -101,6 +101,22 @@ export function workMinutesBetween(
   return { minutes: Math.max(0, end - start - lunch), after20h: outMin > rules.checkClose }
 }
 
+/**
+ * Quy tắc v3 (PO 19/11/2026) — tách phút của một ngày thành giờ làm theo quy định và dư công, không tính nghỉ trưa:
+ * - `minutes`: phút nằm trong giờ làm theo quy định (giờ vào → giờ về, trừ nghỉ trưa) — tối đa 8 tiếng; vào / ra trong
+ *   khoảng nghỉ trưa thì chỉ tính từ hết nghỉ trưa / đến bắt đầu nghỉ trưa. Cộng vào tổng giờ tháng.
+ * - `extra`: dư công = phút đến sớm trước giờ vào + phút ở lại sau giờ về (tối đa đến đóng chấm).
+ */
+export function splitDayMinutes(inMin: number, outMin: number, rules: WorkRules = DEFAULT_WORK_RULES): { minutes: number; extra: number } {
+  const start = Math.max(inMin, rules.workStart)
+  const end = Math.min(outMin, rules.workEnd)
+  const lunch = Math.max(0, Math.min(end, rules.lunchEnd) - Math.max(start, rules.lunchStart))
+  const minutes = Math.max(0, end - start - lunch)
+  const early = Math.max(0, Math.min(outMin, rules.workStart) - Math.max(inMin, rules.checkOpen))
+  const late = Math.max(0, Math.min(outMin, rules.checkClose) - Math.max(inMin, rules.workEnd))
+  return { minutes, extra: early + late }
+}
+
 export function workMinutes(inAt: Date, outAt: Date, timeZone: string, rules: WorkRules = DEFAULT_WORK_RULES) {
   return workMinutesBetween(minuteOfDay(inAt, timeZone), minuteOfDay(outAt, timeZone), rules)
 }

@@ -81,6 +81,8 @@ model User {
   createdWorkSchedules WorkSchedule[]        @relation("WorkScheduleCreator")
   redemptions          Redemption[]          @relation("RedemptionOwner")
   confirmedRedemptions Redemption[]          @relation("RedemptionConfirmer")
+  redemptionTickets    RedemptionTicket[]    @relation("TicketOwner")
+  handledTickets       RedemptionTicket[]    @relation("TicketHandler")
   updatedBudgets       MonthlyBudget[]       @relation("BudgetUpdater")
   incidentUsers        IncidentUser[]
   errorReports         ErrorReport[]         @relation("ErrorReporter")
@@ -501,28 +503,31 @@ enum PointSource {
 /// Sổ cái điểm — FR-019, BR-017, ADR-008: chỉ thêm (trigger chặn UPDATE/DELETE — ADR-014); số dư = tổng (ADR-007).
 /// CHECK / unique một phần viết SQL trong migration (§4.7).
 model PointTransaction {
-  id           String      @id @default(uuid()) @db.Uuid
-  userId       String      @map("user_id") @db.Uuid
-  user         User        @relation("PointOwner", fields: [userId], references: [id], onDelete: Restrict)
+  id           String            @id @default(uuid()) @db.Uuid
+  userId       String            @map("user_id") @db.Uuid
+  user         User              @relation("PointOwner", fields: [userId], references: [id], onDelete: Restrict)
   amount       Int
   source       PointSource
   /// Ngày công liên quan (BOX, OVERTIME, STREAK; ADJUSTMENT nếu có) — cũng là tháng tính trần (BR-016)
-  workDate     DateTime?   @map("work_date") @db.Date
+  workDate     DateTime?         @map("work_date") @db.Date
   /// Mức chuỗi của mốc (chỉ khi STREAK — BR-014)
-  streakLevel  Int?        @map("streak_level")
+  streakLevel  Int?              @map("streak_level")
   /// Tháng của điểm hạng (ngày 1, chỉ khi TIER — FR-018)
-  periodMonth  DateTime?   @map("period_month") @db.Date
-  rewardBoxId  String?     @unique @map("reward_box_id") @db.Uuid
-  rewardBox    RewardBox?  @relation(fields: [rewardBoxId], references: [id], onDelete: Restrict)
+  periodMonth  DateTime?         @map("period_month") @db.Date
+  rewardBoxId  String?           @unique @map("reward_box_id") @db.Uuid
+  rewardBox    RewardBox?        @relation(fields: [rewardBoxId], references: [id], onDelete: Restrict)
   /// Phiếu đổi quà đã giao (chỉ khi REDEMPTION — FR-040); một phiếu một giao dịch trừ
-  redemptionId String?     @unique @map("redemption_id") @db.Uuid
-  redemption   Redemption? @relation(fields: [redemptionId], references: [id], onDelete: Restrict)
+  redemptionId String?           @unique @map("redemption_id") @db.Uuid
+  redemption   Redemption?       @relation(fields: [redemptionId], references: [id], onDelete: Restrict)
+  /// Ticket đổi điểm đã xác nhận (chỉ khi REDEMPTION); một Ticket một giao dịch trừ — chống trừ hai lần
+  ticketId     String?           @unique @map("ticket_id") @db.Uuid
+  ticket       RedemptionTicket? @relation(fields: [ticketId], references: [id], onDelete: Restrict)
   /// Bắt buộc khi ADJUSTMENT; "Chạm trần tổng tháng" khi bị cắt (BR-016)
   reason       String?
   /// NULL = hệ thống; HR khi điều chỉnh tay
-  createdById  String?     @map("created_by_id") @db.Uuid
-  createdBy    User?       @relation("PointCreator", fields: [createdById], references: [id], onDelete: Restrict)
-  createdAt    DateTime    @default(now()) @map("created_at") @db.Timestamptz(6)
+  createdById  String?           @map("created_by_id") @db.Uuid
+  createdBy    User?             @relation("PointCreator", fields: [createdById], references: [id], onDelete: Restrict)
+  createdAt    DateTime          @default(now()) @map("created_at") @db.Timestamptz(6)
 
   @@index([userId, createdAt(sort: Desc)])
   @@index([userId, source, workDate])
@@ -582,6 +587,8 @@ model RewardBox {
   pointsDrawn Int               @map("points_drawn")
   points      Int
   status      BoxStatus         @default(PENDING)
+  /// Lúc người dùng mở hộp (mỗi ngày chỉ mở một lần, trên mọi thiết bị); null = chưa mở
+  openedAt    DateTime?         @map("opened_at") @db.Timestamptz(6)
   transaction PointTransaction?
   createdAt   DateTime          @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt   DateTime          @updatedAt @map("updated_at") @db.Timestamptz(6)
@@ -939,6 +946,61 @@ enum RedemptionStatus {
   @@map("redemption_status")
 }
 
+/// Trạng thái Ticket đổi điểm: PENDING giữ điểm (chưa trừ) → CONFIRMED (Solace đã giao, trừ điểm) | REJECTED (Solace từ chối, trả điểm) | CANCELLED (nhân viên huỷ khi còn PENDING, trả điểm).
+enum RedemptionTicketStatus {
+  PENDING
+  CONFIRMED
+  REJECTED
+  CANCELLED
+
+  @@map("redemption_ticket_status")
+}
+
+/// Ticket đổi điểm nhận đồ ăn / thức uống tại quầy Solace (nhiều món, số lượng). Điểm giữ khi PENDING, trừ chính thức khi CONFIRMED.
+/// CHECK trạng thái ↔ cột xử lý và unique `ticket_id` ở point_transactions viết SQL trong migration.
+model RedemptionTicket {
+  id               String                 @id @default(uuid()) @db.Uuid
+  /// Mã giao dịch riêng, dễ đọc / gõ tìm (VD DD-7K3M9Q)
+  code             String                 @unique
+  userId           String                 @map("user_id") @db.Uuid
+  user             User                   @relation("TicketOwner", fields: [userId], references: [id], onDelete: Restrict)
+  status           RedemptionTicketStatus @default(PENDING)
+  totalPoints      Int                    @map("total_points")
+  /// Bắt buộc khi REJECTED
+  rejectReason     String?                @map("reject_reason")
+  handledById      String?                @map("handled_by_id") @db.Uuid
+  handledBy        User?                  @relation("TicketHandler", fields: [handledById], references: [id], onDelete: Restrict)
+  /// Lúc Solace xác nhận / từ chối, hoặc nhân viên huỷ
+  handledAt        DateTime?              @map("handled_at") @db.Timestamptz(6)
+  idempotencyKey   String                 @unique @map("idempotency_key")
+  createdAt        DateTime               @default(now()) @map("created_at") @db.Timestamptz(6)
+  lines            RedemptionTicketLine[]
+  pointTransaction PointTransaction?
+
+  @@index([status, createdAt])
+  @@index([userId, createdAt(sort: Desc)])
+  @@index([handledById])
+  @@map("redemption_tickets")
+}
+
+/// Dòng món của Ticket — snapshot tên / giá / điểm lúc tạo.
+model RedemptionTicketLine {
+  id               String           @id @default(uuid()) @db.Uuid
+  ticketId         String           @map("ticket_id") @db.Uuid
+  ticket           RedemptionTicket @relation(fields: [ticketId], references: [id], onDelete: Cascade)
+  itemId           String           @map("item_id") @db.Uuid
+  item             SolaceItem       @relation(fields: [itemId], references: [id], onDelete: Restrict)
+  itemName         String           @map("item_name")
+  priceVndSnapshot Int              @map("price_vnd_snapshot")
+  /// Điểm một phần
+  unitPoints       Int              @map("unit_points")
+  quantity         Int
+
+  @@unique([ticketId, itemId])
+  @@index([itemId])
+  @@map("redemption_ticket_lines")
+}
+
 /// Khi điểm đã đổi trong tháng đạt 100% ngân sách — BR-030.
 enum BudgetOnExceed {
   WARN
@@ -949,17 +1011,18 @@ enum BudgetOnExceed {
 
 /// Danh mục quầy Solace — FR-039. Giá điểm KHÔNG lưu: tính khi đọc từ giá bán và hệ số đ/điểm của quy tắc hiệu lực (BR-029).
 model SolaceItem {
-  id           String             @id @default(uuid()) @db.Uuid
-  name         String             @unique
-  priceVnd     Int                @map("price_vnd")
+  id           String                 @id @default(uuid()) @db.Uuid
+  name         String                 @unique
+  priceVnd     Int                    @map("price_vnd")
   /// Món phụ thu (VD tẩy đá) — không đổi riêng
-  isAddon      Boolean            @default(false) @map("is_addon")
-  availability SolaceAvailability @default(AVAILABLE)
+  isAddon      Boolean                @default(false) @map("is_addon")
+  availability SolaceAvailability     @default(AVAILABLE)
   /// Ẩn khỏi danh mục (không xoá để giữ lịch sử phiếu)
-  active       Boolean            @default(true)
-  createdAt    DateTime           @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt    DateTime           @updatedAt @map("updated_at") @db.Timestamptz(6)
+  active       Boolean                @default(true)
+  createdAt    DateTime               @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt    DateTime               @updatedAt @map("updated_at") @db.Timestamptz(6)
   redemptions  Redemption[]
+  ticketLines  RedemptionTicketLine[]
 
   @@map("solace_items")
 }

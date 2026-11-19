@@ -9,13 +9,14 @@
  * - Có mặt buổi sáng = vào trước 12:00 và ra sau 08:30; có mặt buổi chiều = vào trước 17:30 và ra sau 13:00.
  * - Đi muộn = vào sau giờ bắt đầu của buổi đầu tiên có mặt; về sớm = ra trước giờ kết thúc của buổi cuối cùng có mặt.
  *   Đi muộn / về sớm chỉ đánh dấu và ghi số phút, không trừ công (không còn hạn vào muộn 10:15).
- * - Phút làm tính từ giờ vào theo quy định (đến sớm không cộng phút), tới lúc ra (tối đa đóng chấm), trừ nghỉ trưa.
+ * - Giờ làm (`workMinutes`) chỉ tính trong khung giờ quy định, trừ nghỉ trưa, tối đa 8 tiếng/ngày. Ra sau 12:00 vẫn chỉ là
+ *   đủ buổi sáng, vào trước 13:00 vẫn tính từ 13:00. Đến sớm trước 08:30 / ở lại sau 17:30 là dư công (`overtimeMinutes`).
  * Ngày trước 19/11/2026 giữ cách tính cũ (480 / 240 phút, hạn vào muộn) để công đã chốt / chuỗi đã trả không đổi.
  */
 
 import { startOfLocalDay } from "@/lib/time"
 import { isWorkday, type CalendarEntry } from "./workday"
-import { DEFAULT_WORK_RULES, defaultRulesFor, FULL_DAY, HALF_DAY, isV3, minuteOfDay, workMinutesBetween, type WorkRules } from "./work-minutes"
+import { DEFAULT_WORK_RULES, defaultRulesFor, FULL_DAY, HALF_DAY, isV3, minuteOfDay, splitDayMinutes, workMinutesBetween, type WorkRules } from "./work-minutes"
 
 export const FULL_DAY_MINUTES = FULL_DAY
 export const HALF_DAY_MINUTES = HALF_DAY
@@ -88,6 +89,8 @@ export type DayResult = {
   outAt: Date | null
   /** Phút làm thực (BR-007); null khi chưa đủ vào + ra */
   workMinutes: number | null
+  /** Dư công (phút): v3 = đến sớm trước giờ vào + ở lại sau giờ về; trước 19/11 = phần vượt 480 phút */
+  overtimeMinutes: number
   /** Phút còn thiếu để đủ 480 (khi có vào + ra) */
   missingMinutes: number
   late: boolean
@@ -154,16 +157,25 @@ export function computeDay(input: DayInput): DayResult {
 
   let workMinutes: number | null = null
   let after20h = false
+  let overtimeMinutes = 0
   if (complete) {
     const w = workMinutesBetween(inMin, outMin, rules, v3 ? "workStart" : "checkOpen")
-    workMinutes = w.minutes
     after20h = w.after20h
+    if (v3) {
+      // v3: giờ làm chỉ trong khung giờ quy định (tối đa 8 tiếng); đến sớm / ở lại muộn là dư công riêng
+      const s = splitDayMinutes(inMin, outMin, rules)
+      workMinutes = s.minutes
+      overtimeMinutes = s.extra
+    } else {
+      workMinutes = w.minutes
+      overtimeMinutes = Math.max(0, w.minutes - FULL_DAY_MINUTES)
+    }
   }
   const lateMinutes = inMin === null ? 0 : v3 ? provisionalLate(inMin, rules) : Math.max(0, inMin - rules.workStart)
 
   const base = {
     date, workday, suffixes, inAt: firstIn?.occurredAt ?? null, outAt: lastOut?.occurredAt ?? null,
-    workMinutes, missingMinutes: workMinutes === null ? 0 : Math.max(0, FULL_DAY_MINUTES - workMinutes),
+    workMinutes, overtimeMinutes, missingMinutes: workMinutes === null ? 0 : Math.max(0, FULL_DAY_MINUTES - workMinutes),
     late: lateMinutes > 0, lateMinutes, early: false, earlyMinutes: 0,
     tooLate: !v3 && inMin !== null && inMin > rules.lateLimit,
     after20h, onTime: false, calendarName: calendar?.name ?? null, wfh: !!input.wfh, offday: null, offdayMinutes: 0,
@@ -182,7 +194,7 @@ export function computeDay(input: DayInput): DayResult {
     const minutes = workMinutesBetween(from, to, rules).minutes
     return {
       ...base, status, credit, symbol, suffixes: [], inAt: at(from), outAt: at(to), inSource: null, outSource: null,
-      workMinutes: minutes, missingMinutes: 0, late: false, lateMinutes: 0, tooLate: false, after20h: false,
+      workMinutes: minutes, overtimeMinutes: 0, missingMinutes: 0, late: false, lateMinutes: 0, tooLate: false, after20h: false,
     }
   }
 

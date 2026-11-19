@@ -18,11 +18,11 @@ export const REVIEW_PAGE_SIZE = 20
 /** API-008 listDevices — SCR-011 (PER-003). Chờ duyệt: cũ nhất trước (STYLE_DESIGN §6 hàng chờ HR). */
 export async function listDevicesForReview(status: "PENDING" | "ACTIVE", page: number) {
   const where = { status }
-  const [items, total] = await Promise.all([
+  const [rows, total] = await Promise.all([
     db.device.findMany({
       where,
       select: {
-        id: true, label: true, status: true, userAgent: true, backupEligible: true, createdAt: true, reviewedAt: true,
+        id: true, label: true, status: true, userAgent: true, backupEligible: true, createdAt: true, reviewedAt: true, devicePublicKey: true,
         user: { select: { id: true, fullName: true, email: true } },
         reviewedBy: { select: { fullName: true } },
       },
@@ -32,7 +32,35 @@ export async function listDevicesForReview(status: "PENDING" | "ACTIVE", page: n
     }),
     db.device.count({ where }),
   ])
+  const items = await withSharedOwners(rows)
   return { items, total }
+}
+
+type JwkLike = { x?: unknown; y?: unknown } | null
+
+/**
+ * Cảnh báo cho HR: máy (khóa thiết bị của trình duyệt) từng đăng ký cho người khác — kể cả đã thu hồi (chuyển máy hợp lệ
+ * thì HR tự quyết). `sharedWith` = tên những người khác có thiết bị cùng khóa.
+ */
+async function withSharedOwners<T extends { id: string; user: { id: string }; devicePublicKey: unknown }>(rows: T[]) {
+  const keyOf = (r: T) => {
+    const k = r.devicePublicKey as JwkLike
+    return k && typeof k.x === "string" && typeof k.y === "string" ? { x: k.x, y: k.y } : null
+  }
+  const keys = rows.map(keyOf).filter((k): k is { x: string; y: string } => !!k)
+  const others = keys.length
+    ? await db.device.findMany({
+        where: { OR: keys.map((k) => ({ AND: [{ devicePublicKey: { path: ["x"], equals: k.x } }, { devicePublicKey: { path: ["y"], equals: k.y } }] })) },
+        select: { userId: true, devicePublicKey: true, user: { select: { fullName: true } } },
+      })
+    : []
+  return rows.map(({ devicePublicKey: _drop, ...r }) => {
+    const k = keyOf({ ...r, devicePublicKey: _drop } as T)
+    const names = k
+      ? [...new Set(others.filter((o) => o.userId !== r.user.id && (o.devicePublicKey as JwkLike)?.x === k.x && (o.devicePublicKey as JwkLike)?.y === k.y).map((o) => o.user.fullName))]
+      : []
+    return { ...r, sharedWith: names }
+  })
 }
 
 export type ReviewDevice = Awaited<ReturnType<typeof listDevicesForReview>>["items"][number]

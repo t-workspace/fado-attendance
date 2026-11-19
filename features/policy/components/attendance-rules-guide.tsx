@@ -242,7 +242,7 @@ export function AttendanceRulesGuide({ rules, timeZone }: { rules: WorkRules; ti
             { icon: Gift, text: "Mỗi ngày làm việc tự chấm vào (có selfie) được mở một hộp quà." },
             { icon: Flame, text: "Đúng giờ 3 ngày liên tiếp → bắt đầu chuỗi 🔥, mỗi ngày được cộng điểm, thêm thưởng mốc. Mỗi tháng có 1 lần ❄️ đóng băng: ngày đầu tiên làm đứt chuỗi trong tháng được tự giữ chuỗi." },
             { icon: Trophy, text: "Chuyên cần tháng theo % ngày đúng giờ: 🥈 ≥ 70%, 🥇 ≥ 80%, 💎 ≥ 90% (được vinh danh) — cộng điểm khi chốt tháng." },
-            { icon: Clock, text: `Làm quá 8 tiếng (tính từ ${hm(rules.workStart)}) có điểm dư công.` },
+            { icon: Clock, text: `Giờ làm tối đa 8 tiếng/ngày (không tính nghỉ trưa). Dư công khi vào trước ${hm(rules.workStart)} hoặc ra sau ${hm(rules.workEnd)}.` },
             { icon: Camera, text: "Selfie không bắt buộc; có chụp thì chỉ HR xem, tự xoá sau 60 ngày." },
             { icon: Wifi, text: "App chỉ kiểm Wi-Fi văn phòng — không theo dõi vị trí." },
           ].map((r) => (

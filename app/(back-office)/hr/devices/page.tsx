@@ -51,6 +51,11 @@ function DeviceItem({ d, meId }: { d: ReviewDevice; meId: string }) {
             {d.status === "ACTIVE" && d.reviewedAt && <> · duyệt {fmt(d.reviewedAt)}{d.reviewedBy ? ` bởi ${d.reviewedBy.fullName}` : ""}</>}
             {d.backupEligible && " · Passkey đồng bộ"}
           </span>
+          {d.sharedWith.length > 0 && (
+            <span className="text-sm font-medium text-warning">
+              ⚠ Máy này từng đăng ký cho {d.sharedWith.join(", ")} — hỏi rõ trước khi duyệt
+            </span>
+          )}
           {d.userAgent && <span className="truncate text-xs text-muted-foreground" title={d.userAgent}>{d.userAgent}</span>}
         </div>
       </div>

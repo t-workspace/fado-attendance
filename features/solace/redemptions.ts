@@ -21,8 +21,12 @@ const toDate = (ymd: string) => new Date(`${ymd}T00:00:00.000Z`)
 
 /** Điểm đang giữ cho phiếu còn hạn. */
 export async function heldPoints(client: Client, userId: string, now = new Date()): Promise<number> {
-  const r = await client.redemption.aggregate({ where: { userId, status: "HELD", expiresAt: { gt: now } }, _sum: { pointsSnapshot: true } })
-  return r._sum.pointsSnapshot ?? 0
+  const [r, t] = await Promise.all([
+    client.redemption.aggregate({ where: { userId, status: "HELD", expiresAt: { gt: now } }, _sum: { pointsSnapshot: true } }),
+    // Ticket đổi điểm đang chờ Solace (PENDING) cũng giữ điểm, không hết hạn
+    client.redemptionTicket.aggregate({ where: { userId, status: "PENDING" }, _sum: { totalPoints: true } }),
+  ])
+  return (r._sum.pointsSnapshot ?? 0) + (t._sum.totalPoints ?? 0)
 }
 
 /** Số dư + khả dụng (FR-019, BR-029). */

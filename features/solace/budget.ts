@@ -57,11 +57,18 @@ export async function costReport(client: Client, month: string, today: string): 
         AND coalesce(work_date, period_month, (created_at AT TIME ZONE 'Asia/Ho_Chi_Minh')::date) < (${month}::date + interval '1 month')
       GROUP BY source ORDER BY 2 DESC`,
     client.$queryRaw<{ item_name: string; n: bigint; points: bigint }[]>`
-      SELECT r.item_name, count(*) AS n, sum(r.points_snapshot) AS points FROM redemptions r
-      WHERE r.status = 'DELIVERED'
-        AND (r.confirmed_at AT TIME ZONE 'Asia/Ho_Chi_Minh')::date >= ${month}::date
-        AND (r.confirmed_at AT TIME ZONE 'Asia/Ho_Chi_Minh')::date < (${month}::date + interval '1 month')
-      GROUP BY r.item_name ORDER BY 2 DESC, 3 DESC LIMIT 10`,
+      SELECT item_name, sum(n) AS n, sum(points) AS points FROM (
+        SELECT r.item_name, 1 AS n, r.points_snapshot AS points FROM redemptions r
+        WHERE r.status = 'DELIVERED'
+          AND (r.confirmed_at AT TIME ZONE 'Asia/Ho_Chi_Minh')::date >= ${month}::date
+          AND (r.confirmed_at AT TIME ZONE 'Asia/Ho_Chi_Minh')::date < (${month}::date + interval '1 month')
+        UNION ALL
+        SELECT l.item_name, l.quantity AS n, l.unit_points * l.quantity AS points FROM redemption_ticket_lines l
+        JOIN redemption_tickets t ON t.id = l.ticket_id
+        WHERE t.status = 'CONFIRMED'
+          AND (t.handled_at AT TIME ZONE 'Asia/Ho_Chi_Minh')::date >= ${month}::date
+          AND (t.handled_at AT TIME ZONE 'Asia/Ho_Chi_Minh')::date < (${month}::date + interval '1 month')
+      ) x GROUP BY item_name ORDER BY 2 DESC, 3 DESC LIMIT 10`,
     client.monthlyBudget.findUnique({ where: { month: toDate(month) } }),
   ])
   const issued = issuedRows.map((r) => ({ source: r.source, points: Number(r.points) }))

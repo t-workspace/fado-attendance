@@ -101,7 +101,7 @@ describe.skipIf(!hasDb || !hasStorage)("M6-03 / M6-04 selfie (database + storage
       const later = new Date(Date.now() + 61 * 86_400_000)
       await expect(selfie.selfieUrlForEvent(tx, r.eventId, later)).rejects.toMatchObject({ code: "SELFIE_EXPIRED", message: "Ảnh đã hết hạn lưu" })
 
-      const p = await selfie.purgeSelfies(tx, later)
+      const p = await selfie.purgeSelfies(tx, later, { onlyKeys: [up.key] }) // chỉ ảnh của test — storage dùng chung với ảnh thật
       expect(p.deleted).toBeGreaterThanOrEqual(1)
       expect((await tx.selfie.findUniqueOrThrow({ where: { attendanceEventId: r.eventId } })).deletedAt).not.toBeNull()
       const url = await storage.selfieUrl(up.key)

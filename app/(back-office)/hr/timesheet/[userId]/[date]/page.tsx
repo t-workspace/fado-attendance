@@ -4,7 +4,9 @@ import { notFound, redirect } from "next/navigation"
 import { Badge } from "@/components/ui/badge"
 import { buttonVariants } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
-import { SelfieViewer } from "@/features/attendance/components/selfie-viewer"
+import { SelfieImage } from "@/features/attendance/components/selfie-image"
+import { MSG_SELFIE_EXPIRED } from "@/features/attendance/selfie"
+import { selfieUrl } from "@/lib/storage"
 import { computeDays } from "@/features/attendance/days"
 import { daySymbol } from "@/features/attendance/engine/compute-day"
 import { formatDuration } from "@/features/attendance/engine/work-minutes"
@@ -45,7 +47,8 @@ export default async function DayDetailPage({ params, searchParams }: PageProps<
   if (!isYmd(date) || !/^[0-9a-f-]{36}$/i.test(userId)) notFound()
   const person = await db.user.findUnique({ where: { id: userId }, select: { id: true, fullName: true, email: true } })
   if (!person) notFound()
-  const today = localDate(new Date(), env.APP_TIMEZONE)
+  const now = new Date()
+  const today = localDate(now, env.APP_TIMEZONE)
   const page = Number((await searchParams).page) || 1
 
   const [[day], events, rewards, wallet] = await Promise.all([
@@ -55,12 +58,21 @@ export default async function DayDetailPage({ params, searchParams }: PageProps<
       orderBy: { occurredAt: "asc" },
       select: {
         id: true, kind: true, occurredAt: true, source: true, voidedAt: true, reason: true, selfieMissing: true,
-        selfie: { select: { id: true } },
+        selfie: { select: { objectKey: true, expiresAt: true, deletedAt: true } },
       },
     }),
     dayRewards(db, userId, date),
     canDetail ? getWallet(db, actor, { userId, page }) : null,
   ])
+  // URL ký 5 phút của ảnh còn hạn — chỉ HR (timesheet.detail, BR-020)
+  const selfieUrls = new Map<string, string>()
+  if (canDetail) {
+    await Promise.all(
+      events.map(async (e) => {
+        if (e.selfie && !e.selfie.deletedAt && e.selfie.expiresAt > now) selfieUrls.set(e.id, await selfieUrl(e.selfie.objectKey, 300))
+      }),
+    )
+  }
   const status = day ? DAY_STATUS[day.status] : null
   const base = `/hr/timesheet/${userId}`
 
@@ -99,6 +111,7 @@ export default async function DayDetailPage({ params, searchParams }: PageProps<
               {day.workMinutes !== null && <span className="text-muted-foreground">· {formatDuration(day.workMinutes)} tính công</span>}
               {day.late && day.lateMinutes > 0 && <Badge variant="warning">Đi muộn {formatDuration(day.lateMinutes)}</Badge>}
               {day.early && <Badge variant="warning">Về sớm {formatDuration(day.earlyMinutes)}</Badge>}
+              {day.overtimeMinutes > 0 && <Badge variant="info">Dư công {formatDuration(day.overtimeMinutes)}</Badge>}
               {day.offdayMinutes > 0 && <Badge variant="info">Tăng ca {formatDuration(day.offdayMinutes)}</Badge>}
               {day.after20h && <Badge variant="warning">Ra sau giờ đóng chấm</Badge>}
             </div>
@@ -121,9 +134,14 @@ export default async function DayDetailPage({ params, searchParams }: PageProps<
                       <VoidEventButton eventId={e.id} label={`${e.kind === "IN" ? "Chấm vào" : "Chấm ra"} ${localTime(e.occurredAt, env.APP_TIMEZONE)}`} />
                     </span>
                   )}
+                  {/* Ảnh hiện sẵn (URL ký 5 phút, tạo lúc mở trang); bấm để xem cỡ lớn. Quá 60 ngày → báo hết hạn (AC-080) */}
                   {canDetail && e.selfie && (
-                    <span className="basis-full sm:basis-auto">
-                      <SelfieViewer eventId={e.id} />
+                    <span className="basis-full">
+                      {!selfieUrls.has(e.id) ? (
+                        <span className="text-muted-foreground">{MSG_SELFIE_EXPIRED}</span>
+                      ) : (
+                        <SelfieImage src={selfieUrls.get(e.id)!} alt={`Ảnh selfie lúc ${e.kind === "IN" ? "chấm vào" : "chấm ra"}`} />
+                      )}
                     </span>
                   )}
                 </li>

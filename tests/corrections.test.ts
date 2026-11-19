@@ -96,7 +96,7 @@ describe("A.13 — tổng tháng (FR-035 → FR-037)", () => {
     ]
     expect(days.map((d) => d?.symbol ?? null)).toEqual([null, "X", "X", "X", "M", "M", "P", ""])
     expect(summarizeMonth(days)).toMatchObject({
-      credit: 5, leaveDays: 1, lateCount: 1, earlyCount: 1, overtimeMinutes: 10 + 15, missingMinutes: 480 - 270, correctionCount: 1,
+      credit: 5, leaveDays: 1, lateCount: 1, earlyCount: 1, overtimeMinutes: 10 + 60, missingMinutes: 45 + (480 - 270), correctionCount: 1,
     })
   })
 

@@ -91,6 +91,32 @@ describe.skipIf(!hasDb)("FR-005 lưu thiết bị (database)", async () => {
     expect(pending.map((d) => d.id)).toEqual([second.id])
   })
 
+  it("hai người không dùng chung một điện thoại: khóa thiết bị đã gắn với người khác → DEVICE_SHARED; cùng người đăng ký lại thì được", async () => {
+    const other = await db.user.create({
+      data: { ssoSubject: `vitest-${tag}-c`, email: `vitest-${tag}-c@example.test`, fullName: "Người dùng chung máy" },
+    })
+    try {
+      const key = { kty: "EC", crv: "P-256", x: randomBytes(32).toString("base64url"), y: randomBytes(32).toString("base64url") }
+      const mine = await saveRegisteredDevice({ userId, challenge: await newChallenge(), label: "A", credential: credential(), userAgent: "vitest", deviceKey: key })
+      expect(mine.status).toBe("PENDING")
+
+      const c = randomBytes(32).toString("base64url")
+      await saveRegistrationChallenge(other.id, c)
+      await expect(
+        saveRegisteredDevice({ userId: other.id, challenge: c, label: "B", credential: credential(), userAgent: "vitest", deviceKey: key }),
+      ).rejects.toMatchObject({ code: "DEVICE_SHARED" })
+      expect(await db.device.count({ where: { userId: other.id } })).toBe(0)
+
+      // Cùng người, cùng trình duyệt đăng ký lại (thay máy chờ duyệt) vẫn được
+      const again = await saveRegisteredDevice({ userId, challenge: await newChallenge(), label: "A2", credential: credential(), userAgent: "vitest", deviceKey: key })
+      expect(again.status).toBe("PENDING")
+    } finally {
+      await db.device.deleteMany({ where: { userId: other.id } })
+      await db.webauthnChallenge.deleteMany({ where: { userId: other.id } })
+      await db.user.delete({ where: { id: other.id } })
+    }
+  })
+
   it("§4.7 database chặn hai thiết bị \"Chờ duyệt\" / tự duyệt của chính mình", async () => {
     const base = { userId, label: "x", credentialPublicKey: new Uint8Array([1]), signCount: BigInt(0), transports: [], backupEligible: false, backupState: false }
     await expect(db.device.create({ data: { ...base, credentialId: new Uint8Array(randomBytes(16)) } })).rejects.toMatchObject({

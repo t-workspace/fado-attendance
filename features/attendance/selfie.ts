@@ -51,9 +51,10 @@ const BATCH = 500
  * API-024 (cron hằng ngày, ADR-012) — BR-020: xoá object ảnh quá 60 ngày và đặt `deleted_at`; dọn object mồ côi (upload
  * xong nhưng transaction chấm lỗi) cũ hơn 24 giờ. Xoá storage trước, rồi mới đánh dấu — lỗi giữa chừng thì lần sau làm lại.
  */
-export async function purgeSelfies(client: Tx | typeof db, now = new Date()) {
+export async function purgeSelfies(client: Tx | typeof db, now = new Date(), opts: { onlyKeys?: string[] } = {}) {
+  // `onlyKeys` (dùng trong test): chỉ xoá đúng các object này, không đụng ảnh thật và không dọn mồ côi trên storage dùng chung
   const expired = await client.selfie.findMany({
-    where: { deletedAt: null, expiresAt: { lte: now } },
+    where: { deletedAt: null, expiresAt: { lte: now }, ...(opts.onlyKeys ? { objectKey: { in: opts.onlyKeys } } : {}) },
     select: { id: true, objectKey: true },
     take: BATCH,
   })
@@ -63,6 +64,8 @@ export async function purgeSelfies(client: Tx | typeof db, now = new Date()) {
     await client.selfie.update({ where: { id: s.id }, data: { deletedAt: now } })
     deleted++
   }
+
+  if (opts.onlyKeys) return { deleted, orphans: 0 }
 
   const objects = (await listSelfieObjects("selfies/", 5_000)).filter(
     (o) => o.lastModified && now.getTime() - o.lastModified.getTime() > ORPHAN_AGE_MS,
